@@ -3,13 +3,16 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
 import { useProblemText } from "../../core/i18n/useProblemText";
+import { inFolders, isMovableFolder } from "../../core/kinds/abilities";
+import { denialOf } from "../../core/kinds/rights";
+import { useDenialText } from "../../core/kinds/useDenialText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { busyOf, queue } from "../../core/ops/queue";
 import { unitsByIds } from "../../core/units/lists";
 import { dragStep } from "../../ui/dragStep";
 import { toast } from "../../ui/toasts";
 import { useCutPaste } from "../cutPaste";
-import { useFolderDrop, useFolderMove } from "../FolderDialog";
+import { useFolderDrop, useFolderMove, type FoldersEdit } from "../FolderDialog";
 import { foldersOf } from "../movedUnits";
 import type { NodeRow, Row } from "../rows";
 import { selection } from "../selection";
@@ -38,16 +41,38 @@ interface Props {
 interface Held {
   grabbed: NodeRow;
   ids: readonly string[];
-  refusal: MessageKey | null;
+  /** Почему взятое не переносят, словами */
+  refusal: string | null;
+  /** Объекты ещё читаются */
+  isReading: boolean;
+  /** Объекты не прочитались: причину уже сказало уведомление */
+  isUnread: boolean;
   list: readonly Unit[] | null;
   folder: boolean;
   from: ReadonlyMap<string, string | null>;
   read: Promise<void>;
   /** Переносимые строки: считаем заново, только когда сменились строки или прочитались объекты */
   src: { rows: readonly Row[]; list: readonly Unit[] | null; keys: ReadonlySet<string> } | null;
+  /** Последний ответ и для чего он: над одной строкой мышь проходит десятки точек, а объектов бывают тысячи */
+  said: { key: string; rows: readonly Row[]; list: readonly Unit[] | null; verdict: Verdict } | null;
   x: number;
   y: number;
   add: boolean;
+}
+/** Что будет, если отпустить: строка-цель, подпись и сам перенос. */
+interface Verdict {
+  row: NodeRow | null;
+  no: boolean;
+  text: string;
+  go: Go | null;
+}
+interface Go {
+  row: NodeRow;
+  name: string;
+  domainId: string;
+  path: readonly string[];
+  /** null — переезжает папка */
+  edits: FoldersEdit[] | null;
 }
 
 /** Перенос строк дерева мышью в папку, в корень домена и в «Без папки». */
@@ -55,6 +80,7 @@ export function useTreeDrag(props: Props) {
   const t = useT();
   const system = useSystem();
   const problemText = useProblemText();
+  const denialText = useDenialText();
   const { movable } = useCutPaste();
   const move = useFolderMove();
   const drop = useFolderDrop();
@@ -84,16 +110,23 @@ export function useTreeDrag(props: Props) {
   };
 
   /** Что будет, если отпустить здесь. */
-  const verdict = (item: Held, over: Row | undefined) => {
+  const verdict = (item: Held, over: Row | undefined): Verdict => {
+    const target = targetRow(system, props.rows, over);
+    const key = JSON.stringify([target?.key, item.add, item.refusal, all?.length]);
+    const { said } = item;
+    if (said?.key === key && said.rows === props.rows && said.list === item.list) return said.verdict;
+    const now = judge(item, target);
+    item.said = { key, rows: props.rows, list: item.list, verdict: now };
+    return now;
+  };
+  const judge = (item: Held, row: NodeRow | null): Verdict => {
     const list = item.list ?? [];
     const [first] = list;
     const who = item.ids.length === 1 ? item.grabbed.node.name : t("bulk.title", { n: item.ids.length });
-    const no = (text: string, row: NodeRow | null = null) => ({ row, no: true as const, text });
-    const idle = { row: null, no: false as const, text: who, go: null };
-    const why = item.refusal ? t(item.refusal) : noFolders();
+    const no = (text: string, row: NodeRow | null = null) => ({ row, no: true, text, go: null });
+    const why = item.refusal ?? noFolders();
     if (why !== null) return no(why);
-    const row = targetRow(system, props.rows, over);
-    if (!row || !first) return idle;
+    if (!row || !first) return { row: null, no: false, text: who, go: null };
     const { id, kind, name, unit } = row.node;
     const loose = kind === "nofolder";
     const folder = all?.find((f) => f.uid === id);
@@ -103,7 +136,7 @@ export function useTreeDrag(props: Props) {
     if (item.folder) {
       const key = placeRefusal(system, first, place) ?? (folder?.path.includes(first.uid) ? "tree.cut.self" : null);
       if (key) return no(t(dragWords(key)), row);
-      return { row, no: false as const, text: t("tree.drag.one", { who, name }), go: { ...to, edits: null } };
+      return { row, no: false, text: t("tree.drag.one", { who, name }), go: { ...to, edits: null } };
     }
     for (const u of list) {
       const key = loose ? (u.domainId === domainId ? null : "tree.cut.other") : placeRefusal(system, u, place);
@@ -124,7 +157,7 @@ export function useTreeDrag(props: Props) {
         : list.length === 1
           ? t("tree.drag.one", { who: first.name, name })
           : t("tree.drag.many", { n: list.length, name });
-    return { row, no: false as const, text, go: { ...to, edits } };
+    return { row, no: false, text, go: { ...to, edits } };
   };
 
   const sources = (item: Held): ReadonlySet<string> => {
@@ -152,9 +185,10 @@ export function useTreeDrag(props: Props) {
       over: now.row?.key ?? null,
       src: item.refusal ? new Set() : sources(item),
     });
-    // Закрытая папка и домен под мышью
+    // Закрытая папка и домен под мышью; переносимая папка под своим же курсором не раскрывается
     const closed =
       over?.type === "node" &&
+      !sources(item).has(over.key) &&
       over.expandable &&
       !over.open &&
       (["core.folder/1", "core.domain/1"] as const).some((p) =>
@@ -174,7 +208,12 @@ export function useTreeDrag(props: Props) {
         item.grabbed.node.id,
         (id) => all?.find((f) => f.uid === id)?.path ?? [id],
       );
-      if ("refusal" in picked) item.refusal = picked.refusal;
+      if ("refusal" in picked) {
+        item.refusal = t(picked.refusal);
+        return;
+      }
+      const denial = picked.list.flatMap((u) => denialOf(u, picked.folder ? "move" : "folders") ?? [])[0];
+      if (denial) item.refusal = denialText(denial);
       else {
         item.folder = picked.folder;
         item.from = sourcesOf(
@@ -187,7 +226,8 @@ export function useTreeDrag(props: Props) {
         item.list = picked.list;
       }
     } catch (e) {
-      item.refusal = "tree.drag.what";
+      item.refusal = problemText(e);
+      item.isUnread = true;
       toast(problemText(e));
     }
   };
@@ -196,21 +236,28 @@ export function useTreeDrag(props: Props) {
     const marked = selection.getState().ids;
     const ids = marked.has(grabbed.node.id) ? [...marked] : [grabbed.node.id];
     const busy = busyOf(queue.getState().job);
+    // Папки ведёт администратор: остальным консоль не даёт этой возможности ни у одного вида
+    const isClosed = ![...system.kinds.keys()].some((k) => inFolders(system, k) || isMovableFolder(system, k));
     const refusal: MessageKey | null =
       grabbed.node.group || !movable(grabbed.node.kind)
-        ? "tree.drag.what"
+        ? isClosed
+          ? "tree.drag.admin"
+          : "tree.drag.what"
         : ids.some((id) => busy.has(id))
           ? "tree.drag.busy"
           : null;
     const item: Held = {
       grabbed,
       ids,
-      refusal,
+      refusal: refusal && t(refusal),
+      isReading: false,
+      isUnread: false,
       list: null,
       folder: false,
       from: new Map(),
       read: Promise.resolve(),
       src: null,
+      said: null,
       x: 0,
       y: 0,
       add: false,
@@ -218,10 +265,12 @@ export function useTreeDrag(props: Props) {
     return item;
   };
 
-  /** over — строка, над которой отпустили: пока объекты читались, дерево могло сдвинуться. */
-  const commit = async (item: Held, over: Row | undefined) => {
+  /** over — строка, над которой отпустили: пока объекты читались, дерево могло сдвинуться. isEarly — отпустили раньше,
+   * чем они прочитались: причину отказа у курсора человек не видел. */
+  const commit = async (item: Held, over: Row | undefined, isEarly: boolean) => {
     const now = verdict(item, over);
-    if (now.no || !now.go) return;
+    if (now.no && isEarly && !item.isUnread) toast(now.text);
+    if (!now.go) return;
     const { row, edits, ...to } = now.go;
     const [first] = item.list ?? [];
     if (!first) return;
@@ -232,7 +281,7 @@ export function useTreeDrag(props: Props) {
       drop(edits, row.node.kind === "nofolder" ? null : { ...to, id: row.node.id }, row.node.id);
       return;
     }
-    await move({ ids: [first.uid], how: "move" }, row.node.id);
+    if (!(await move({ ids: [first.uid], how: "move" }, row.node.id))) return;
     select();
     flashRows([[row.node.id, first.uid]]);
   };
@@ -277,7 +326,12 @@ export function useTreeDrag(props: Props) {
           window.addEventListener("pointermove", key, { signal });
           el.addEventListener("scroll", () => live.current.show(), { signal });
           item.add = e.ctrlKey || (MAC && e.altKey);
-          if (!item.refusal && !noFolders()) item.read = read(item).then(() => live.current.show());
+          if (item.refusal || noFolders()) return;
+          item.isReading = true;
+          item.read = read(item).then(() => {
+            item.isReading = false;
+            live.current.show();
+          });
         },
         onMove: (x, y) => {
           item.x = x;
@@ -286,7 +340,8 @@ export function useTreeDrag(props: Props) {
         },
         onEnd: (dropped) => {
           const over = live.current.rowAt(item.x, item.y);
-          if (dropped) void item.read.then(() => live.current.commit(item, over));
+          const isEarly = item.isReading;
+          if (dropped) void item.read.then(() => live.current.commit(item, over, isEarly));
           done();
         },
       },

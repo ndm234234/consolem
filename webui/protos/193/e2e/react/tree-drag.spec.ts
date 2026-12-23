@@ -261,3 +261,100 @@ test("перенос мышью: в виде по серверам папок н
   await expect(chip(page)).toHaveText("В этом виде нет папок. Чтобы их увидеть, нажать «Папки» над деревом");
   await page.mouse.up();
 });
+
+test("перенос мышью: кнопку отпустили вне страницы или окно потеряло фокус — перенос кончился", async ({
+  page,
+  openApp,
+}) => {
+  await start(page, openApp);
+  const target = row(page, "Прочие площадки");
+  for (const lost of [
+    () =>
+      page.evaluate(`window.dispatchEvent(new PointerEvent("pointermove", { buttons: 0, clientX: 5, clientY: 5 }))`),
+    () => page.evaluate(`window.dispatchEvent(new Event("blur"))`),
+  ]) {
+    await grab(page, row(page, "Главный вход", 3));
+    await over(page, target);
+    await expect(chip(page)).toBeVisible();
+    await lost();
+    await expect(chip(page)).toHaveCount(0);
+    await page.mouse.up();
+    await expect(page.getByRole("button", { name: /^Показать план/ })).toHaveCount(0);
+  }
+  // Следующий щелчок — обычный
+  await row(page, "Запасной вход", 3).click();
+  await expect(row(page, "Запасной вход", 3)).toHaveAttribute("aria-selected", "true");
+});
+
+test("перенос мышью: отпустили раньше, чем объекты прочитались, — причину отказа говорит уведомление", async ({
+  page,
+  openApp,
+}) => {
+  await openApp();
+  await open(page, "Офис на Тверской");
+  await page.route(/\/units\?.*ids=/, async (route) => {
+    await new Promise((ok) => setTimeout(ok, 600));
+    await route.fallback();
+  });
+  await dragTo(page, row(page, "Офис на Тверской"), row(page, "Главное здание"));
+  await expect(page.getByText("Нельзя: та же папка, её подпапка или другой домен")).toBeVisible();
+});
+
+test("перенос мышью: папка под своим же курсором не раскрывается", async ({ page, openApp }) => {
+  await openApp();
+  const folder = row(page, "Ночной обход");
+  await grab(page, folder);
+  const { x, y } = await point(folder);
+  await page.mouse.move(x + 20, y, { steps: 4 });
+  await expect(chip(page)).toBeVisible();
+  await page.waitForTimeout(1000);
+  await expect(folder).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+});
+
+test("перенос мышью: сервер не перенёс папку — на новом месте консоль её не ищет", async ({ page, openApp, stand }) => {
+  await openApp();
+  await page.route(/\/operations(\?|$)/, (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 409, json: { code: "BUSY", status: 409, title: "", type: "about:blank" } })
+      : route.fallback(),
+  );
+  await dragTo(page, row(page, "Ночной обход"), row(page, "Прочие площадки"));
+  await expect(page.getByRole("status").filter({ hasText: /\S/ }).first()).toBeVisible();
+  await expect(page.getByText(/^Папка перемещена/)).toHaveCount(0);
+  await expect(row(page, "Ночной обход", 2)).toBeVisible();
+  await expect(tree(page).locator(".acc-flash")).toHaveCount(0);
+  expect((await server<{ parentId: string | null }>(stand.url, NIGHT)).parentId).toBeNull();
+});
+
+test("перенос мышью: пока ветка читалась, человек открыл другое — консоль его не уводит", async ({ page, openApp }) => {
+  await start(page, openApp);
+  let release = () => {};
+  const held = new Promise<void>((go) => (release = go));
+  await page.route(/\/tree\/children/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await dragTo(page, row(page, "Главный вход", 3), row(page, "Прочие площадки"));
+  await expect(page.getByText("Перенос в «Прочие площадки» ждёт в плане: 1 объект")).toBeVisible();
+  await row(page, "Запасной вход", 3).click();
+  await expect(row(page, "Запасной вход", 3)).toHaveAttribute("aria-selected", "true");
+  release();
+  await expect(row(page, "Прочие площадки")).toHaveAttribute("aria-expanded", "true");
+  await expect(tree(page).locator(".n.acc-flash")).toContainText("Главный вход");
+  await expect(row(page, "Запасной вход", 3)).toHaveAttribute("aria-selected", "true");
+});
+
+test("перенос мышью: без прав администратора консоль говорит, кто меняет папки", async ({ page, openApp, stand }) => {
+  await openApp();
+  const headers = { "Content-Type": "application/json" };
+  const body = JSON.stringify({ login: "commissioning" });
+  expect((await fetch(`${stand.url}/test/act-as`, { method: "POST", headers, body })).ok).toBe(true);
+  await page.reload();
+  await open(page, "Входные группы");
+  await grab(page, tree(page).getByRole("treeitem", { level: 3 }).first());
+  await over(page, row(page, "Прочие площадки"));
+  await expect(chip(page)).toHaveText("Папки и их состав изменяет только администратор");
+  await page.mouse.up();
+});

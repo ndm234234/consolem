@@ -11,7 +11,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { nav, useNav } from "../../core/nav/nav";
 import { pagePlace } from "../../core/nav/rulesPage";
 import { nodePlace } from "../../core/nav/usualTab";
-import { linksOf, staysOf } from "../../core/ops/giveBack";
+import { isUnsure, linksOf, staysOf } from "../../core/ops/giveBack";
 import { itemOf, kindOf, rowState, tally, type Job, type JobRow, type RowState } from "../../core/ops/queue";
 import { unitsByIds } from "../../core/units/lists";
 import { useNames } from "../../form/RefField";
@@ -26,10 +26,13 @@ import { Icon } from "../../ui/Icon";
 import { ReportRules } from "./ReportRules";
 import { ReportSum } from "./ReportSum";
 
-type Filter = "all" | "bad" | "skip" | "kept" | "ok";
-const FILTERS: readonly Filter[] = ["all", "bad", "skip", "kept", "ok"];
-const BAD = new Set<RowState>(["fail", "cancel", "excl"]);
-const fits = (filter: Filter, state: RowState) =>
+/** unsure — сервер не сказал, чем кончилась строка (isUnsure) */
+type Filter = "all" | "bad" | "unsure" | "skip" | "kept" | "ok";
+const FILTERS: readonly Filter[] = ["all", "bad", "unsure", "skip", "kept", "ok"];
+/** Фильтры, которых без своих строк нет */
+const RARE = new Set<Filter>(["unsure", "kept"]);
+const BAD = new Set<RowState | "unsure">(["fail", "cancel", "excl"]);
+const fits = (filter: Filter, state: RowState | "unsure") =>
   filter === "all" || (filter === "bad" ? BAD.has(state) : state === filter);
 
 /** Слова отчёта: о применении, о возврате, об удалении. */
@@ -42,6 +45,12 @@ const RESULTS = {
   apply: { ok: "queue.result.ok", fail: "queue.result.fail" },
   return: { ok: "queue.back.ok", fail: "queue.back.fail" },
   delete: { ok: "queue.del.ok", fail: "queue.del.fail" },
+} as const;
+
+const NO_ANSWER = {
+  apply: "queue.sum.noAnswer",
+  return: "queue.back.noAnswer",
+  delete: "queue.del.noAnswer",
 } as const;
 
 /** У правила и у настройки всей системы объекта в дереве нет */
@@ -64,7 +73,9 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
   const words = WORDS[kind];
   const { ok, kept, fail, cancel, skip, excl } = tally(job);
   // У возврата «не возвращено» — и то, что остановили
-  const bad = kind === "apply" ? fail : fail + cancel;
+  const stateOf = (row: JobRow) => (isUnsure(job, row) ? "unsure" : rowState(job, row));
+  const unsure = job.rows.filter((r) => isUnsure(job, r)).length;
+  const bad = (kind === "apply" ? fail : fail + cancel) - unsure;
   const revertible = useRevertible(job);
   // Пока итог пишется в черновик, возврат ждёт
   const settling = useDrafts((s) =>
@@ -74,20 +85,19 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
     ),
   );
   const isBusy = job.busy !== undefined || settling;
-  const [filter, setFilter] = useState<Filter>(bad ? "bad" : "all");
+  const [filter, setFilter] = useState<Filter>(bad ? "bad" : unsure ? "unsure" : "all");
   const about = useAbout(job.rows.filter(isUnit));
-  const rows = job.rows.filter((r) => fits(filter, rowState(job, r)));
+  const rows = job.rows.filter((r) => fits(filter, stateOf(r)));
   const why = (row: JobRow) => {
     const item = itemOf(job, row);
     const { code, params } = item ?? {};
     if (row.left) return row.left.reason;
     if (row.stays) return t(`queue.stays.${row.stays}`);
+    if (isUnsure(job, row)) return t(NO_ANSWER[kind]);
     if (kind === "return" && rowState(job, row) === "fail") {
       const error = row.own ? row.own.error : item;
-      if (error === undefined) return t("queue.back.noAnswer");
       return codeOf(error) === "VERSION_MISMATCH" ? t("queue.back.changed") : refusalText(error);
     }
-    if (kind === "delete" && row.own?.state === "fail" && row.own.error === undefined) return t("queue.del.noAnswer");
     if (row.own?.error !== undefined) return refusalText(row.own.error);
     if (row.own?.note !== undefined) return row.own.note;
     if (rowState(job, row) === "cancel") return t("queue.why.cancel");
@@ -105,6 +115,7 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
     t(words.title, { title: job.title, n: ok }),
     kept > 0 && t("queue.reportKept", { n: kept }),
     bad > 0 && t(words.bad, { n: bad }),
+    unsure > 0 && t("queue.reportUnsure", { n: unsure }),
     left > 0 && t("queue.reportLeft", { n: left }),
   ];
   /** Объект строки есть в дереве. Имя удалённого — просто слова: открывать нечего. */
@@ -128,7 +139,7 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
       csv(
         [
           head.map((key) => t(key)),
-          ...rows.map((r) => [about(r).name, isUnit(r) ? about(r).server : "", r.step, rowState(job, r), why(r)]),
+          ...rows.map((r) => [about(r).name, isUnit(r) ? about(r).server : "", r.step, stateOf(r), why(r)]),
         ],
         ";",
       ),
@@ -163,20 +174,22 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
     >
       <ReportSum job={job} revertible={revertible} busy={isBusy} canRetry={fail > 0 && canRetry} />
       <div className="bk-chips">
-        {FILTERS.filter((id) => id !== "kept" || kept > 0 || filter === id).map((id) => (
-          <button
-            key={id}
-            type="button"
-            className={id === filter ? "stchip on" : "stchip"}
-            aria-pressed={id === filter}
-            onClick={() => setFilter(id)}
-          >
-            <span className="stchip-lab">
-              {t(id === "ok" ? words.ok : id === "bad" ? words.no : `queue.filter.${id}`)}
-            </span>
-            <span className="stchip-cnt">{job.rows.filter((r) => fits(id, rowState(job, r))).length}</span>
-          </button>
-        ))}
+        {FILTERS.filter((id) => !RARE.has(id) || filter === id || job.rows.some((r) => fits(id, stateOf(r)))).map(
+          (id) => (
+            <button
+              key={id}
+              type="button"
+              className={id === filter ? "stchip on" : "stchip"}
+              aria-pressed={id === filter}
+              onClick={() => setFilter(id)}
+            >
+              <span className="stchip-lab">
+                {t(id === "ok" ? words.ok : id === "bad" ? words.no : `queue.filter.${id}`)}
+              </span>
+              <span className="stchip-cnt">{job.rows.filter((r) => fits(id, stateOf(r))).length}</span>
+            </button>
+          ),
+        )}
       </div>
       <div className="bk-tbl-wrap">
         <table className="bk-table">
@@ -215,7 +228,7 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
                 </td>
                 <td>{row.step}</td>
                 <td>
-                  <Result state={rowState(job, row)} words={RESULTS[kind]} />
+                  <Result state={stateOf(row)} words={RESULTS[kind]} />
                 </td>
                 <td className="bk-note">{why(row)}</td>
               </tr>
@@ -235,8 +248,8 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
   );
 }
 
-const LOOK: Partial<Record<RowState, "bk-ok" | "bk-bad">> = { ok: "bk-ok", fail: "bk-bad", excl: "bk-bad" };
-function Result({ state, words }: { state: RowState; words: (typeof RESULTS)[keyof typeof RESULTS] }) {
+const LOOK: Partial<Record<RowState | "unsure", "bk-ok" | "bk-bad">> = { ok: "bk-ok", fail: "bk-bad", excl: "bk-bad" };
+function Result({ state, words }: { state: RowState | "unsure"; words: (typeof RESULTS)[keyof typeof RESULTS] }) {
   const t = useT();
   const look = LOOK[state];
   return (

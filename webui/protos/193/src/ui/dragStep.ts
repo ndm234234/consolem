@@ -44,13 +44,21 @@ export function dragStep(
     const stop = new AbortController();
     window.addEventListener("click", (e) => e.stopPropagation(), { capture: true, signal: stop.signal });
     const release = () => setTimeout(() => stop.abort());
-    if (held) window.addEventListener("pointerup", release, { capture: true, signal: stop.signal });
-    else release();
+    if (held) {
+      window.addEventListener("pointerup", release, { capture: true, signal: stop.signal });
+      // Отпустили вне страницы: новое нажатие — уже новый щелчок
+      window.addEventListener("pointerdown", () => stop.abort(), { capture: true, signal: stop.signal });
+    } else release();
     onEnd(dropped);
   };
   window.addEventListener(
     "pointermove",
     (e) => {
+      // Кнопку отпустили там, где страница этого не увидела: перенос не прилипает к мыши
+      if (!(e.buttons & 1)) {
+        end(false);
+        return;
+      }
       at = { x: e.clientX, y: e.clientY };
       if (!on && Math.hypot(at.x - from.x, at.y - from.y) < FAR) return;
       if (!on) {
@@ -64,6 +72,7 @@ export function dragStep(
   );
   window.addEventListener("pointerup", () => end(true), { signal });
   window.addEventListener("pointercancel", () => end(false), { signal });
+  window.addEventListener("blur", () => end(false, true), { signal });
   window.addEventListener(
     "keydown",
     (e) => {

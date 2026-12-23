@@ -9,6 +9,7 @@ import { useProblemText } from "../core/i18n/useProblemText";
 import { useSystem } from "../core/kinds/SystemProvider";
 import {
   dismiss,
+  isRunning,
   itemOf,
   queue,
   rowState,
@@ -88,7 +89,10 @@ export function useJob() {
   };
 
   const retry = async (job: Job) => {
-    if (job.busy) return;
+    // Второй щелчок и «Вернуть выполненное» ждут: повтор и возврат вместе сервер не остановит
+    if (isRunning(queue.getState().job)) return;
+    const { id } = job.operation;
+    updateJob(id, (now) => ({ ...now, busy: "settle" }));
     const earlier = [job, ...(job.earlier ?? [])];
     const more = { earlier, ...(job.before && { before: job.before }) };
     try {
@@ -137,6 +141,9 @@ export function useJob() {
       }
     } catch (e) {
       toast(problemText(e));
+    } finally {
+      // Повтор не начался: на экране прежний отчёт
+      updateJob(id, (now) => ({ ...now, busy: undefined }));
     }
   };
   /** Повтор прошёл: правок, которые он записал, в черновике больше нет, отказов о них — тоже. Сначала новое значение,

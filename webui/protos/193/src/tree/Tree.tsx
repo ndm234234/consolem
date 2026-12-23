@@ -291,9 +291,12 @@ export function Tree({ note }: { note?: ReactNode }) {
     const to = rows.findIndex((r) => r.type === "node" && flash.has(flashSuffix(r.key)));
     if (to < 0) return;
     flashed.current = flash;
-    list.scrollToIndex(to);
     const { select } = dragStore.getState();
-    if (select !== null) go(nodePlace(nav.getState().place, select), { link: true });
+    const { place } = nav.getState();
+    // Пока ветка читалась, человек открыл другое: остаёмся там
+    if (select && select.from !== place) return;
+    list.scrollToIndex(to);
+    if (select) go(nodePlace(place, select.uid), { link: true });
   }, [flash, rows, list, go]);
 
   const renamed = !renaming

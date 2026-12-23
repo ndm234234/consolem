@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Operation, OperationItem, UnitKind } from "../api/gen/contract.schemas";
-import { backState, doneLines, linksOf, revertedBy, staysOf, sumOf } from "./giveBack";
+import { backState, doneLines, isUnsure, linksOf, revertedBy, staysOf, sumOf } from "./giveBack";
+import { ApiError } from "../api/problem";
 import type { Job, JobRow, Sent } from "./queue";
 
 const item = (index: number, targetId: string, state: string, code: string | null = null) =>
@@ -96,4 +97,23 @@ test("чего сервер не вернёт, видно до нажатия", 
     );
   expect(after({ state: "ok" })).toBe("after");
   expect(after({ state: "ok", undo: () => Promise.resolve() })).toBeNull();
+});
+
+test("«неизвестно» — когда сервер промолчал или ответ потерялся, и только тогда", () => {
+  const again = () => Promise.resolve();
+  const plain = row("a", 0);
+  const refused = (status: number): Job => ({
+    title: "A",
+    operation: operation(""),
+    rows: [plain],
+    refused: { error: new ApiError(status, null), again },
+  });
+  expect([0, 502, 422].map((status) => isUnsure(refused(status), plain))).toEqual([true, true, false]);
+  const silent = row("a", 0, { own: { state: "fail" } });
+  const known = row("a", 0, { own: { state: "fail", error: { code: "BUSY" } } });
+  const stays = row("a", 0, { own: { state: "fail" }, stays: "secret" });
+  for (const kind of ["return", "delete"] as const) {
+    const job: Job = { kind, title: "A", operation: operation("r"), rows: [silent, known, stays] };
+    expect(job.rows.map((r) => isUnsure(job, r))).toEqual([true, false, false]);
+  }
 });

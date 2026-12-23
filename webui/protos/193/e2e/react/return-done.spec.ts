@@ -149,6 +149,9 @@ test("объект изменили после операции: «не возв
   await applyAll(page);
   await expect(giveBack(page, 2)).toBeVisible();
   await foreign(stand.url, GOOD.uid, { ip: "10.9.9.9" });
+  // Пока правил другой, отчёт мог спросить сервер от его имени: открыть заново
+  await report(page).getByRole("button", { name: "Закрыть" }).last().click();
+  await page.locator("#hdStatus").getByRole("button").first().click();
   await giveBack(page, 2).click();
   const back = report(page);
   await expect(back).toHaveAccessibleName(/^Отчёт о возврате: возвращено 1 · не возвращено 1$/);
@@ -187,6 +190,168 @@ test("ответ на возврат потерялся: консоль нахо
   await expect(page.getByText("Сервер вернул прежние значения: 1 изменение. Все правки снова в плане")).toBeVisible();
   expect(sent).toBe(1);
   expect(await ipOf(stand.url, GOOD.uid)).toBe(GOOD.ip);
+});
+
+const REVERT = "**/operations/*/revert";
+const LIST = /\/operations(\?|$)/;
+const down = { status: 502, json: {} };
+
+test("итог возврата неизвестен: правки не потерять, другую операцию не начать, «Узнать итог» находит возврат", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=${GOOD.uid}&tab=gen`);
+  await editAll(page, [GOOD, FAR], (i) => `10.0.0.${i + 1}`);
+  await openPlan(page);
+  await applyAll(page);
+  // Сервер возвращает значения, а ответ и список операций не доходят
+  await page.route(REVERT, async (route) => {
+    await route.fetch();
+    await route.fulfill(down);
+  });
+  await page.route(LIST, (route) => (route.request().method() === "GET" ? route.fulfill(down) : route.fallback()));
+  await giveBack(page, 1).click();
+  await expect(sum(page)).toContainText("Консоль не знает, вернул ли сервер прежние значения.");
+  await expect(sum(page)).not.toContainText("была другая");
+  await expect.poll(() => ipOf(stand.url, GOOD.uid)).toBe(GOOD.ip);
+  await report(page).getByRole("button", { name: "Закрыть" }).last().click();
+  const status = page.locator("#hdStatus");
+  await expect(status).toContainText("итог неизвестен");
+  await expect(status.getByRole("button", { name: "Скрыть" })).toBeDisabled();
+  // В плане осталась одна правка — открытой камеры
+  await page.getByRole("button", { name: "Показать план (1)" }).click();
+  await applyAll(page);
+  await expect(page.getByText("Итог возврата неизвестен. Сначала открыть отчёт и нажать «Узнать итог»")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.unroute(REVERT);
+  await page.unroute(LIST);
+  await status.getByRole("button").first().click();
+  await report(page).getByRole("button", { name: "Узнать итог" }).click();
+  await expect(page.getByText("Сервер вернул прежние значения: 1 изменение. Все правки снова в плане")).toBeVisible();
+  await openPlan(page);
+  await expect(page.getByRole("dialog").getByRole("row").filter({ hasText: "10.0.0.1" })).toHaveCount(1);
+});
+
+test("возврат остановился на середине: отчёт говорит, что вернулось, и возвращает остальное", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=${GOOD.uid}&tab=gen`);
+  await editAll(page, [GOOD, FAR, FARTHER], (i) => `10.0.0.${i + 1}`);
+  await openPlan(page);
+  await applyAll(page);
+  await post(`${stand.url}/test/events`, { type: "unit.link", deviceId: FAR.server, online: true });
+  await report(page).getByRole("button", { name: "Повторить неудачные (2)" }).click();
+  await expect(giveBack(page, 2)).toBeVisible();
+  // Повтор сервер вернёт, а до первой операции просьба не дойдёт
+  let sent = 0;
+  await page.route(REVERT, (route) => (++sent === 2 ? route.fulfill(down) : route.fallback()));
+  await giveBack(page, 2).click();
+  await expect(report(page)).toHaveAccessibleName(/^Отчёт о возврате: возвращено 1 · не возвращено 1$/);
+  await expect(sum(page)).toContainText("Чтобы продолжить возврат, нажать «Вернуть остальное».");
+  expect(await ipOf(stand.url, GOOD.uid)).toBe("10.0.0.1");
+  expect(await ipOf(stand.url, FAR.uid)).toBe(FAR.ip);
+  await report(page).getByRole("button", { name: "Вернуть остальное (1)" }).click();
+  await expect(page.getByText("Сервер вернул прежние значения: 2 изменения. Все правки снова в плане")).toBeVisible();
+  expect(await ipOf(stand.url, GOOD.uid)).toBe(GOOD.ip);
+  await openPlan(page);
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByRole("row")
+      .filter({ hasText: /10\.0\.0\.[123]/ }),
+  ).toHaveCount(3);
+});
+
+test("ответ на применение потерялся: отчёт не говорит, что сервер ничего не применил", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=${GOOD.uid}&tab=gen`);
+  await editAll(page, [GOOD, NEAR], (i) => `10.0.0.${i + 1}`);
+  await page.route(LIST, async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await route.fetch();
+    return route.fulfill(down);
+  });
+  await openPlan(page);
+  await applyAll(page);
+  await expect(report(page)).toHaveAccessibleName(/применено 0 · неизвестно 2$/);
+  await expect(sum(page)).toContainText("Консоль не знает, применил ли сервер изменения.");
+  await expect(report(page).getByRole("row").filter({ hasText: GOOD.name })).toContainText("неизвестно");
+  expect(await ipOf(stand.url, GOOD.uid)).toBe("10.0.0.1");
+  await report(page).getByRole("button", { name: "Повторить неудачные (2)" }).click();
+  await expect(page.getByText("Сервер уже применил эти изменения")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Показать все правки" })).toHaveCount(0);
+});
+
+test("операцию сервер отклонил после отдельного запроса: отчёт называет, что уже применено", async ({
+  page,
+  openApp,
+}) => {
+  const CAMERA = id(30000041);
+  // Камера без своего сервера: его поле не меняют, а приёмник просят отдельным запросом
+  await page.route(`**/units/${CAMERA}`, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const answer = await route.fetch();
+    const unit = (await answer.json()) as { writable?: string[] };
+    unit.writable = (unit.writable ?? ["name"]).filter((f) => f !== "serverId");
+    return route.fulfill({ response: answer, json: unit });
+  });
+  await openApp(`#node=${GOOD.uid}&tab=gen`);
+  await editAll(page, [GOOD], () => "10.0.0.1");
+  await page.evaluate(`location.hash = "#node=${CAMERA}&tab=rec"`);
+  await page
+    .getByRole("region", { name: "Сервер записи" })
+    .getByLabel("Приёмник")
+    .selectOption({ label: "Сервер — Офис · кластер Центр" });
+  await page.route(LIST, (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 409, json: { code: "BUSY", status: 409, title: "", type: "about:blank" } })
+      : route.fallback(),
+  );
+  await openPlan(page);
+  await applyAll(page);
+  const before = "До операции сервер уже применил: Сервер записи. Это изменение осталось на сервере.";
+  await expect(sum(page)).toContainText("Сервер не выполнил операцию.");
+  await expect(sum(page)).toContainText(before);
+  await expect(sum(page)).not.toContainText("ничего не применил");
+  // И после повтора
+  await report(page)
+    .getByRole("button", { name: /^Повторить неудачные/ })
+    .click();
+  await expect(sum(page)).toContainText(before);
+});
+
+test("пока консоль просит повтор, возврат и второй повтор не начинаются", async ({ page, openApp, stand }) => {
+  await openApp(`#node=${GOOD.uid}&tab=gen`);
+  await editAll(page, [GOOD, FAR], (i) => `10.0.0.${i + 1}`);
+  await openPlan(page);
+  await applyAll(page);
+  await expect(giveBack(page, 1)).toBeVisible();
+  let release = () => {};
+  const held = new Promise<void>((go) => (release = go));
+  const sent: string[] = [];
+  await page.route(/\/operations\/[^/]+\/(retry-failed|revert)$/, async (route) => {
+    sent.push(new URL(route.request().url()).pathname.split("/").at(-1) ?? "");
+    await held;
+    await route.fallback();
+  });
+  const again = report(page).getByRole("button", { name: "Повторить неудачные (1)" });
+  await again.click();
+  await expect(giveBack(page, 1)).toHaveAttribute("aria-busy", "true");
+  await expect(again).toHaveAttribute("aria-busy", "true");
+  await giveBack(page, 1).click({ force: true });
+  await again.click({ force: true });
+  release();
+  await expect(report(page)).toHaveAccessibleName(/повтор: применено 0 · не удалось 1$/);
+  expect(sent).toEqual(["retry-failed"]);
+  expect(await ipOf(stand.url, GOOD.uid)).toBe("10.0.0.1");
+  await expect(giveBack(page, 1)).not.toHaveAttribute("aria-busy", "true");
 });
 
 test("после операции была другая: кнопки нет, итог говорит почему", async ({ page, openApp, stand }) => {
@@ -366,6 +531,51 @@ test("ответ на удаление потерялся: удалённое к
   await page.getByRole("dialog").getByRole("button", { name: "Удалить", exact: true }).click();
   for (let s = 0; s < 15 && !sent.length; s++) await page.clock.runFor(1000);
   await expect(page.getByText(/— удалено$/)).toBeVisible();
+  await expect(report(page)).toHaveCount(0);
+  expect((await fetch(`${stand.url}/units/${GOOD.uid}`)).status).toBe(404);
+});
+
+test("домен не отвечает: об объектах, которых нет в неполном списке, консоль не говорит «удалено»", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await page.clock.install();
+  await openApp(`#node=${GOOD.uid}&tab=gen`);
+  await editAll(page, [GOOD], () => "10.0.0.1");
+  const sent: string[] = [];
+  await markAll(page, [GOOD.name, NEAR.name]);
+  await page.locator("main").getByRole("button", { name: "Ещё" }).click();
+  await page.getByRole("menuitem", { name: "Удалить… (2)" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("2");
+  const LOST = "**/objects/delete";
+  const ONE = new RegExp(`/units/(${GOOD.uid}|${NEAR.uid})$`);
+  const MANY = /\/units\?.*ids=/;
+  await page.route(LOST, (route) => {
+    sent.push(route.request().method());
+    return route.fulfill(down);
+  });
+  await page.route(ONE, (route) => route.fulfill(down));
+  await page.route(MANY, (route) =>
+    route.fulfill({ json: { items: [], nextCursor: null, unavailable: [{ what: "domain", id: "d1" }] } }),
+  );
+  await page.getByRole("dialog").getByRole("button", { name: "Удалить", exact: true }).click();
+  for (let s = 0; s < 15 && !sent.length; s++) await page.clock.runFor(1000);
+  await expect(report(page)).toHaveAccessibleName(/удалено 0 · неизвестно 2$/);
+  await expect(sum(page)).toContainText("Консоль не знает, удалил ли сервер объекты: 2.");
+  await expect(page.getByText(/— удалено$/)).toHaveCount(0);
+  await report(page).getByRole("button", { name: "Повторить неудачные (2)" }).click();
+  await expect(report(page)).toHaveAccessibleName(/удалено 0 · неизвестно 2$/);
+  // Просить удалить некого: ни одного объекта консоль не видит
+  expect(sent).toHaveLength(1);
+
+  for (const url of [LOST, ONE, MANY]) await page.unroute(url);
+  await expect(report(page).getByRole("button", { name: "Повторить неудачные (2)" })).not.toHaveAttribute(
+    "aria-busy",
+    "true",
+  );
+  expect((await fetch(`${stand.url}/units/${GOOD.uid}`)).status).toBe(200);
+  await report(page).getByRole("button", { name: "Повторить неудачные (2)" }).click();
   await expect(report(page)).toHaveCount(0);
   expect((await fetch(`${stand.url}/units/${GOOD.uid}`)).status).toBe(404);
 });

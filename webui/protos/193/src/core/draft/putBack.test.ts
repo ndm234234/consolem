@@ -9,7 +9,8 @@ const unit = (version: string, properties: object, secrets?: object) =>
   ({ uid: "a", kind: "cam", version, name: "a", properties, ...(secrets && { secrets }) }) as unknown as Unit;
 const PORT = ["properties", "port"];
 const client = new QueryClient();
-const reads = (now: Unit) => () => Promise.resolve([now]);
+const reads = (now: Unit) => () => Promise.resolve({ units: [now], gone: new Set<string>() });
+const NOTHING = { lost: [], gone: [] };
 const editsOf = () => drafts.getState().drafts["a"]?.edits.map(({ path, value }) => [path.at(-1), value]);
 const step = (more: Partial<DraftStep> = {}): DraftStep => ({
   owner: "p",
@@ -67,7 +68,7 @@ test("шаг страницы: свежая версия, свой номер и
   addSteps("p", [step({ item: { uid: "a", patch: { name: "c" } } })]);
   const own = step();
   const back = [{ step: own }];
-  expect(await putBack(client, back, reads(unit("v3", {})))).toEqual([]);
+  expect(await putBack(client, back, reads(unit("v3", {})))).toEqual(NOTHING);
   await putBack(client, back, reads(unit("v4", {})));
   const steps = drafts.getState().steps["p"] ?? [];
   expect(steps.map((s) => [s.step, s.version, s.item.patch?.name])).toEqual([
@@ -79,8 +80,33 @@ test("шаг страницы: свежая версия, свой номер и
 test("шаг, который повторить нельзя, назван, а не потерян молча", async () => {
   const send = () => Promise.resolve(undefined);
   const rule = step({ label: "Правило", op: "rule", item: { uid: "a", params: {} }, alone: true, send, noUndo: true });
-  expect(await putBack(client, [{ step: rule }], reads(unit("v3", {})))).toEqual(["Правило"]);
+  expect(await putBack(client, [{ step: rule }], reads(unit("v3", {})))).toEqual({ lost: ["Правило"], gone: [] });
   // Человек уже задал его заново — говорить не о чем
   addSteps("p", [{ ...rule, item: { uid: "a", params: { on: true } } }]);
-  expect(await putBack(client, [{ step: rule }], reads(unit("v3", {})))).toEqual([]);
+  expect(await putBack(client, [{ step: rule }], reads(unit("v3", {})))).toEqual(NOTHING);
+});
+
+test("сервер не отвечает за этот объект: правка в плане; объекта больше нет — он назван", async () => {
+  const back = [{ base: unit("v1", { port: 80 }), edits: [{ path: PORT, value: 81 }] }];
+  const silent = () => Promise.resolve({ units: [], gone: new Set<string>() });
+  expect(await putBack(client, back, silent)).toEqual(NOTHING);
+  expect(editsOf()).toEqual([["port", 81]]);
+  drafts.setState({ drafts: {} });
+  const deleted = () => Promise.resolve({ units: [], gone: new Set(["a"]) });
+  expect(await putBack(client, back, deleted)).toEqual({ lost: [], gone: ["a"] });
+  expect(editsOf()).toBeUndefined();
+});
+
+test("человек уже правит поле внутри возвращаемого: его правка остаётся, а возвращаемая названа", async () => {
+  const now = unit("v3", { net: { port: 80 } });
+  editUnit(now, ["properties", "net", "port"], 82);
+  const back = [{ base: unit("v1", {}), edits: [{ path: ["properties", "net"], value: { port: 81 } }] }];
+  expect(await putBack(client, back, reads(now))).toEqual({ lost: ["a"], gone: [] });
+  expect(editsOf()).toEqual([["port", 82]]);
+});
+
+test("правка, которая на сервере осталась, в план не ложится", async () => {
+  const back = [{ base: unit("v1", { port: 80 }), edits: [{ path: PORT, value: 81 }] }];
+  expect(await putBack(client, back, reads(unit("v2", { port: 81 })))).toEqual(NOTHING);
+  expect(editsOf()).toBeUndefined();
 });

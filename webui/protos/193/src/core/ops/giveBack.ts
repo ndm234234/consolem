@@ -1,8 +1,9 @@
 import type { Operation, OperationItem } from "../api/gen/contract.schemas";
+import { isLost } from "../api/lost";
 import { isKept } from "../api/problem";
 import { hasAbility, isOf } from "../kinds/abilities";
 import type { System } from "../kinds/system";
-import { itemOf, rowState, type Job, type JobRow, type RowState, type Stays } from "./queue";
+import { itemOf, kindOf, rowState, type Job, type JobRow, type RowState, type Stays } from "./queue";
 
 /** Строка отчёта с тем, чем она кончилась. */
 interface Line {
@@ -49,6 +50,13 @@ export function sumOf(job: Job): { ok: number; total: number; stopped: boolean }
     stopped: job.operation.items.some((i) => i.state === "cancel"),
   };
 }
+
+/** Сервер не сказал, чем кончилась строка: «не применено», «не возвращено» и «не удалено» о ней — неправда. */
+export const isUnsure = (job: Job, row: JobRow): boolean =>
+  rowState(job, row) === "fail" &&
+  (job.refused
+    ? isLost(job.refused.error)
+    : kindOf(job) !== "apply" && !!row.own && row.own.error === undefined && !row.stays);
 
 /** Место тома: сервер его при откате не меняет (хук fixed профиля vms.volume/1) */
 const PLACE = new Set("disk mode dir file bucket region path host port proto endpoint style account".split(" "));

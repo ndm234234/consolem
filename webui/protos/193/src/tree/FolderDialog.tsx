@@ -25,7 +25,7 @@ export interface FolderTask {
 }
 const DONE = { move: "folder.done.move", add: "folder.done.add", put: "folder.done.put" } as const;
 
-/** Разложить объекты по папкам — в черновик; папку — перенести в другую папку или в домен сразу. */
+/** Разложить объекты по папкам — в черновик; папку — перенести в другую папку или в домен сразу. Ответ — вышло ли. */
 export function useFolderMove() {
   const t = useT();
   const system = useSystem();
@@ -36,15 +36,15 @@ export function useFolderMove() {
   const { view } = useTreeView();
   const moveFolder = useMoveFolder();
   const remove = useFolderRemove();
-  return async ({ ids, how }: FolderTask, target: string) => {
-    if (how === "remove") return remove(new Map(ids.map((id) => [id, target])));
+  return async ({ ids, how }: FolderTask, target: string): Promise<boolean> => {
+    if (how === "remove") {
+      await remove(new Map(ids.map((id) => [id, target])));
+      return true;
+    }
     try {
       const items = await unitsByIds(ids, system.limits.idsMax);
       const [folder] = items;
-      if (folder && isOf(system, folder.kind, "core.folder/1")) {
-        await moveFolder(folder, target);
-        return;
-      }
+      if (folder && isOf(system, folder.kind, "core.folder/1")) return await moveFolder(folder, target);
       const to = all?.find((f) => f.uid === target);
       const name = to?.name.split(" / ").at(-1) ?? "";
       const edits = items.map((unit) => {
@@ -54,15 +54,17 @@ export function useFolderMove() {
       });
       if (edits.every((e) => same(e.was, e.next))) {
         toast(t("folder.same", { name }));
-        return;
+        return false;
       }
       putInPlan(t, edits, t(DONE[how], { name, n: items.length }));
       // Объекты видно на новом месте
       if (to) setOpen(view, [to.domainId, ...to.path], true);
       const [first] = ids;
       if (first !== undefined) go(nodePlace(place, first), { link: true });
+      return true;
     } catch (e) {
       toast(problemText(e));
+      return false;
     }
   };
 }

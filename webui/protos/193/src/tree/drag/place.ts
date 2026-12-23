@@ -48,7 +48,8 @@ export function pickMovable(
     return { refusal: "tree.drag.mixed" };
   }
   const objects = units.filter((u) => isFoldered(system, u));
-  return objects.length ? { list: objects, folder: false } : { refusal: "tree.drag.what" };
+  // Взятая строка сама в папки не входит (камера под IP-сервером): без неё уехало бы не то, что тянут
+  return objects.some((u) => u.uid === grabbed) ? { list: objects, folder: false } : { refusal: "tree.drag.what" };
 }
 
 const isContainer = (system: Kinds, { node }: NodeRow) =>

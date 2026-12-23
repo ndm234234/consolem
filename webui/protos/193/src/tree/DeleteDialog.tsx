@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { deleteObjects, deleteUnit, getUnit } from "../core/api/gen/contract";
 import type { ObjectsDeleteRequest, ObjectsDeleteResult, Rule, Unit } from "../core/api/gen/contract.schemas";
 import { createAction } from "../core/api/action";
+import { isLost } from "../core/api/lost";
 import { ApiError } from "../core/api/problem";
 import { ifMatch } from "../core/api/request";
 import { scheduleDelete } from "../core/deletion/deletion";
@@ -15,6 +16,7 @@ import { useSystem } from "../core/kinds/SystemProvider";
 import { nav } from "../core/nav/nav";
 import { dismiss, NO_OPERATION, queue, updateJob, type JobRow } from "../core/ops/queue";
 import { unitsByIds } from "../core/units/lists";
+import { presentUnits } from "../core/units/present";
 import { uuid } from "../core/uuid";
 import { useShowReport } from "../form/useShowReport";
 import { Confirm } from "../ui/Confirm";
@@ -80,6 +82,18 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
     withFiles.length > 0 &&
     withFiles.every((u) => system.kinds.get(u.kind)?.["x-archive"]?.address === "bucket" || u.properties["bucket"]);
 
+  /** Удаление кончилось отказом e. Ответ мог потеряться, а сервер — успеть: кого на нём нет, тот удалён, кто есть — нет.
+   * О ком сервер не сказал, причина остаётся неизвестной. */
+  const settleLost = async (left: Map<string, unknown>, list: readonly Unit[], e: unknown) => {
+    if (!isLost(e)) {
+      for (const u of list) left.set(u.uid, e);
+      return;
+    }
+    const ids = list.map((u) => u.uid);
+    const now = await presentUnits(ids, system.limits.idsMax).catch(() => null);
+    for (const id of now?.gone ?? []) left.delete(id);
+    for (const u of now?.units ?? []) left.set(u.uid, e);
+  };
   /** Удалить list. Ответ — причина по каждому, кого сервер не удалил; undefined — удалён ли он, неизвестно. */
   const send = async (list: readonly Unit[]): Promise<Map<string, unknown>> => {
     const left = new Map<string, unknown>(list.map((u) => [u.uid, undefined]));
@@ -91,10 +105,7 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
         for (const id of done) left.delete(id);
         for (const f of failed) left.set(f.id, f);
       } catch (e) {
-        // Ответ потерялся, а сервер мог успеть: кого уже нет, тот удалён
-        const now = isLost(e) ? await unitsByIds([...left.keys()], system.limits.idsMax).catch(() => null) : list;
-        if (now) left.clear();
-        for (const u of now ?? []) left.set(u.uid, e);
+        await settleLost(left, list, e);
       }
       return left;
     }
@@ -104,7 +115,7 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
         left.delete(u.uid);
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) left.delete(u.uid);
-        else left.set(u.uid, e);
+        else await settleLost(left, [u], e);
       }
     }
     return left;
@@ -152,8 +163,11 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
         const again = units.filter((u) => left.has(u.uid));
         try {
           // Версии — свежие: причину человек прочёл и решил удалить объект таким, какой он сейчас
-          const fresh = await unitsByIds([...left.keys()], system.limits.idsMax);
-          const still = await send(fresh);
+          const now = await presentUnits([...left.keys()], system.limits.idsMax);
+          const still = now.units.length ? await send(now.units) : new Map<string, unknown>();
+          // О ком сервер и теперь не сказал, тот не удалён, а неизвестен
+          const known = new Set([...now.gone, ...now.units.map((u) => u.uid)]);
+          for (const id of left.keys()) if (!known.has(id)) still.set(id, undefined);
           await settle(again, still);
           const isShown = queue.getState().job?.operation.id === id;
           if (still.size) report(still);
@@ -282,5 +296,3 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
     </Confirm>
   );
 }
-/** Ответа нет или он не сервера: что с запросом стало, неизвестно. */
-const isLost = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || e.status >= 500;

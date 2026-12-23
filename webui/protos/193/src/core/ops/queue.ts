@@ -78,6 +78,9 @@ export interface Back {
   unread?: true;
   /** Почему возврат не прошёл */
   error?: unknown;
+  /** Что не легло в план, когда возврат останавливался: сказать об этом в конце */
+  lost?: readonly string[];
+  gone?: readonly string[];
 }
 /** Операция, которую выполняет сервер. */
 export interface Job {
@@ -96,6 +99,8 @@ export interface Job {
   before?: readonly string[];
   /** Что ещё сказать над таблицей отчёта о возврате */
   notes?: readonly string[];
+  /** Отчёт о возврате, который остановился на середине: исходный отчёт, из него консоль возвращает остальное */
+  rest?: Job;
   /** Удаление: повторить его для неудалённых */
   repeat?: () => Promise<void>;
   /** Операция кончилась, а консоль ещё занята: пишет итог повтора в черновик, возвращает выполненное, повторяет удаление */
@@ -133,8 +138,13 @@ export function tally(job: Job): Record<RowState, number> {
 export const isDone = (job: Job) =>
   job.operation.state === "done" && !job.rows.some((r) => r.own && ["wait", "run"].includes(rowState(job, r)));
 
-/** Идёт операция: вторую консоль не начинает (старая — js/queue.js, startQueue). */
-export const isRunning = (job: Job | null) => job !== null && (!isDone(job) || job.busy !== undefined);
+/** Консоль сама ещё занята операцией. */
+export const isActive = (job: Job | null) => job !== null && (!isDone(job) || job.busy !== undefined);
+/** Чем кончился возврат, неизвестно. Правки, которые он вернёт в план, есть только здесь: убрать операцию с экрана
+ * нельзя, пока человек не узнал итог. */
+export const isUnread = (job: Job | null) => job?.back?.unread === true;
+/** Место в шапке занято: вторую операцию консоль не начинает (старая — js/queue.js, startQueue). */
+export const isRunning = (job: Job | null) => isActive(job) || isUnread(job);
 /** О чём отчёт. Откат, начатый из уведомления или журнала, — тоже возврат. */
 export const kindOf = ({ kind, operation }: Job) => kind ?? (operation.revertOf ? "return" : "apply");
 
@@ -162,6 +172,8 @@ export async function track(
   read: Read = getOperation,
 ): Promise<Operation> {
   if (operation.state === "done") return operation;
+  // Место в шапке занято: эту операцию ждём молча
+  if (isRunning(queue.getState().job)) return untilDone(operation, pause, read);
   const rows = operation.items.map(({ targetId, index }) => ({
     uid: targetId,
     name: names.get(targetId) ?? targetId,
@@ -218,9 +230,15 @@ export const NO_OPERATION: Operation = {
   revertible: false,
   redoable: false,
 };
-/** Сервер операцию не принял: отчёт, из которого её отправляют снова. */
-export function showRefused(title: string, rows: readonly JobRow[], refused: NonNullable<Job["refused"]>) {
-  queue.setState({ job: { title, operation: NO_OPERATION, rows, refused }, open: true, hushed: new Set() });
+/** Сервер операцию не принял: отчёт, из которого её отправляют снова. before — что консоль применила отдельно до неё. */
+export function showRefused(
+  title: string,
+  rows: readonly JobRow[],
+  refused: NonNullable<Job["refused"]>,
+  before: readonly string[] = [],
+) {
+  const job: Job = { title, operation: NO_OPERATION, rows, refused, ...(before.length && { before }) };
+  queue.setState({ job, open: true, hushed: new Set() });
 }
 /** Шаги после законченной операции: по одному, если в ней нет отказов (принятый шаг — не отказ); иначе они «отменены до выполнения».
  * Ход — в строках очереди. Ответ — итог и обратные запросы выполненных шагов. */

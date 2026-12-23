@@ -15,7 +15,7 @@ import { useTreeView } from "./useTree";
 const start = createAction<OperationRequest, Operation>((body) => createOperation(body));
 export const UNDO_SECS = 8;
 
-/** Папку — в другую папку или в корень домена. */
+/** Папку — в другую папку или в корень домена. Ответ — переехала ли она. */
 export function useMoveFolder() {
   const t = useT();
   const client = useQueryClient();
@@ -42,10 +42,10 @@ export function useMoveFolder() {
     go(nodePlace(place, uid), { link: true });
     return true;
   };
-  return async (folder: Unit, target: string) => {
+  return async (folder: Unit, target: string): Promise<boolean> => {
     const { uid, name } = folder;
     const was = folder.parentId ?? folder.domainId ?? "";
-    if (was === target || uid === target || !(await step(folder, target))) return;
+    if (was === target || uid === target || !(await step(folder, target))) return false;
     const undo = async () => {
       try {
         await step(await getUnit(uid), was);
@@ -59,5 +59,6 @@ export function useMoveFolder() {
       run: () => void undo(),
       secs: UNDO_SECS,
     });
+    return true;
   };
 }

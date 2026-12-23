@@ -225,14 +225,18 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
   };
   /** Отправить; again — заголовок повтора из отчёта: окна уже нет. Отказ всей операции — отчёт с «Повторить», а назвал
    * сервер поля — окно. false — окно остаётся: план устарел или сервер отклонил правку. */
-  const send = async (what: Left, again?: string): Promise<boolean> => {
+  const send = async (what: Left, again?: string, prior: readonly string[] = []): Promise<boolean> => {
     const refused: Left[] = [];
+    /** Отдельные запросы, которые уже выполнены, раз дошло до операции. waiting — шаги, до которых не дошло. */
+    const doneBefore = (waiting: readonly DraftStep[]) => [
+      ...prior,
+      ...what.steps.filter((s) => s.alone && !waiting.includes(s)).map((s) => s.label),
+    ];
     const was = drafts.getState();
     const show = (op: Operation, items: UnitPlan[], more: DraftStep[], late: LateStep[]) => {
       onClose();
       const rows = rowsOf(items, [...more, ...late.map((l) => l.step)], was);
-      // Отдельные запросы до операции уже выполнены, раз дошло до неё
-      const before = what.steps.filter((s) => s.alone && !late.some((l) => l.step === s)).map((s) => s.label);
+      const before = doneBefore(late.map((l) => l.step));
       const at = rows.length - late.length;
       return job.run(
         again ?? jobTitle,
@@ -291,15 +295,20 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
         setFailed(named);
         return false;
       }
-      showRefused(jobTitle, rowsOf(left.units, left.steps, was), {
+      const before = doneBefore(left.steps);
+      const refusal = {
         error,
-        again: async (named) => {
+        again: async (named: string) => {
           const uids = new Set(left.units.map((u) => u.unit.uid));
           const own = Object.values(openDrafts(drafts.getState())).filter((d) => uids.has(d.base.uid));
           const fresh = await makePlan(client, own, left.steps);
-          return send({ units: ownRows(fresh.units), steps: left.steps }, named);
+          // Ответ на первую отправку потерялся, а сервер всё применил
+          if (own.length && ![fresh.units, fresh.gone, fresh.denied, left.steps].some((list) => list.length))
+            toast(t("queue.sum.already"));
+          return send({ units: ownRows(fresh.units), steps: left.steps }, named, before);
         },
-      });
+      };
+      showRefused(jobTitle, rowsOf(left.units, left.steps, was), refusal, before);
     }
     onClose();
     return true;

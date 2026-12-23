@@ -104,6 +104,8 @@ describe("перенос мышью", () => {
     expect(pick([folder, unit], "c1")).toEqual({ refusal: "tree.drag.mixed" });
     expect(pick([unit], "c1")).toMatchObject({ folder: false });
     expect(pick([{ ...unit, kind: "server" }], "c1")).toEqual({ refusal: "tree.drag.what" });
+    // Тянут то, что в папки не входит, а отмечены и объекты папок
+    expect(pick([{ ...unit, uid: "s", kind: "server" }, unit], "s")).toEqual({ refusal: "tree.drag.what" });
   });
 
   it("отмеченная папка везёт своё содержимое, лишнее в выборе — отказ", () => {
