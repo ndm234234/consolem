@@ -4,6 +4,13 @@ name: Проверки React в Safari
 # Пока только вручную (Actions → «Проверки React в Safari» → Run workflow): Safari — после переключения на React, решение владельца 2026-12-13.
 on:
   workflow_dispatch:
+    inputs:
+      tests:
+        description: "Файлы сценариев через пробел, можно со строкой: e2e/react/kept.spec.ts:103. Пусто — весь набор"
+        default: ""
+      repeat:
+        description: "Сколько раз повторить каждый"
+        default: "1"
 permissions:
   contents: read
 concurrency:
@@ -11,6 +18,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   safari:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Весь набор одной машиной дольше 45 минут. Больше пяти машин Mac сразу GitHub не даёт
+        part: [1, 2, 3, 4]
     runs-on: macos-latest
     timeout-minutes: 45
     defaults:
@@ -33,4 +45,16 @@ jobs:
         timeout-minutes: 10
       - run: pnpm build
       - run: pnpm exec vite build --mode e2e
-      - run: pnpm exec playwright test --project=new-webkit
+      # У выбранных сценариев — запись первого падения, как в browsers.yml
+      - run: pnpm exec playwright test --project=new-webkit --shard=${{ matrix.part }}/4 --repeat-each="$REPEAT" ${TESTS:+--trace=retain-on-first-failure} $TESTS
+        env:
+          TESTS: ${{ inputs.tests }}
+          REPEAT: ${{ inputs.repeat || '1' }}
+      - uses: actions/upload-artifact@v7
+        # И в зелёном прогоне: сценарий, который прошёл с повтора, оставил снимок страницы (error-context.md)
+        if: ${{ !cancelled() }}
+        with:
+          name: safari-${{ matrix.part }}-results
+          path: webui/test-results/
+          if-no-files-found: ignore
+          retention-days: 14

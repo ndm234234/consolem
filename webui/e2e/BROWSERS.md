@@ -7,7 +7,7 @@ Firefox и WebKit на Linux и Safari на Mac — дорожка браузе�
 - локально — `pnpm e2e:browsers` (Firefox и WebKit; сессии Claude — с `CONSOLEM_FULL=1`);
 - GitHub — «Дорожка браузеров» (`.github/workflows/browsers.yml`): каждую ночь и вручную, Linux; каждый браузер — тремя частями;
 - несколько сценариев много раз, чтобы поймать редкое падение, — `gh workflow run browsers.yml -f tests="e2e/react/kept.spec.ts:103 e2e/react/user.spec.ts" -f repeat=30`: первое падение записано целиком (`trace.zip` в артефакте);
-- Safari на Mac — «Проверки React в Safari» (`.github/workflows/safari.yml`): только вручную, перед выпуском и после серии правок в местах из раздела 7.1 отчёта.
+- Safari на Mac — «Проверки React в Safari» (`.github/workflows/safari.yml`): только вручную, перед выпуском и после серии правок в местах из раздела 7.1 отчёта; четыре части, выбор сценариев и повторы — как у `browsers.yml`: `gh workflow run safari.yml -f tests="…" -f repeat=30`. Это движок WebKit из Playwright, а не само приложение Safari.
 
 **Как вести:**
 
