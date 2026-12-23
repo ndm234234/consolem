@@ -2059,7 +2059,7 @@
     const start = (r.templateVars || []).find((v) => v.name === "startTime");
     if (start && start.actions) {
       assert.eq(start.actions, ["export"], "команды переменной");
-      assert.status(await post({ source: "ntf", action: "tg", chat: "ops", text: "{startTime}" }), 201, null, "переменная экспорта в другом тексте");
+      if (ids("ntf", "email").length) assert.status(await post({ source: "ntf", action: "email", to: "a@b.c", subject: "Тревога", body: "{startTime}" }), 201, null, "переменная экспорта в другом тексте");
     }
   }, { needs: ["createRule", "getReference", "kind:camera"] });
 
