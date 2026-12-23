@@ -4,6 +4,7 @@ import { useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useProblemText } from "../core/i18n/useProblemText";
 import { isOf } from "../core/kinds/abilities";
+import { isPlugin } from "../core/kinds/plugin";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { useNav } from "../core/nav/nav";
 import { pagePlace } from "../core/nav/rulesPage";
@@ -11,6 +12,7 @@ import { waitingOf } from "../core/ops/kept";
 import { isDone, itemOf, rowState, queue, useQueue } from "../core/ops/queue";
 import { useNamedRules } from "../core/rules";
 import { unitNode } from "../core/units/queries";
+import { PluginNotes } from "../form/plugin/PluginNotes";
 import { useJob } from "../form/useJob";
 import { nodeStatus, type Fault } from "../tree/nodeStatus";
 import { Button } from "../ui/Button";
@@ -101,7 +103,8 @@ export function StatusNotes({ unit, tab }: { unit: Unit; tab: string }) {
       )}
       <Later uid={unit.uid} />
       <NotApplied uid={unit.uid} />
-      {mark && mark !== "license" && (
+      <PluginNotes unit={unit} />
+      {mark && mark !== "license" && !isPlugin(system, unit.kind) && (
         <FaultNote fault={mark}>
           {mark === "auth" && tab !== "gen" && (
             <button

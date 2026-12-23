@@ -234,6 +234,7 @@ export function Field(props: FieldProps) {
       return box(
         <input
           {...common}
+          {...props.focus}
           type="number"
           step={typeOf(schema) === "integer" ? 1 : "any"}
           min={schema.minimum}

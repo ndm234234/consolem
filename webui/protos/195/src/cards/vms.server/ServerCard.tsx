@@ -11,6 +11,7 @@ import { Topology } from "../../tree/topology/Topology";
 import { Button } from "../../ui/Button";
 import { GenTab } from "./GenTab";
 import { NetworkTab } from "./NetworkTab";
+import { PluginsTab } from "./PluginsTab";
 import { ServicesTab } from "./ServicesTab";
 import { StorageTab } from "./StorageTab";
 import { textOf } from "./textOf";
@@ -31,6 +32,8 @@ export function ServerCard({ unit, tab }: { unit: Unit; tab: string }) {
       );
     case "svc":
       return <ServicesTab unit={unit} />;
+    case "plugins":
+      return <PluginsTab key={unit.uid} unit={unit} />;
     case "disk":
       return <StorageTab unit={unit} />;
     case "net":

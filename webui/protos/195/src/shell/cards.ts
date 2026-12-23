@@ -1,6 +1,7 @@
 import { channelCard } from "../cards/channel";
 import { recorderCard } from "../cards/ipsrv";
 import { periphCards } from "../cards/periph";
+import { pluginCard } from "../cards/plugin";
 import { serviceCards } from "../cards/services";
 import { trackerCard } from "../cards/tracker";
 import { acsCards } from "../cards/vms.acs";
@@ -45,5 +46,7 @@ export const CARDS: readonly ProfileCard[] = [
   edgeCard,
   trackerCard,
   ...workCards,
+  // Последней: у плагина с профилем слова профиля главнее
+  pluginCard,
 ];
 setMenuCards(CARDS);

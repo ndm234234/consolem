@@ -4,9 +4,12 @@ import type { ReactNode } from "react";
 import type { Unit, UnitKind } from "../core/api/gen/contract.schemas";
 import { useT } from "../core/i18n/I18n";
 import { useText } from "../core/i18n/useText";
+import { isPlugin } from "../core/kinds/plugin";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { PluginLink } from "../subsystem/PluginLink";
 import { Commands } from "./Commands";
+import { StopNote } from "./plugin/StopNote";
+import { UnitBadge } from "./UnitBadge";
 import { Discovery, discoverAction } from "./Discovery";
 import { asFields, entries, tabsOf, type FieldSchema, type Tab } from "./schema";
 import { SchemaFields } from "./SchemaFields";
@@ -33,8 +36,10 @@ interface Props {
 export function SchemaCard({ unit, schema, tab, hide = [], children, all = false }: Props) {
   const t = useT();
   const text = useText();
-  const { kinds, can } = useSystem();
+  const system = useSystem();
+  const { kinds, can } = system;
   const kind = kinds.get(unit.kind);
+  const plugin = isPlugin(system, unit.kind);
   const locked = !kind || !can("patchUnit");
   const tabs = schemaTabs(schema);
   const current = tabs.find((x) => x.id === tab) ?? tabs[0];
@@ -69,8 +74,14 @@ export function SchemaCard({ unit, schema, tab, hide = [], children, all = false
             id={label?.key ?? label?.text ?? "params"}
             title={text(label ?? undefined) || t("card.params")}
           >
+            {plugin && first && i === 0 && (
+              <div style={{ marginBlockEnd: 8 }}>
+                <UnitBadge unit={unit} />
+              </div>
+            )}
             <div className="g g-form">
               <SchemaFields unit={unit} schema={schema} fields={enabled} locked={locked} />
+              {plugin && enabled.length > 0 && <StopNote unit={unit} />}
               {lead && <NameField unit={unit} />}
               <SchemaFields unit={unit} schema={schema} fields={rest} locked={locked} />
               {!lead && !fields.length && <span className="sub">{t("card.noFields")}</span>}
