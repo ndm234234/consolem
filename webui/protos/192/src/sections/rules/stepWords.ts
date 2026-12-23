@@ -19,6 +19,8 @@ interface Names {
   unit: (uid: string) => string;
   role: (id: string | null | undefined) => string;
   rule: (id: string) => string;
+  /** Название звука в списке динамика; пусто — названия нет */
+  sound: (uid: string, path: string) => string;
 }
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
@@ -30,7 +32,7 @@ export const soundName = (path: string) => path.split(/[\\/]/).findLast(Boolean)
 export const stepKey = (s: Action) => (isUnitStep(s) ? s.action : systemKey(s));
 
 /** Действие словами: что делает и с какими значениями, без устройства. */
-export function useStepWords({ events, unit, role, rule }: Names) {
+export function useStepWords({ events, unit, role, rule, sound }: Names) {
   const t = useT();
   const text = useText();
   const word = useWord();
@@ -175,8 +177,11 @@ export function useStepWords({ events, unit, role, rule }: Names) {
         ];
       case "ntf.sms":
         return [...said(p["to"]), ...quoted(p["text"], fill)];
-      case "play":
-        return p["file"] ? [`«${soundName(str(p["file"]))}»`] : [];
+      case "play": {
+        const path = str(p["file"]);
+        const named = isUnitStep(s) ? s.target?.include.map((i) => sound(i.uid, path)).find(Boolean) : "";
+        return path ? [`«${named || soundName(path)}»`] : [];
+      }
       case "ntf.tg":
         return [...said(p["chat"]), ...quoted(p["text"], fill)];
       case "journal.write":

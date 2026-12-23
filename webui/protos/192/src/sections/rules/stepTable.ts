@@ -170,6 +170,7 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
       field("endEvents")("endEvents", { on: (v) => v["until"] === "endEvent" }),
     ],
   },
+  stop: { group: "notify", fields: [] },
   "client.sound": { group: "notify", fields: [text("file"), role] },
   "client.voice": { group: "notify", rows: true, fields: [role, unit("speakerId", SPEAKER, optional)] },
   "client.view": {

@@ -84,3 +84,7 @@
   border-block-start: 1px solid var(--ln);
   background: var(--p);
 }
+/* Поле с удалённым объектом — в той же красной рамке, что незаполненное */
+.st-form .sf-bad {
+  border-color: var(--one-danger);
+}

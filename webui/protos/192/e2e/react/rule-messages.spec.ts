@@ -290,6 +290,15 @@ test("F293: по слову «голос» находят звук на устр
   const file = field(step, "Звуковой файл");
   await expect(file.locator("option")).toContainText(sounds.map(called));
   await file.selectOption({ label: sounds.map(called)[0] ?? "" });
+  // Сводка называет звук так же, как список, а срок говорит, что короткая фраза повторяется
+  await expect(
+    main(page)
+      .locator(".bc-sum, .sub")
+      .filter({ hasText: `«${sounds.map(called)[0]}»` }),
+  ).not.toHaveCount(0);
+  await field(step, "Закончить").selectOption({ label: "через заданное время" });
+  await expect(step).toContainText("Файл повторяется, пока не пройдёт это время.");
+  await field(step, "Закончить").selectOption({ label: "когда кончится файл" });
   await apply(page);
   const [saved] = await stepsOf(stand.url, "Голос на складе");
   expect(saved).toMatchObject({

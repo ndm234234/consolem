@@ -12,6 +12,7 @@ import type {
   Schedule,
   Unit,
 } from "../../core/api/gen/contract.schemas";
+import { isRecord } from "../../core/draft/draft";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useSystem } from "../../core/kinds/SystemProvider";
@@ -186,7 +187,12 @@ export function useRuleWords(
   const rule = (id: string) => rules.find((r) => r.id === id)?.name ?? t("rules.goneRule");
   const schedule = (id: string | undefined) =>
     [...newSchedules, ...schedules].find((s) => s.id === id)?.name ?? t("rules.goneSchedule");
-  const steps = useStepWords({ events, unit, role, rule });
+  const sound = (uid: string, path: string) => {
+    const files = units.get(uid)?.properties?.["audioFiles"];
+    const name = (Array.isArray(files) ? files : []).filter(isRecord).find((f) => f["path"] === path)?.["name"];
+    return typeof name === "string" ? name : "";
+  };
+  const steps = useStepWords({ events, unit, role, rule, sound });
   const { extras, hidden } = useStepExtras({
     unit,
     role,
