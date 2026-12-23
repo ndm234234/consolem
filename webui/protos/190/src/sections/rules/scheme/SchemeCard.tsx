@@ -2,7 +2,7 @@ import type { Rule, RuleContent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { systemKey } from "../catalog";
 import { allSteps, contentOf, isScenario, isSystemStep } from "../model";
-import { useLists } from "../queries";
+import { useLists, useReference } from "../queries";
 import { useProblems } from "../ruleIssue";
 import { useTimeCondition } from "../useTimeCondition";
 import type { RuleWords } from "../words";
@@ -18,7 +18,7 @@ interface Props {
   words: RuleWords;
   /** Отказы сервера о событиях, условиях и действиях: их карточек на экране нет */
   errors: readonly string[];
-  /** Шаги правят и на схеме. Нет — она только показывает */
+  /** Ход правят на схеме. Нет — она только показывает */
   edit?: (StepContext & { onChange: (content: RuleContent) => void }) | undefined;
 }
 /** Схема вместо карточек «Если», «При условии» и «То». */
@@ -37,6 +37,7 @@ export function SchemeBody({ content, rule, words, errors, edit }: Props) {
   const { rules, modes } = useLists();
   const check = useProblems(words, [content]);
   const time = useTimeCondition(words);
+  const condAny = useReference()?.ruleFeatures?.includes("condAny") ?? false;
   const id = rule?.id;
   const runs = (r: Rule) =>
     allSteps(r.steps).some((s) => isSystemStep(s) && systemKey(s) === "rule.runrule" && s.ruleId === id);
@@ -48,6 +49,7 @@ export function SchemeBody({ content, rule, words, errors, edit }: Props) {
     problems: check.items(content, id ?? null),
     callers: id === undefined ? [] : rules.filter((r) => r.id !== id && runs(r)),
     modes: id === undefined ? [] : modes.filter((m) => !m.off?.all && m.off?.ruleIds.includes(id)),
+    edit: edit && { condAny },
   });
   return (
     <>
@@ -57,7 +59,7 @@ export function SchemeBody({ content, rule, words, errors, edit }: Props) {
         </div>
       ))}
       {edit ? (
-        <SchemeEditor {...edit}>
+        <SchemeEditor {...edit} rule={rule}>
           <div className="rch">
             <Scheme items={items} />
           </div>
@@ -68,9 +70,11 @@ export function SchemeBody({ content, rule, words, errors, edit }: Props) {
         </div>
       )}
       {isScenario(content) && <p className="sub rch-note">{t("rules.work.hint")}</p>}
-      <p className="sub rch-note">
-        {t(edit ? "rules.flow.editNote" : isScenario(content) ? "rules.work.note" : "rules.flow.note")}
-      </p>
+      {!(edit && isScenario(content)) && (
+        <p className="sub rch-note">
+          {t(edit ? "rules.flow.editNote" : isScenario(content) ? "rules.work.note" : "rules.flow.note")}
+        </p>
+      )}
     </>
   );
 }

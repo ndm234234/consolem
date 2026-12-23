@@ -209,7 +209,12 @@ fieldset:disabled .rl-ins {
 .rch-cell {
   position: relative;
   display: inline-flex;
+  flex: none;
   max-width: 100%;
+}
+/* Рамка с шагами внутри берёт всю ширину схемы: иначе ветки не помещаются рядом с шагом */
+.rch-ed .rch-box:has(> .rch-sch) {
+  max-width: none;
 }
 .rch-cell > .rch-node,
 .rch-cell > .rch-jump,
@@ -232,8 +237,14 @@ fieldset:disabled .rl-ins {
   cursor: pointer;
 }
 .rch-cell > .rch-headb {
+  min-height: 32px;
+  margin-inline-start: -8px;
+  padding-inline-start: 8px;
   color: var(--one-fg);
   font: var(--one-type-label);
+}
+.rch-head:has(> .rch-cell) {
+  margin-bottom: 4px;
 }
 .rch-cell > .rch-jump:hover,
 .rch-cell > .rch-headb:hover {
@@ -331,11 +342,139 @@ fieldset:disabled .rl-ins {
 /* Действие меняют в этом же окне: высота окна от него не зависит */
 .cbox.st-dlg .cbody {
   box-sizing: border-box;
-  height: min(352px, 100vh - 220px);
+  max-height: calc(100vh - 220px);
   padding: 16px;
+}
+.cbox.st-dlg.steady .cbody {
+  height: min(352px, 100vh - 220px);
+}
+.cbox.st-dlg.low .cbody {
+  min-height: min(200px, 100vh - 220px);
+}
+/* То же говорит заголовок окна */
+.cbox.st-dlg.modes legend {
+  display: none;
 }
 /* Вспышка прозрачна: линия под узлом сквозь неё не видна */
 .rch-cell:has(> .rch-node) {
   border-radius: var(--one-radius-container);
   background: var(--one-control-bg);
+}
+
+/* «+ Событие» и «+ Условие»: прозрачный список лежит поверх кнопки */
+.st-adds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.st-adds .lk {
+  font: var(--one-type-label);
+}
+.rch-box > .st-adds {
+  margin-block-start: 8px;
+}
+.st-add {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 28px;
+  padding-inline: 10px 12px;
+  border: 1px dashed var(--one-border);
+  border-radius: var(--one-radius-container);
+  background: var(--p);
+  color: var(--one-fg);
+  font: var(--one-type-label);
+}
+.st-add select {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.st-add:hover,
+.st-add:focus-within {
+  border-color: var(--one-accent);
+  background: var(--one-control-hover);
+}
+.st-add:focus-within {
+  outline: 2px solid var(--one-focus-ring);
+  outline-offset: 2px;
+}
+
+/* У запуска меню нет: место под него не нужно */
+.rch-cell.plain > .rch-node {
+  padding-inline-end: 12px;
+}
+button.rch-badge {
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+button.rch-badge:hover {
+  background: var(--one-control-hover);
+}
+button.rch-badge:focus-visible {
+  outline: 2px solid var(--one-focus-ring);
+  outline-offset: 2px;
+}
+.rch-foot .rch-exits .rch-go {
+  margin-top: 8px;
+}
+.rch-go.rl-bad {
+  color: var(--one-danger-text);
+}
+.rch-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 560px;
+  margin: 0 0 12px;
+  color: var(--one-warning-text);
+  font: var(--one-type-body-sm);
+}
+.rch-warn .ic-svg {
+  flex: none;
+  margin-block-start: 1px;
+}
+
+/* «+» перед первым пунктом повтора: линия идёт от него к пункту */
+.rch-slot.first {
+  position: relative;
+  display: flex;
+  width: 20px;
+  height: 32px;
+  margin-inline-start: 15px;
+}
+.rch-slot.first::after {
+  content: "";
+  position: absolute;
+  inset-block: 20px 0;
+  inset-inline-start: 9px;
+  border-inline-start: 2px solid var(--one-border);
+}
+
+/* Окна узлов: вид — своей строкой, исходы — под полями */
+.st-dlg-f.kind > .rl-f:first-child {
+  flex-basis: 100%;
+}
+.st-dlg-outs {
+  margin-inline-start: 0;
+}
+.st-dlg-outs .rl-th {
+  margin-block-start: 0;
+}
+.st-dlg .cbody > .sub {
+  margin-block: 8px 0;
+}
+/* Последний «+» повтора — конец линии */
+.rch-box > .rch-sch > li.ed:last-child::after {
+  bottom: 18px;
 }

@@ -58,8 +58,7 @@ export function ConfigTab({ content, rule, words, error, locked = false, dirty =
           rule={rule}
           words={words}
           errors={(["triggers", "conditions", "steps"] as const).flatMap((x) => at(x) ?? [])}
-          // Ход сценария правят списком
-          edit={locked || isScenario(content) ? undefined : { ...ctx, onChange }}
+          edit={locked ? undefined : { ...ctx, onChange }}
         />
       ) : (
         <RowProblems value={problems}>

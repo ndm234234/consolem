@@ -60,7 +60,7 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
                   ref={taker(i, "kind")}
                   onChange={(next, keeps) => {
                     if (keeps) set(next);
-                    else ask("dropBranches", step, () => set(next));
+                    else ask("dropBranches", nestedCount(step), () => set(next));
                   }}
                 />
               </div>
@@ -94,7 +94,7 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
                 <IconButton
                   icon="x"
                   label={t("rules.stepRemove", { n: num, k: nestedCount(step) })}
-                  onClick={() => ask("dropStep", step, () => onChange(steps.toSpliced(i, 1)))}
+                  onClick={() => ask("dropStep", nestedCount(step), () => onChange(steps.toSpliced(i, 1)))}
                 />
               </div>
             </Row>

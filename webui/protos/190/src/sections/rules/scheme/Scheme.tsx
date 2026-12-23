@@ -3,12 +3,13 @@ import { useT } from "../../../core/i18n/I18n";
 import { Icon } from "../../../ui/Icon";
 import { WarnText } from "../../../ui/WarnText";
 import { Menu } from "../../../ui/Menu";
+import { slotOf } from "../stepTree";
 import { goRow, usePage } from "../view";
-import { SchemeEditContext } from "./edit";
+import { isStepPath, SchemeEditContext } from "./edit";
 import { SlotView } from "./Slot";
-import { STATE_ICON, type Box, type Exit, type Item, type Jump, type Node } from "./types";
+import { STATE_ICON, type Box, type Exit, type Item, type Jump, type Line, type Node } from "./types";
 
-const classes = (...names: (string | undefined)[]) => names.filter(Boolean).join(" ");
+const classes = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ");
 
 const Num = ({ n }: { n: string | undefined }) =>
   n ? (
@@ -23,16 +24,25 @@ const Tag = ({ text }: { text: string | undefined }) =>
       <span className="draft-chip rch-tag">{text}</span>
     </>
   ) : null;
+const Lines = ({ lines }: { lines: readonly Line[] | undefined }) =>
+  lines?.map((l, i) => (
+    <small key={i} className={l.bad ? "rl-bad" : undefined}>
+      {l.text}
+    </small>
+  ));
 
-const parent = (path: string) => path.slice(0, path.lastIndexOf(".") + 1);
-/** Место после узла: перед следующим шагом или в конце списка. Между условием и событием места нет. */
+const pathOfItem = (x: Item | undefined) => (x && "path" in x ? x.path : undefined);
+const intoOf = (x: Item | undefined) => (x && "text" in x ? x.into : undefined);
+/** Место после узла: перед следующим шагом или в конце списка. Между условием и событием места нет, после перехода тоже: туда ход не дойдёт. */
 function slotAfter(x: Item, next: Item | undefined) {
-  if (next && "empty" in next && next.empty) return null;
-  const path = next?.path ?? (next ? undefined : x.path);
-  if (path === undefined) return "empty" in x && x.empty ? { list: "", index: 0 } : null;
-  const list = parent(path);
-  const index = Number(path.slice(list.length));
-  return { list, index: next ? index : index + 1 };
+  if ("jump" in x && !next) return null;
+  if (intoOf(next) !== undefined) return null;
+  const into = intoOf(x);
+  if (into !== undefined) return { list: into, index: 0 };
+  const path = pathOfItem(next ?? x);
+  if (path === undefined) return null;
+  const at = slotOf(path);
+  return next ? at : { ...at, index: at.index + 1 };
 }
 
 /** Ход правила или запуска: узлы сверху вниз, ветки вбок. Описание готовят fromRule.ts и fromFire.ts. */
@@ -50,6 +60,13 @@ export function Scheme({ items }: { items: readonly Item[] }) {
           return (
             <li key={i} className={className}>
               <JumpView jump={x} />
+              {place}
+            </li>
+          );
+        if ("plus" in x)
+          return (
+            <li key={i} className={className}>
+              {edit?.adders[x.plus]}
               {place}
             </li>
           );
@@ -92,69 +109,60 @@ function JumpView({ jump: x }: { jump: Jump }) {
     </>
   );
   return edit && x.path !== undefined ? (
-    <StepNode path={x.path} className="rch-jump">
+    <EditNode at={x.path} className="rch-jump">
       {body}
-    </StepNode>
+    </EditNode>
   ) : (
     <span className="rch-jump">{body}</span>
   );
 }
 
-/** Шаг, который правят на схеме: щелчок открывает его окно, мышью его переносят, остальное — в меню «⋮». */
-function StepNode({ path, className, children }: { path: string; className: string; children: ReactNode }) {
+/** Узел, который правят на схеме: щелчок открывает его окно, остальное — в меню «⋮». Шаг ещё и переносят мышью. */
+function EditNode({ at, className, children }: { at: string; className: string; children: ReactNode }) {
   const t = useT();
   const edit = use(SchemeEditContext);
   const [menu, setMenu] = useState(false);
   if (!edit) return null;
   const { moving, fresh } = edit;
-  const isFresh = fresh?.path === path;
+  const { edit: title, more } = edit.words(at);
+  const isFresh = fresh?.at === at;
   return (
     <span
-      className={classes("rch-cell", moving?.path === path ? "carried" : undefined)}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        setMenu(true);
-      }}
+      className={classes("rch-cell", moving?.path === at && "carried", more === undefined && "plain")}
+      {...(more !== undefined && {
+        onContextMenu: (e) => {
+          e.preventDefault();
+          setMenu(true);
+        },
+      })}
     >
       <button
         type="button"
-        className={classes(className, isFresh ? "acc-flash" : undefined)}
-        title={t("rules.flow.edit")}
+        className={classes(className, isFresh && "acc-flash")}
+        title={title}
         ref={isFresh ? fresh.take : undefined}
-        onPointerDown={(e) => edit.grab(path, e)}
+        {...(isStepPath(at) && { onPointerDown: (e) => edit.grab(at, e) })}
         onKeyDown={(e) => {
-          if (e.key === "Delete") edit.remove(path);
+          if (e.key === "Delete" && more !== undefined) edit.remove(at);
         }}
-        onClick={() => edit.open(path)}
+        onClick={() => edit.open(at)}
       >
         {children}
       </button>
-      <StepMenu path={path} open={menu} onOpenChange={setMenu} />
+      {more !== undefined && (
+        <Menu
+          open={menu}
+          onOpenChange={setMenu}
+          align="end"
+          items={() => edit.menu(at)}
+          button={
+            <button type="button" className="rch-more" aria-label={more} title={t("common.more")}>
+              <Icon name="ellipsis-vertical" />
+            </button>
+          }
+        />
+      )}
     </span>
-  );
-}
-function StepMenu({ path, ...opened }: { path: string; open: boolean; onOpenChange: (open: boolean) => void }) {
-  const t = useT();
-  const edit = use(SchemeEditContext);
-  if (!edit) return null;
-  const at = parent(path);
-  const n = edit.numberAt({ list: at, index: Number(path.slice(at.length)) });
-  return (
-    <Menu
-      {...opened}
-      align="end"
-      items={[
-        { id: "open", label: t("rules.flow.edit"), main: true, onPick: () => edit.open(path) },
-        { id: "move", label: t("rules.move"), onPick: () => edit.carry(path) },
-        { id: "gap", gap: true },
-        { id: "remove", label: t("rules.stepDlg.remove"), onPick: () => edit.remove(path) },
-      ]}
-      button={
-        <button type="button" className="rch-more" aria-label={t("rules.flow.more", { n })} title={t("common.more")}>
-          <Icon name="ellipsis-vertical" />
-        </button>
-      }
-    />
   );
 }
 
@@ -175,20 +183,18 @@ function NodeView({ node: x }: { node: Node }) {
         <Num n={x.num} />
         <WarnText text={x.text} />
         <Tag text={x.tag} />
-        {x.lines?.map((l, i) => (
-          <small key={i} className={l.bad ? "rl-bad" : undefined}>
-            {l.text}
-          </small>
-        ))}
+        <Lines lines={x.lines} />
       </span>
     </>
   );
   const className = classes("rch-node", x.look);
-  if (edit && path !== undefined)
+  const at = path ?? row;
+  if (at === undefined) return <span className={className}>{body}</span>;
+  if (edit)
     return (
-      <StepNode path={path} className={className}>
+      <EditNode at={at} className={className}>
         {body}
-      </StepNode>
+      </EditNode>
     );
   return row === undefined ? (
     <span className={className}>{body}</span>
@@ -202,45 +208,58 @@ function NodeView({ node: x }: { node: Node }) {
 function BoxView({ box: x }: { box: Box }) {
   const t = useT();
   const edit = use(SchemeEditContext);
-  const { row, path } = x;
-  const isStep = edit !== null && path !== undefined;
+  const { row } = x;
+  const isFresh = edit?.fresh?.at === row;
   const head = (
     <>
       <Icon name={x.icon} />
-      <span>
+      <span className="rch-t">
         <Num n={x.num} />
         {x.head}
         <Tag text={x.tag} />
+        {edit && <Lines lines={x.lines} />}
       </span>
     </>
   );
   return (
     <div className={classes("rch-box", x.look)}>
       <div className="rch-head">
-        {isStep ? (
-          <StepNode path={path} className="rch-headb">
+        {edit && x.path !== undefined ? (
+          <EditNode at={x.path} className="rch-headb">
             {head}
-          </StepNode>
+          </EditNode>
         ) : (
           head
         )}
-        {!isStep && row !== undefined && (
-          <button type="button" className="lk lk-act" onClick={() => goRow(row)}>
-            {t("rules.flow.open")}
+        {row !== undefined && !(edit && x.path !== undefined) && (
+          <button
+            type="button"
+            className={classes("lk lk-act", isFresh && "acc-flash")}
+            ref={isFresh ? edit?.fresh?.take : undefined}
+            onClick={() => (edit ? edit.open(row) : goRow(row))}
+          >
+            {edit ? edit.words(row).edit : t("rules.flow.open")}
           </button>
         )}
       </div>
-      {x.set && (
+      {x.note !== undefined && (
+        <p className="rch-warn" role="note">
+          <Icon name="triangle-alert" /> {x.note}
+        </p>
+      )}
+      {!!x.set?.length && (
         <div className="rch-set">
           {x.set.map((n, i) => (
             <NodeView key={i} node={n} />
           ))}
         </div>
       )}
+      {x.add && edit?.adders[x.add]}
+      {edit && x.into !== undefined && <SlotView slot={{ list: x.into, index: 0 }} look="first" />}
       {x.list && <Scheme items={x.list} />}
       {x.foot?.map((f, i) => (
         <div className="rch-foot" key={i}>
-          {f.list?.length ? (
+          {f.list?.length || (edit && f.row !== undefined) ? (
             <ul className="rch-exits">
               <ExitView exit={f} />
             </ul>
@@ -259,15 +278,27 @@ function BoxView({ box: x }: { box: Box }) {
 
 function ExitView({ exit: e }: { exit: Exit }) {
   const edit = use(SchemeEditContext);
+  const { row, into } = e;
+  const badge = classes("rch-badge", e.look);
   return (
     <li className={e.look}>
-      <span className={classes("rch-badge", e.look)}>{e.label}</span>
-      {edit && e.into !== undefined ? (
-        <SlotView slot={{ list: e.into, index: 0 }} look="branch" />
+      {edit && row !== undefined ? (
+        <button type="button" className={badge} title={edit.words(row).edit} onClick={() => edit.open(row)}>
+          {e.label}
+        </button>
+      ) : (
+        <span className={badge}>{e.label}</span>
+      )}
+      {edit && into !== undefined ? (
+        <SlotView slot={{ list: into, index: 0 }} look="branch" />
       ) : (
         <Icon name="chevron-right" />
       )}
-      {e.list?.length ? <Scheme items={e.list} /> : <span className="rch-go">{e.text}</span>}
+      {e.list?.length ? (
+        <Scheme items={e.list} />
+      ) : (
+        <span className={classes("rch-go", e.bad && "rl-bad")}>{e.text}</span>
+      )}
     </li>
   );
 }

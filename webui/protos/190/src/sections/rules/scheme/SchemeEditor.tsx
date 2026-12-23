@@ -1,17 +1,49 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { RuleContent, RuleStep } from "../../../core/api/gen/contract.schemas";
+import type { Rule, RuleContent, RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Button } from "../../../ui/Button";
 import { dragStep } from "../../../ui/dragStep";
+import type { MenuEntry } from "../../../ui/Menu";
 import type { StepContext } from "../editor/context";
+import type { StepOption } from "../editor/StepKind";
 import { useDropQuestion } from "../editor/useDropQuestion";
 import { useNewStep } from "../editor/useNewStep";
-import { isControl } from "../model";
-import { checksAbove, depthOf, edited, landed, pathOf, stepAt, whyNot, type Slot } from "../stepTree";
-import { SchemeEditContext, type SchemeEdit } from "./edit";
+import { isControl, isScenario, nestedCount } from "../model";
+import {
+  checksAbove,
+  depthOf,
+  edited,
+  inLoop,
+  landed,
+  listAt,
+  pathOf,
+  slotOf,
+  stepAt,
+  whyNot,
+  within,
+  type Slot,
+} from "../stepTree";
+import { usePage } from "../view";
+import {
+  canRepeat,
+  intoLoop,
+  isJump,
+  isLoop,
+  isTask,
+  loopBeside,
+  outOfLoop,
+  withoutRounds,
+  worksIn,
+  worksUnder,
+} from "../work/flow";
+import { useTasks } from "../work/tasks";
+import { useNewItem } from "../work/useNewItem";
+import { isStepPath, SchemeEditContext, type Fresh, type SchemeEdit } from "./edit";
 import { StepDialog } from "./StepDialog";
 import { stepNumber } from "./types";
+import { useItems } from "./useItems";
 
 /** Ближе этого к месту — шаг встанет на него */
 const NEAR = 36;
@@ -20,26 +52,61 @@ const NODE = 240;
 /** Дольше вспышки: класс снимают, когда она кончилась */
 const FLASH_MS = 2600;
 
-const listOf = (path: string) => path.slice(0, path.lastIndexOf(".") + 1);
-const slotOf = (path: string): Slot => ({ list: listOf(path), index: Number(path.slice(listOf(path).length)) });
 const far = (at: number, from: number, to: number) => Math.max(from - at, at - to, 0);
 
+/** Чем может быть шаг и как его создать: у правила и у сценария списки свои */
+interface Maker {
+  deepest: number;
+  /** Что добавить в этот список */
+  optionsAt: (list: string) => readonly StepOption[];
+  /** Чем заменить шаг этого списка */
+  kindsAt: (list: string) => readonly StepOption[];
+  pick: (id: string, put: (step: RuleStep) => void) => void;
+  dialog: ReactNode;
+}
 type Opened = { slot: Slot; step: RuleStep; isNew: boolean };
 interface Props extends StepContext {
+  /** null — правила на сервере ещё нет */
+  rule: Rule | null;
   onChange: (content: RuleContent) => void;
   children: ReactNode;
 }
-/** Правка правила на схеме: «+» на линиях, перенос шага и окно с его полями. */
-export function SchemeEditor({ onChange, children, ...ctx }: Props) {
+/** Правка правила или сценария на схеме: «+» на линиях, перенос и окно у каждого узла. */
+export const SchemeEditor = (props: Props) =>
+  isScenario(props.content) ? <ScenarioEditor {...props} /> : <RuleEditor {...props} />;
+
+function RuleEditor(props: Props) {
+  const { optionsAt, ...maker } = useNewStep(props);
+  const at = (list: string) => optionsAt(depthOf(list));
+  return (
+    <Editor {...props} {...maker} optionsAt={at} kindsAt={(list) => at(list).filter((o) => o.id !== "new:task")} />
+  );
+}
+function ScenarioEditor(props: Props) {
+  const { optionsAt, kindsAt, ...maker } = useNewItem(props.content, useTasks());
+  return (
+    <Editor
+      {...props}
+      {...maker}
+      optionsAt={(list) => optionsAt(depthOf(list), inLoop(list))}
+      kindsAt={(list) => kindsAt(depthOf(list), inLoop(list))}
+    />
+  );
+}
+
+function Editor(props: Props & Maker) {
+  const { rule, onChange, children, deepest, optionsAt, kindsAt, pick, dialog, ...ctx } = props;
   const t = useT();
+  const { control } = useSystem();
+  const { open: openPage } = usePage();
   const { content, words } = ctx;
   const { steps } = content;
-  const { optionsAt, deepest, pick, dialog } = useNewStep(ctx);
+  const of = isScenario(content) ? "work" : "rule";
   const { ask, question } = useDropQuestion();
   const [opened, setOpened] = useState<Opened | null>(null);
   const [moving, setMoving] = useState<SchemeEdit["moving"]>(null);
   const [over, setOver] = useState<string | null>(null);
-  const [fresh, setFresh] = useState<SchemeEdit["fresh"]>(null);
+  const [fresh, setFresh] = useState<Fresh | null>(null);
   const [said, setSaid] = useState("");
   const spots = useRef(new Map<string, { slot: Slot; el: HTMLElement }>());
   const ghost = useRef<HTMLDivElement>(null);
@@ -47,25 +114,28 @@ export function SchemeEditor({ onChange, children, ...ctx }: Props) {
 
   const number = (path: string) => stepNumber(path, (b) => t(`rules.branch.letter.${b}`));
   const put = (next: RuleStep[]) => onChange({ ...content, steps: next });
-  const show = (path: string) => {
-    const next = { path, take: (el: HTMLElement | null) => el?.focus() };
+  const show = (at: string) => {
+    const next: Fresh = { at, take: (el) => el?.focus() };
     setFresh(next);
     setTimeout(() => setFresh((was) => (was === next ? null : was)), FLASH_MS);
   };
+  const items = useItems({ content, rule, words, onChange, fresh, show });
   const why = (slot: Slot) => (moving ? whyNot(steps, moving.path, slot, deepest) : null);
 
   const move = (path: string, slot: Slot) => {
     const step = stepAt(steps, path);
     if (!step || whyNot(steps, path, slot, deepest)) return;
     const to = landed(path, slot);
-    put(edited(steps, { drop: path, put: { slot, steps: [step] } }));
+    // Вне повтора раундов нет: переходы внутри пункта уходят, как у «Из повтора»
+    const moved = inLoop(path) && !inLoop(slot.list) ? withoutRounds(step) : step;
+    put(edited(steps, { drop: path, put: { slot, steps: [moved] } }));
     setSaid(t("rules.stepMoved", { n: number(to) }));
     show(to);
   };
-  const remove = (path: string) => {
+  const removeStep = (path: string) => {
     const step = stepAt(steps, path);
     if (!step) return;
-    ask("dropStep", step, () => {
+    ask(of === "work" ? "work.drop" : "dropStep", of === "work" ? worksUnder(step) : nestedCount(step), () => {
       put(edited(steps, { drop: path }));
       const { list, index } = slotOf(path);
       // Фокус — на соседний шаг, а в пустой ветке — на шаг над ней
@@ -78,12 +148,38 @@ export function SchemeEditor({ onChange, children, ...ctx }: Props) {
   };
   const add = (slot: Slot, option: string) =>
     pick(option, (step) => {
-      // У «Прервать выполнение» полей нет: заполнять нечего
-      if (isControl(step) && step.control === "abort") {
+      // У «Прервать выполнение» и у переходов повтора полей нет: заполнять нечего
+      if (isJump(step) || (isControl(step) && step.control === "abort")) {
         put(edited(steps, { put: { slot, steps: [step] } }));
         show(pathOf(slot));
       } else setOpened({ slot, step, isNew: true });
     });
+  /** «В повтор»: в соседний, а без него — в новый */
+  const repeat = (path: string) => {
+    const { list, index } = slotOf(path);
+    const above = listAt(steps, list)[index - 1];
+    put(within(steps, list, (inner) => intoLoop(inner, index)));
+    setSaid(t("rules.work.intoSaid", { n: number(path) }));
+    show(
+      above && isLoop(above)
+        ? `${list}${String(index - 1)}.steps.${String(above.steps.length)}`
+        : `${list}${String(index)}.steps.0`,
+    );
+  };
+  /** «Из повтора»: первый пункт встаёт перед повтором, остальные — после */
+  const release = (path: string) => {
+    const { list: body, index: k } = slotOf(path);
+    const loopPath = body.slice(0, -".steps.".length);
+    const loop = stepAt(steps, loopPath);
+    if (!loop || !isLoop(loop)) return;
+    const { list, index } = slotOf(loopPath);
+    // С последним пунктом уходит и повтор, а с ним — ветка «раунды кончились»
+    ask("work.drop", loop.steps.length === 1 ? worksIn(loop.onExhausted ?? []) : 0, () => {
+      put(within(steps, list, (inner) => outOfLoop(inner, index, k)));
+      setSaid(t("rules.work.outSaid", { n: number(path) }));
+      show(`${list}${String(k ? index + 1 : index)}`);
+    });
+  };
 
   /** Место, к которому мышь ближе всего, если шаг может на него встать */
   const nearest = (path: string, x: number, y: number) => {
@@ -128,16 +224,55 @@ export function SchemeEditor({ onChange, children, ...ctx }: Props) {
       ghost.current.style.translate = `${String(mouse.current.x + 12)}px ${String(mouse.current.y + 12)}px`;
   }, [by]);
 
+  const openStep = (path: string) => {
+    const step = stepAt(steps, path);
+    if (step) setOpened({ slot: slotOf(path), step, isNew: false });
+  };
+  const stepMenu = (path: string): MenuEntry[] => {
+    const step = stepAt(steps, path);
+    if (!step) return [];
+    const { list, index } = slotOf(path);
+    const looped = inLoop(list);
+    return [
+      { id: "open", label: t("rules.flow.edit", { of }), main: true, onPick: () => openStep(path) },
+      ...(of === "work" && isTask(step)
+        ? [{ id: "task", label: t("rules.work.openTask"), onPick: () => openPage({ type: "task", id: step.kind }) }]
+        : []),
+      { id: "move", label: t("rules.move"), onPick: () => setMoving({ path, by: "choice" as const }) },
+      ...(of === "work" && control("loop") && !looped && canRepeat(step, depthOf(list), deepest)
+        ? [
+            {
+              id: "into",
+              label: t(`rules.work.into.${loopBeside(listAt(steps, list), index)}`),
+              onPick: () => repeat(path),
+            },
+          ]
+        : []),
+      ...(list.endsWith(".steps.") && !isJump(step)
+        ? [{ id: "out", label: t("rules.work.out"), title: t("rules.work.outTip"), onPick: () => release(path) }]
+        : []),
+      { id: "gap", gap: true },
+      {
+        id: "remove",
+        label: t("rules.stepDlg.remove", { of }),
+        onPick: () => removeStep(path),
+      },
+    ];
+  };
+
   const edit: SchemeEdit = {
+    of,
     numberAt: (slot) => number(pathOf(slot)),
-    options: (slot) => optionsAt(depthOf(slot.list)),
+    options: (slot) => optionsAt(slot.list),
     add,
-    open: (path) => {
-      const step = stepAt(steps, path);
-      if (step) setOpened({ slot: slotOf(path), step, isNew: false });
-    },
-    remove,
-    carry: (path) => setMoving({ path, by: "choice" }),
+    adders: items.adders,
+    words: (at) =>
+      isStepPath(at)
+        ? { edit: t("rules.flow.edit", { of }), more: t("rules.flow.more", { n: number(at), of }) }
+        : items.words(at),
+    menu: (at) => (isStepPath(at) ? stepMenu(at) : items.menu(at)),
+    open: (at) => (isStepPath(at) ? openStep : items.open)(at),
+    remove: (at) => (isStepPath(at) ? removeStep : items.remove)(at),
     grab,
     moving,
     why,
@@ -171,13 +306,13 @@ export function SchemeEditor({ onChange, children, ...ctx }: Props) {
       <div className={by === "choice" ? "rch-hint pick" : "rch-hint"} {...(moving && { role: "status" })}>
         {by === "choice" ? (
           <>
-            <span>{t("rules.move.pick", { n: moving ? number(moving.path) : "" })}</span>
+            <span>{t("rules.move.pick", { n: moving ? number(moving.path) : "", of })}</span>
             <Button small onClick={cancel}>
               {t("common.cancel")}
             </Button>
           </>
         ) : (
-          <span className="sub">{t("rules.flow.editHint")}</span>
+          <span className="sub">{t("rules.flow.editHint", { of })}</span>
         )}
       </div>
       <div
@@ -206,16 +341,19 @@ export function SchemeEditor({ onChange, children, ...ctx }: Props) {
           num={number(open.path)}
           step={open.step}
           isNew={open.isNew}
-          options={optionsAt(depthOf(open.slot.list)).filter((o) => o.id !== "new:task")}
+          options={kindsAt(open.slot.list)}
+          inLoop={inLoop(open.slot.list)}
+          canNest={depthOf(open.slot.list) < deepest}
           withSteps={withSteps}
           onSave={(next) => {
             onChange(withSteps(next));
             show(open.path);
           }}
-          onRemove={() => remove(open.path)}
+          onRemove={() => removeStep(open.path)}
           onClose={() => setOpened(null)}
         />
       )}
+      {items.dialog}
       {dialog}
       {question}
     </SchemeEditContext>

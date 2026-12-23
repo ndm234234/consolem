@@ -83,6 +83,7 @@ export function useProblems(words: RuleWords, contents: readonly RuleContent[]) 
         return problem ? [[s, problem]] : [];
       });
       return {
+        start: found.start,
         triggers: c.triggers.map((x, i) => found.triggers[i] || gone({ triggers: [x] })),
         conditions: c.conditions.map((x, i) => found.conditions[i] || gone({ conditions: [x] })),
         steps: new Map(steps),
@@ -94,7 +95,7 @@ export function useProblems(words: RuleWords, contents: readonly RuleContent[]) 
     crosses: (c: RuleContent) => crossStep(c, tools) !== undefined,
   };
 }
-const NO_PROBLEMS: ItemProblems = { triggers: [], conditions: [], steps: new Map() };
+const NO_PROBLEMS: ItemProblems = { start: "", triggers: [], conditions: [], steps: new Map() };
 /** Что не так с каждым правилом списка, вместе с неприменённой правкой. */
 export function useIssues(words: RuleWords, rules: readonly Rule[]) {
   const problems = useProblems(words, rules);

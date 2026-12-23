@@ -30,7 +30,13 @@ export function useFlowSection({ rule, error, locked = false, onChange, ...ctx }
     actions: <FlowLook />,
     body:
       look === "scheme" ? (
-        <SchemeBody content={ctx.content} rule={rule} words={ctx.words} errors={error ? [error] : []} />
+        <SchemeBody
+          content={ctx.content}
+          rule={rule}
+          words={ctx.words}
+          errors={error ? [error] : []}
+          edit={locked ? undefined : { ...ctx, checks: NO_CHECKS, onChange }}
+        />
       ) : (
         <fieldset disabled={locked} style={{ display: "contents" }}>
           {error && (

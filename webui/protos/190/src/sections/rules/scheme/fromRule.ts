@@ -6,9 +6,9 @@ import { bare } from "../changes";
 import type { ItemProblems } from "../check/problem";
 import { allSteps, branchesOf, isControl, isScenario, isSystemStep, isUnitStep, type ControlStep } from "../model";
 import { textOf } from "../rebase";
-import { isJump, isLoop, isTask, OUTCOMES } from "../work/flow";
+import { isEndless, isJump, isLoop, isNotChosen, isTask, OUTCOMES } from "../work/flow";
 import type { RuleWords } from "../words";
-import { stepNumber, type Item, type Line, type Node } from "./types";
+import { stepNumber, type Exit, type Item, type Line, type Node } from "./types";
 
 const ACTION_ICONS: Readonly<Record<string, IconName>> = {
   record: "camera",
@@ -65,6 +65,8 @@ export interface SchemeTools {
   callers?: readonly Rule[];
   /** Режимы, которые выключают именно это правило */
   modes?: readonly ObjectMode[];
+  /** Схему правят. condAny — система понимает «любое условие» */
+  edit?: { condAny: boolean } | undefined;
 }
 
 /** Что изменил черновик. Перестановка — не изменение. */
@@ -82,7 +84,7 @@ function marksOf(c: RuleContent, was: RuleContent | null | undefined, changed: s
 
 /** Схема хода правила: что запускает → условия → шаги с ветками. Подписи — те же, что у списка. */
 export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
-  const { t, words, preview = false, problems, callers = [], modes = [] } = tools;
+  const { t, words, preview = false, problems, callers = [], modes = [], edit } = tools;
   const marks = marksOf(c, tools.was, t("rules.flow.changed"));
   const row = (key: string) => (preview ? undefined : key);
   const trouble = (problem: string | undefined, broken: boolean): { look?: string; lines?: Line[] } =>
@@ -100,15 +102,18 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
         tag: marks.fields("runAt"),
         row: row("start"),
       };
-    if (isScenario(c)) return { icon: "circle-play", text: t("rules.start.work"), row: row("start") };
+    // Настраивать у такого запуска нечего: на схеме, которую правят, это просто подпись
+    if (isScenario(c))
+      return { icon: "circle-play", text: t("rules.start.work"), row: edit ? undefined : row("start") };
     if (c.start === "manual" || byHand)
       return {
         icon: "circle-play",
         text: t(c.operatorMenu ? "rules.flow.byMenu" : "rules.flow.byButton"),
         tag: marks.fields("runMode", "operatorMenu", "start"),
-        row: byHand ? undefined : row("start"),
+        row: byHand === !!edit ? row("start") : undefined,
       };
-    if (!c.triggers.length) return { icon: "triangle-alert", text: t("rules.flow.noEvent"), look: "bad" };
+    const none: Node = { icon: "triangle-alert", text: t("rules.flow.noEvent"), look: "bad" };
+    if (!c.triggers.length && !edit) return none;
     const set = c.triggers.map((x, i): Node => ({
       icon: "zap",
       text: words.trigger(x),
@@ -117,15 +122,18 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
       ...trouble(problems?.triggers[i], broken(x.target)),
     }));
     const [only] = set;
-    if (set.length === 1 && only) return only;
+    if (set.length === 1 && only && !edit) return only;
     return {
       icon: "zap",
       head:
-        c.whenLogic === "any"
-          ? t("rules.flow.anyEvent", { n: set.length })
-          : t("rules.flow.allEvents", { n: c.windowSec || 30 }),
-      set,
+        set.length < 2
+          ? t("rules.start.event")
+          : c.whenLogic === "any"
+            ? t("rules.flow.anyEvent", { n: set.length })
+            : t("rules.flow.allEvents", { n: c.windowSec || 30 }),
+      set: only ? set : [none],
       tag: marks.fields("whenLogic", "windowSec"),
+      ...(edit && { row: row("start"), add: "event", ...(only && trouble(problems?.start, false)) }),
     };
   };
 
@@ -146,19 +154,41 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
             },
           ],
     );
-    if (!set.length && !modes.length) return [];
-    const exits = [
+    // Условий у сценария не бывает: правят только те, что уже есть
+    if (!set.length && !modes.length) return edit && !isScenario(c) ? [{ plus: "cond" }] : [];
+    const exits: Exit[] = [
       ...(set.length ? [{ label: t("rules.flow.ifNot"), text: skip }] : []),
       ...(modes.length
         ? [
             {
               label: t("rules.flow.ifMode", { names: modes.map((m) => `«${m.name}»`).join(` ${t("rules.sum.or")} `) }),
               text: skip,
+              row: edit && "modes",
             },
           ]
         : []),
     ];
     const [only] = set;
+    if (edit)
+      return [
+        {
+          icon: "funnel",
+          head: t(
+            !only
+              ? "rules.flow.checkMode"
+              : set.length === 1
+                ? "rules.cond"
+                : c.condLogic === "any"
+                  ? "rules.flow.anyCond"
+                  : "rules.flow.allCond",
+          ),
+          set,
+          tag: marks.fields("condLogic"),
+          exits,
+          add: "cond",
+          row: !only ? "modes" : set.length > 1 && edit.condAny ? "conds" : undefined,
+        },
+      ];
     if (!only) return [{ icon: "funnel", text: t("rules.flow.checkMode"), exits }];
     if (set.length === 1) return [{ ...only, exits }];
     return [
@@ -217,23 +247,29 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
         ],
       };
     }
-    if (isLoop(s))
+    if (isLoop(s)) {
+      const inner = steps(s.steps, `${path}.steps.`);
+      const out = s.onExhausted;
       return {
         ...base,
         icon,
         ...trouble(problem, false),
         head: words.step(s),
-        list: s.steps.length
-          ? steps(s.steps, `${path}.steps.`)
-          : [{ icon: "triangle-alert", text: problem ?? t("rules.work.empty"), look: "bad" }],
+        into: edit && `${path}.steps.`,
+        note: edit && isEndless(s) ? `${t("rules.work.endless")} ${t("rules.flow.endlessFix")}` : undefined,
+        list:
+          inner.length || edit
+            ? inner
+            : [{ icon: "triangle-alert", text: problem ?? t("rules.work.empty"), look: "bad" }],
         foot: [
           {
             label: words.branchName(s, "onExhausted"),
-            text: t(s.onExhausted ? "rules.work.go" : "rules.work.fail"),
-            list: s.onExhausted && steps(s.onExhausted, `${path}.onExhausted.`),
+            ...(out ? exitOf(out, `${path}.onExhausted.`) : { text: t("rules.work.fail") }),
+            row: edit && path,
           },
         ],
       };
+    }
     const target = s.control === "check" ? words.target(s.target, words.checkKinds(s.what)) : "";
     // Исходы задания — в том же порядке, что в списке
     const branches = isTask(s) ? OUTCOMES.flatMap((o) => branchesOf(s).filter(([key]) => key === o)) : branchesOf(s);
@@ -246,9 +282,9 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
         const label = words.branchName(s, key);
         return {
           label: key === silent ? t("rules.flow.orSilent", { label }) : label,
-          text: t(isScenario(c) ? "rules.work.go" : "rules.doNothing"),
-          list: steps(list, `${path}.${key}.`),
-          into: preview ? undefined : `${path}.${key}.`,
+          ...exitOf(list, `${path}.${key}.`),
+          // Исход задания выбирают в его окне
+          row: edit && isScenario(c) && isTask(s) ? path : undefined,
         };
       }),
       ...trouble(
@@ -257,13 +293,24 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
       ),
     };
   };
+  /** Что в ветке. «Не выбрано» на схеме, которую правят, — пустое место для пункта, а не пункт */
+  const exitOf = (list: readonly RuleStep[], into: string): Omit<Exit, "label"> => {
+    const [only] = list;
+    if (edit && only && list.length === 1 && isNotChosen(only))
+      return { text: problems?.steps.get(only) ?? t("rules.work.notChosen"), bad: true, into };
+    return {
+      text: t(isScenario(c) ? "rules.work.go" : "rules.doNothing"),
+      list: steps(list, into),
+      into: edit && into,
+    };
+  };
   const steps = (list: readonly RuleStep[], prefix = ""): Item[] => {
     const end = list.findIndex((s) => isControl(s) && s.control === "abort");
     return list.map((s, i) => {
       const x = step(s, `${prefix}${i}`);
       // Переход, один в исходе, в списке — выбор в строке исхода: номера у него нет
       if ("jump" in x && isJump(s) && list.length === 1 && !prefix.endsWith(".steps.")) return { ...x, num: "" };
-      if (end < 0 || i <= end) return x;
+      if (end < 0 || i <= end || "plus" in x) return x;
       const tag = t("rules.flow.never");
       return "jump" in x ? { ...x, tag } : { ...x, tag, look: [x.look, "off"].filter(Boolean).join(" ") };
     });
@@ -273,10 +320,10 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
   const all = steps(c.steps);
   const by = callers.map((r) => `«${r.name}»`).join(", ");
   return [
-    by && !("jump" in first) ? { ...first, exits: [{ label: t("rules.flow.orRule"), text: by }] } : first,
+    by && "icon" in first && !("jump" in first)
+      ? { ...first, exits: [{ label: t("rules.flow.orRule"), text: by }] }
+      : first,
     ...conditions(),
-    ...(all.length
-      ? all
-      : [{ icon: "triangle-alert" as const, text: t("rules.flow.noStep"), look: "bad", empty: true }]),
+    ...(all.length ? all : [{ icon: "triangle-alert" as const, text: t("rules.flow.noStep"), look: "bad", into: "" }]),
   ];
 }

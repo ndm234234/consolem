@@ -17,19 +17,20 @@ export function isIdle(s: Schedule, groups: readonly DayGroup[], from: Date): bo
 const triggerProblem = (x: RuleContent["triggers"][number], tools: Tools): string =>
   targetProblem(tools, tools.words.event({ ...x, match: {} }), x.target, tools.words.eventKinds(x)) ||
   tools.words.fields.problem(x);
-function startProblem(c: RuleContent, tools: Tools): string {
-  const { t } = tools;
+/** Что не так с самим запуском: его связка, окно, дни и время. События — отдельно. */
+function launchProblem(c: RuleContent, { t }: Tools): string {
   if (c.start === "event") {
     const n = c.triggers.length;
     if (!n) return t("rules.bad.noEvent");
     if (n > 1 && c.whenLogic !== "any" && !c.windowSec) return t("rules.bad.window");
-    if (n === 1 && c.windowSec) return t("rules.bad.extraWindow");
-    return first(c.triggers, (x) => triggerProblem(x, tools));
+    return n === 1 && c.windowSec ? t("rules.bad.extraWindow") : "";
   }
   if (c.start !== "schedule") return "";
   if (!c.runAt?.days.length || !/^\d\d:\d\d$/.test(c.runAt.time)) return t("rules.bad.runAt");
   return c.runAt.everyMin && !within(c.runAt.everyMin, 1, 10_080) ? t("rules.bad.every") : "";
 }
+const startProblem = (c: RuleContent, tools: Tools): string =>
+  launchProblem(c, tools) || (c.start === "event" ? first(c.triggers, (x) => triggerProblem(x, tools)) : "");
 function conditionProblem(x: RuleContent["conditions"][number], tools: Tools): string {
   const { t, word, words } = tools;
   if (x.kind === "mode") return "";
@@ -46,11 +47,13 @@ function limitProblem(c: RuleContent, { t }: Tools): string {
 
 /** Что не так с каждым пунктом: для схемы хода правила. */
 export interface ItemProblems {
+  start: string;
   triggers: readonly string[];
   conditions: readonly string[];
   steps: ReadonlyMap<RuleStep, string>;
 }
 export const itemProblems = (c: RuleContent, self: string | null, tools: Tools): ItemProblems => ({
+  start: launchProblem(c, tools),
   triggers: c.triggers.map((x) => triggerProblem(x, tools)),
   conditions: c.conditions.map((x) => conditionProblem(x, tools)),
   steps: problemsByStep(c, self, tools),
