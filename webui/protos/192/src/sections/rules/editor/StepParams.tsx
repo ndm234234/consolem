@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useT } from "../../../core/i18n/I18n";
 import { useWord } from "../../../core/i18n/useWord";
@@ -87,12 +87,24 @@ function StepRows({ fields, ...props }: Props & { fields: readonly StepField[] }
     setWas(filled);
     if (filled) setOpen(true);
   }
+  const lost = fields.find((f) => f.type === "unit" && props.words.gone(str(values[f.id])))?.id;
+  const at = useRef<HTMLDivElement>(null);
+  // Окно шага открыли, чтобы заменить удалённый объект: его поле может стоять под прокруткой
+  useEffect(() => {
+    const box = at.current;
+    if (lost === undefined || !box?.closest("[role=dialog]")) return;
+    // Окно ставит фокус в следующем кадре, показать поле — после него
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => box.scrollIntoView({ block: "center" }));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [lost]);
   const via = VIA[key];
   const line = via && <MailVia kind={via} notifier={str(values["notifier"])} />;
   const row = (f: StepField) => (
     <div className="un-row" key={f.id}>
       <span className="un-lb">{word(`rules.param.${key}.${f.id}`, word(`rules.param.${f.id}`, f.id))}</span>
-      <div className="un-ctl">
+      <div className="un-ctl" ref={f.id === lost ? at : undefined}>
         <StepInput field={f} row {...props} />
         {f.id === "notifier" && line}
       </div>

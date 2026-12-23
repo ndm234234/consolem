@@ -334,6 +334,15 @@ test("F283: агента экспорта удалили — правило на
   // Сводка говорит словами, а не идентификатором
   await expect(main(page)).toContainText("Агент экспорта: ⚠ удалено");
   await expect(main(page)).not.toContainText(gone.uid);
+  // В окне шага поле под «Ещё параметры» стоит под прокруткой: окно показывает его и ошибку сразу
+  await page.getByRole("radio", { name: "Схема", exact: true }).click();
+  await page.locator(".rch-node").last().click();
+  const dialog = page.getByRole("dialog", { name: "Шаг 1", exact: true });
+  await expect(dialog.getByRole("status")).toContainText(said);
+  await expect(dialog.getByRole("status")).toBeInViewport();
+  await expect(field(dialog, "Агент экспорта")).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole("button", { name: "Отмена" }).click();
+  await page.getByRole("radio", { name: "Список", exact: true }).click();
   await field(stepOf(page), "Агент экспорта").selectOption(other.uid);
   await expect(main(page)).not.toContainText(said);
   await apply(page);
