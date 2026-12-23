@@ -1,6 +1,5 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
-import { Button } from "../../../ui/Button";
 import { Card } from "../parts";
 import { fetchAiAccountModels } from "./api";
 import { catalogModelsFor, mergeUniqueModels, modelDisplayLabel, OTHER_MODEL_VALUE } from "./modelCatalog";
@@ -13,25 +12,12 @@ interface Props {
   onSave: (input: AssistantConfigInput, version?: string) => Promise<void>;
 }
 
-function resolveInitialAccountId(config: AssistantConfig, enabledAccounts: readonly AiAccount[]): string {
-  if (config.account_id) return config.account_id;
-  if (config.source_kind === "infer") {
-    if (config.model_id) {
-      const exact = enabledAccounts.find((a) => a.kind === "infer" && a.infer_model_id === config.model_id);
-      if (exact) return exact.name;
-    }
-    const anyInfer = enabledAccounts.find((a) => a.kind === "infer");
-    if (anyInfer) return anyInfer.name;
-  }
-  return enabledAccounts[0]?.name ?? "";
-}
-
 export function AssistantSection({ config, aiAccounts, inferModels, onSave }: Props) {
   const t = useT();
   const idPrefix = useId();
   const enabledAccounts = aiAccounts.filter((a) => a.enabled && !a.drain);
 
-  const [accountId, setAccountId] = useState<string>(() => resolveInitialAccountId(config, enabledAccounts));
+  const [accountId, setAccountId] = useState<string>(config.account_id ?? "");
   const [defaultModel, setDefaultModel] = useState<string>(config.default_model);
   const [customModelMode, setCustomModelMode] = useState<boolean>(false);
   const [liveModelsState, setLiveModelsState] = useState<{ account: string; models: string[] }>({
@@ -41,6 +27,23 @@ export function AssistantSection({ config, aiAccounts, inferModels, onSave }: Pr
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [savedAt, setSavedAt] = useState<string>("");
+
+  const configRef = useRef(config);
+  useEffect(() => {
+    configRef.current = config;
+  }, [config]);
+  const lastSavedRef = useRef<{ accountId: string; defaultModel: string }>({
+    accountId: config.account_id ?? "",
+    defaultModel: config.default_model.trim(),
+  });
+  const saveSeqRef = useRef(0);
+  const debounceRef = useRef<ReturnType<typeof globalThis.setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current !== undefined) globalThis.clearTimeout(debounceRef.current);
+    };
+  }, []);
 
   const selectedAccount = enabledAccounts.find((a) => a.name === accountId);
   const selectedAccName = selectedAccount?.name ?? "";
@@ -70,39 +73,90 @@ export function AssistantSection({ config, aiAccounts, inferModels, onSave }: Pr
   const legacyInferConfig = config.source_kind === "infer" && !config.account_id;
   const staleSource = accountId !== "" && !selectedAccount;
 
-  const handleAccountChange = (name: string) => {
-    setAccountId(name);
-    setDefaultModel("");
-    setCustomModelMode(false);
-    setError("");
+  const clearDebounce = () => {
+    if (debounceRef.current !== undefined) {
+      globalThis.clearTimeout(debounceRef.current);
+      debounceRef.current = undefined;
+    }
   };
 
-  const handleSave = async () => {
-    setError("");
-    if (!selectedAccount) {
+  const persist = async (nextAccountId: string, nextDefaultModel: string) => {
+    clearDebounce();
+    const targetAcc = enabledAccounts.find((a) => a.name === nextAccountId);
+    if (!targetAcc) {
       setError(t("agt.assistant.errNoSource"));
       return;
     }
+    const cleanModel = nextDefaultModel.trim();
+    const seq = ++saveSeqRef.current;
+    setError("");
     setSaving(true);
     try {
+      const cfg = configRef.current;
       await onSave(
         {
           source_kind: "account",
-          account_id: selectedAccount.name,
+          account_id: targetAcc.name,
           model_id: null,
-          default_model: defaultModel.trim(),
-          workspace_root: config.workspace_root || "",
+          default_model: cleanModel,
+          workspace_root: cfg.workspace_root || "",
           idle_timeout_sec: 600,
           plan_confirm_mode: "draft_confirm",
         },
-        config.version,
+        cfg.version,
       );
-      setSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
+      if (seq !== saveSeqRef.current) return;
+      lastSavedRef.current = { accountId: targetAcc.name, defaultModel: cleanModel };
+      setSavedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
     } catch (e) {
+      if (seq !== saveSeqRef.current) return;
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setSaving(false);
+      if (seq === saveSeqRef.current) setSaving(false);
     }
+  };
+
+  const handleAccountChange = (nextName: string) => {
+    setAccountId(nextName);
+    setDefaultModel("");
+    setCustomModelMode(false);
+    setError("");
+    if (nextName) {
+      void persist(nextName, "");
+    }
+  };
+
+  const handleModelSelectChange = (val: string) => {
+    if (val === OTHER_MODEL_VALUE) {
+      setCustomModelMode(true);
+      return;
+    }
+    setCustomModelMode(false);
+    setDefaultModel(val);
+    if (selectedAccount) {
+      void persist(selectedAccount.name, val);
+    }
+  };
+
+  const handleCustomModelChange = (val: string) => {
+    setDefaultModel(val);
+    clearDebounce();
+    if (!selectedAccount) return;
+    const accName = selectedAccount.name;
+    debounceRef.current = globalThis.setTimeout(() => {
+      debounceRef.current = undefined;
+      void persist(accName, val);
+    }, 400);
+  };
+
+  const flushCustomModel = (val: string) => {
+    clearDebounce();
+    if (!selectedAccount) return;
+    const clean = val.trim();
+    if (lastSavedRef.current.accountId === selectedAccount.name && lastSavedRef.current.defaultModel === clean) {
+      return;
+    }
+    void persist(selectedAccount.name, clean);
   };
 
   const accountModelChoices = selectedAccount
@@ -170,15 +224,7 @@ export function AssistantSection({ config, aiAccounts, inferModels, onSave }: Pr
             <select
               id={`${idPrefix}-model`}
               value={customModelMode ? OTHER_MODEL_VALUE : defaultModel}
-              onChange={(e) => {
-                const val = e.target.value;
-                if (val === OTHER_MODEL_VALUE) {
-                  setCustomModelMode(true);
-                } else {
-                  setCustomModelMode(false);
-                  setDefaultModel(val);
-                }
-              }}
+              onChange={(e) => handleModelSelectChange(e.target.value)}
             >
               <option value="">{accountDefaultOptionLabel}</option>
               {accountModelChoices.map((m) => (
@@ -194,19 +240,29 @@ export function AssistantSection({ config, aiAccounts, inferModels, onSave }: Pr
                 type="text"
                 placeholder={t("agt.ai.modelCustomPlaceholder")}
                 value={defaultModel}
-                onChange={(e) => setDefaultModel(e.target.value)}
+                onChange={(e) => handleCustomModelChange(e.target.value)}
+                onBlur={(e) => flushCustomModel(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    flushCustomModel(e.currentTarget.value);
+                  }
+                }}
               />
             )}
             <span className="agt-meta">{t("agt.assistant.defaultModelHint")}</span>
           </div>
         </div>
 
-        <div className="agt-row">
-          <Button primary busy={saving} onClick={() => void handleSave()}>
-            {saving ? t("agt.assistant.saving") : t("agt.assistant.save")}
-          </Button>
-          {savedAt && <span className="agt-badge ok">{t("agt.assistant.saved", { time: savedAt })}</span>}
-        </div>
+        {(saving || savedAt) && (
+          <div className="agt-row" role="status">
+            {saving ? (
+              <span className="agt-meta">{t("agt.assistant.saving")}</span>
+            ) : (
+              savedAt && <span className="agt-badge ok">{t("agt.assistant.saved", { time: savedAt })}</span>
+            )}
+          </div>
+        )}
       </div>
     </Card>
   );
