@@ -1207,11 +1207,11 @@
       "uid": "job-step-ai-dashboard-update",
       "kind": "job.step",
       "parentId": null,
-      "name": "Обработать промптом и обновить дашборд",
+      "name": "Обработать промптом и обновить документ",
       "version": "1",
       "properties": {
         "code": "ai.dashboard-update",
-        "description": "ИИ-сессия без кода пакета: анализирует входные данные по промпту, добавляет строки в таблицу и обновляет выводы дашборда",
+        "description": "ИИ-сессия без кода пакета: анализирует входные данные по промпту, добавляет строки в таблицу и обновляет выводы документа",
         "packageId": null,
         "entry": "",
         "outcomes": ["ok", "rejected", "failed"],
@@ -1223,7 +1223,7 @@
           "properties": {
             "dashboard_id": {
               "type": "string",
-              "title": "Дашборд",
+              "title": "Документ",
               "x-ui-source": "dashboards",
               "default": "weekly-finance"
             },
@@ -1394,7 +1394,7 @@
       "version": "1",
       "properties": {
         "code": "agt.weekly-finance",
-        "description": "Выгружает финансовые письма за неделю и обновляет дашборд «Еженедельные финансовые результаты» силами ИИ",
+        "description": "Выгружает финансовые письма за неделю и обновляет документ «Еженедельные финансовые результаты» силами ИИ",
         "scenarioId": "70000105-0000-4000-8000-000000000000",
         "timeoutSec": 1800,
         "paramsSchema": {
@@ -1410,7 +1410,7 @@
             },
             "dashboard_id": {
               "type": "string",
-              "title": "Дашборд",
+              "title": "Документ",
               "default": "weekly-finance"
             }
           }
@@ -1632,7 +1632,7 @@
         }
       ],
       "owner": "admin",
-      "purpose": "Загружает письма за неделю и обновляет финансовый дашборд через ИИ",
+      "purpose": "Загружает письма за неделю и обновляет финансовый документ через ИИ",
       "runAsRoleId": null,
       "allowChain": false,
       "createdAt": "2026-12-22T09:00:00Z",
@@ -1730,7 +1730,7 @@
       "uid": "job-work-weekly-finance-1-update",
       "kind": "job.work",
       "parentId": "job-work-weekly-finance-1",
-      "name": "Обработать промптом и обновить дашборд",
+      "name": "Обработать промптом и обновить документ",
       "version": "1",
       "properties": {
         "kind": "job-step-ai-dashboard-update",
@@ -1742,7 +1742,7 @@
         "work_id": "w-64.2",
         "cli_engine": "claude",
         "cli_model": "claude-sonnet-4-6",
-        "summary": "Финансовые показатели извлечены из писем, дашборд weekly-finance обновлён."
+        "summary": "Финансовые показатели извлечены из писем, документ weekly-finance обновлён."
       },
       "status": {
         "link": "unknown",
@@ -1908,7 +1908,7 @@
             "code": "ctl.runWork",
             "params": {
               "kind": "job-step-ai-dashboard-update",
-              "name": "Обработать промптом и обновить дашборд"
+              "name": "Обработать промптом и обновить документ"
             }
           },
           "control": true,

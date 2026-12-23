@@ -28,7 +28,7 @@ async function enableDemoPlace() {
 function makeSampleDashboard(): Dashboard {
   return {
     id: "sample",
-    name: "Тестовый дашборд",
+    name: "Тестовый документ",
     description: "Описание",
     updated_at: 1797936000,
     updated_by: "operator",
@@ -106,7 +106,7 @@ describe("Dashboards demo store CRUD", () => {
     await enableDemoPlace();
   });
 
-  test("загружает предустановленные дашборды weekly-finance и security-incidents", async () => {
+  test("загружает предустановленные документы weekly-finance и security-incidents", async () => {
     const list = await listDashboards();
     expect(list.map((x) => x.id)).toEqual(expect.arrayContaining(["weekly-finance", "security-incidents"]));
     const fin = await getDashboard("weekly-finance");
@@ -116,7 +116,7 @@ describe("Dashboards demo store CRUD", () => {
     );
   });
 
-  test("поддерживает создание, добавление и удаление строк, patch apply и удаление дашборда", async () => {
+  test("поддерживает создание, добавление и удаление строк, patch apply и удаление документа", async () => {
     const created = await createDashboard({
       name: "Оперативный отчёт",
       description: "Проверка CRUD",

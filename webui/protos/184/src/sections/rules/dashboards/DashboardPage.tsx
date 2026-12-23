@@ -270,7 +270,7 @@ function ExistingDashboardPage({ id }: { id: string }) {
   const handleDeleteDashboard = async () => {
     await deleteDashboard(dashboard.id);
     await invalidate();
-    open({ type: "overview" });
+    open({ type: "dashboards" });
   };
 
   const tabs: { id: DashTab; label: string }[] = [

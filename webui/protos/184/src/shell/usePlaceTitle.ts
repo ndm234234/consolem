@@ -37,6 +37,7 @@ const RULES: Readonly<Record<string, MessageKey>> = {
   tasks: "rules.work.tasks",
   task: "rules.work.tasks",
   scenario: "rules.group.work",
+  dashboards: "agt.dash.navGroup",
   dashboard: "agt.dash.navGroup",
   newDashboard: "agt.dash.newTitle",
 };

@@ -288,7 +288,7 @@
         {
           "id": "items",
           "name": "Данные",
-          "description": "Основная таблица дашборда",
+          "description": "Основная таблица документа",
           "columns": [
             {
               "key": "name",

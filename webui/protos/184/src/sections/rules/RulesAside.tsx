@@ -37,7 +37,7 @@ const groupMenu = (start: (typeof STARTS)[number], creates: ReturnType<typeof us
   return one?.can ? [menuItem("new", one.action, one.run, { icon: "plus" })] : [];
 };
 
-/** Список слева: обзор, режимы, расписания, задания, дашборды и правила. */
+/** Список слева: обзор, режимы, расписания, задания, документы и правила. */
 export function RulesAside() {
   const t = useT();
   const lists = useLists();
