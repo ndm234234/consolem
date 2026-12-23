@@ -212,6 +212,7 @@
   "enum.mic.inputType.line": "Line input",
   "enum.mic.inputType.mic": "Microphone input",
   "enum.mode.axxonnet": "AxxonNet cloud",
+  "enum.mode.itvCloud": "ITV Cloud",
   "enum.mode.smtp": "SMTP server",
   "enum.neuralStandard.person": "Person",
   "enum.neuralStandard.personTop": "Person from above",

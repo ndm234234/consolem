@@ -431,6 +431,21 @@
      }
     }
    }
+  },
+  "email": {
+   "schema": {
+    "properties": {
+     "mode": {
+      "x-enum-labels": {
+       "axxonnet": {
+        "key": "enum.mode.itvCloud",
+        "text": "Облачный ITV Cloud",
+        "lang": "ru"
+       }
+      }
+     }
+    }
+   }
   }
  },
  "$profiles": {
