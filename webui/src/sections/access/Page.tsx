@@ -2,10 +2,11 @@ import { Fragment, type ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { useArrivedTimer } from "../../core/nav/arrived";
 import { useNav } from "../../core/nav/nav";
 import { useAccess } from "./AccessProvider";
 import { DraftBar } from "./DraftBar";
-import { useLanded, useLandingTimer } from "./landing";
+import { useLanded } from "./landing";
 import { SpreadNote } from "./SpreadNote";
 import { useCatalogs } from "./useCatalogs";
 import { useIssues } from "./useIssues";
@@ -39,7 +40,7 @@ export function Page({ crumbs = [], crumbsOpen, title, icon, sub, tabs, under, t
   const { changed, canApply } = useAccess();
   const flash = useNav((s) => s.flash);
   const landed = useLanded();
-  useLandingTimer();
+  useArrivedTimer();
   return (
     <>
       <div className="hd">

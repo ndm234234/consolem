@@ -279,7 +279,7 @@ html[data-theme="light"] .status-pop .mi.on{background:var(--one-surface-muted);
 .pf-nm{display:inline-flex;align-items:center;gap:6px;border:0;background:0;color:var(--tx);padding:0;font-size:inherit;cursor:pointer;text-align:left}
 .pf-nm:hover span{text-decoration:underline}
 .pf-st{font-size:11px}
-.pf-st.ok{color:var(--one-success-icon)}.pf-st.bad{color:var(--one-danger)}.pf-st.off{color:var(--mu)}
+.pf-st.ok{color:var(--one-success-icon)}.pf-st.bad{color:var(--one-danger)}.pf-st.warn{color:var(--one-warning-icon)}.pf-st.off{color:var(--mu)}
 .tctx-ic{display:inline-flex;width:16px;height:16px;flex:none;align-items:center;justify-content:center}
 .tctx-plus{color:var(--bl);font-size:14px;font-weight:500;line-height:1}
 .tctx-newtab{color:var(--mu)}
@@ -616,7 +616,7 @@ div.exp-ln{display:flex;align-items:center;padding:8px 0}
 .exp-crop-bar{position:absolute;left:8px;bottom:8px;display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:var(--one-radius-container);background:#000b;color:#fff;font-size:12px;cursor:default}
 .exp-err{color:var(--one-danger);font-size:12px;margin:4px 0 0}
 .exp-bar{height:8px;border-radius:var(--one-radius-pill);background:var(--p2);border:1px solid var(--ln);overflow:hidden;margin:4px 0 10px}.exp-bar i{display:block;height:100%;background:var(--bl);transition:width .3s}
-.exp-dot{margin-left:auto;font-size:11px;color:var(--mu)}.exp-dot.ok:after,.exp-dot.bad:after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--one-success-icon)}.exp-dot.bad:after{background:var(--one-danger)}
+.exp-dot{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--mu)}.exp-dot.ok:after,.exp-dot.warn:after,.exp-dot.bad:after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--one-success-icon)}.exp-dot.warn:after{background:var(--one-warning-icon)}.exp-dot.bad:after{background:var(--one-danger)}.exp-lock{display:inline-flex;align-items:center;gap:4px;margin:0;margin-inline-start:8px;vertical-align:middle}.exp-run{margin-bottom:8px}.exp-run .sub{margin:0}
 .live-row [hidden]{display:none}.live-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.live-row label{display:inline-flex;gap:6px;align-items:center;margin:0}.live-row select{width:auto}
 .vid{aspect-ratio:16/9;max-width:460px;background:#080b10;border:1px solid var(--ln);border-radius:var(--one-radius-container);display:grid;place-items:center;position:relative;margin:10px 0}
 /* вкладки «Видео» и «PTZ» — видео и поворот на одном экране */

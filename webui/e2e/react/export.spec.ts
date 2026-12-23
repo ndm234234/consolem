@@ -8,6 +8,7 @@ interface Job {
   state: string;
   supervisedBy?: string;
   retryOf?: string;
+  hasPassword?: boolean;
   request: { format: string; mode: string; cameras: unknown[]; titles?: { fields: string[] }; quality?: object };
 }
 // Записи стенда — по три часа из четырёх: берём время, за которое запись точно есть
@@ -22,6 +23,31 @@ const order = async (page: Page, cameras: number) => {
   for (let i = 0; i < cameras; i++) await page.locator(".exp-ti input").nth(i).check();
   await page.keyboard.press("Escape");
   await expect(page.getByText(/^около /)).toBeVisible();
+};
+/** Стенд, где запись камеры не выгружается: её сервер записи не отвечает */
+const failing = async (page: Page, url: string, name: string, more: object = {}) => {
+  const { items } = (await (await fetch(`${url}/units?implements=vms.camera/1&limit=200`)).json()) as {
+    items: { uid: string; name: string }[];
+  };
+  const camera = items.find((c) => c.name === name);
+  if (!camera) throw new Error(`нет камеры «${name}»`);
+  const stand = { ...more, exportFail: { [camera.uid]: "unreachable" } };
+  const reset = await fetch(`${url}/test/reset`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fixture: "demo", freezeClock: false, fixturePatch: { stand } }),
+  });
+  expect(reset.ok, "стенд сбросился").toBe(true);
+  await page.reload();
+};
+const pick = async (page: Page, names: string[]) => {
+  await page.getByRole("tab", { name: "Экспорт" }).click();
+  await page.getByRole("button", { name: "Добавить камеры" }).click();
+  for (const name of names) {
+    await page.getByRole("searchbox", { name: "Поиск камеры" }).fill(name);
+    await page.getByRole("checkbox", { name, exact: true }).check();
+  }
+  await page.keyboard.press("Escape");
 };
 const go = (page: Page) => page.locator(".main-actions").getByRole("button", { name: "Экспорт" });
 
@@ -179,38 +205,121 @@ test("сервер не говорит, был ли пароль: консоль
   await expect(main).toContainText("Сервер не сообщает, был ли у прежней выгрузки пароль");
   await main.getByRole("button", { name: "Отмена", exact: true }).click();
   await expect(main).not.toContainText("Сервер не сообщает");
+  // И у готового файла консоль не молчит
+  await order(page, 1);
+  await go(page).click();
+  await expect(main.getByText(/^Сервер не сообщает, есть ли у файла пароль\./)).toBeVisible({ timeout: 20_000 });
+});
+
+// И-49: сервер пишет done, если файл дала хотя бы одна камера. Консоль говорила «Готово»
+test("вышла часть камер: об этом говорят уведомление, список и карточка; файл с паролем виден", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await failing(page, stand.url, "Запасной вход");
+  await pick(page, ["Главный вход", "Запасной вход"]);
+  const main = page.getByRole("main");
+  await main.getByLabel("Пароль", { exact: true }).fill("Секрет-файла");
+  await go(page).click();
+  await page.getByRole("tab", { name: "Журнал" }).click();
+  await expect(page.getByText("Экспорт готов частично. Не вышло камер: 1 из 2")).toBeVisible({ timeout: 20_000 });
+  await page.locator(".ttu").getByRole("button", { name: "Показать" }).click();
+
+  const row = page.locator("#tree .n", { hasText: "Главный вход +1" });
+  await expect(row).toContainText("не вышло: 1 из 2");
+  await expect(row.getByTitle("Готово частично")).toBeVisible();
+  await expect(main.getByText("Готово частично", { exact: true })).toBeVisible();
+  await expect(main.getByText("Не вышло камер: 1 из 2")).toBeVisible();
+  await expect(main.getByText("Готово", { exact: true })).toHaveCount(0);
+
+  await expect(main.getByRole("row", { name: /\.zip/ })).toContainText("с паролем");
+  // Файл на две камеры общий: консоль говорит, чьего видео в нём нет
+  await expect(main.getByText("В файле нет видео с камеры: Запасной вход.", { exact: true })).toBeVisible();
+  await expect(main.getByText(/^Файл откроется только с паролем, который ввели при заказе\./)).toBeVisible();
+  // И в значениях полей: их текст страницы не содержит
+  const inputs = await page.locator("input:not([type=checkbox]), textarea").all();
+  const fields = await Promise.all(inputs.map((x) => x.inputValue()));
+  expect(
+    [await page.locator("body").innerText(), ...fields].join("\n"),
+    "сам пароль консоль не показывает",
+  ).not.toContain("Секрет-файла");
+  expect(await jobs(stand.url)).toMatchObject([{ state: "done", hasPassword: true }]);
+
+  // Повтор тоже не вышел: дальше повторяют его, а не прежнюю выгрузку
+  const retry = main.getByRole("button", { name: "Повторить неудачные" });
+  const ask = page.getByRole("dialog");
+  const repeat = async () => {
+    await retry.click();
+    await ask.getByLabel("Пароль", { exact: true }).fill("Секрет-файла");
+    await ask.getByRole("button", { name: "Повторить", exact: true }).click();
+  };
+  await repeat();
+  await expect(main.getByText("Не вышло", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await row.click();
+  const next = "Чтобы повторить ещё раз, нажать «Открыть повтор», затем «Повторить неудачные».";
+  await expect(main.getByText(`У этой выгрузки уже есть повтор. Его состояние: «Не вышло». ${next}`)).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  const open = main.getByRole("button", { name: "Открыть повтор" });
+  await open.click();
+  await expect(main.getByRole("heading", { name: /^Запасной вход/ })).toBeVisible();
+  // Повторили и повтор: прежняя выгрузка ведёт к последнему, а не к тому, который ничего не дал
+  await repeat();
+  const repeats = page.locator("#tree .n", { hasText: "Запасной вход · видео" });
+  await expect(repeats).toHaveCount(2);
+  await row.click();
+  await open.click();
+  await expect(repeats.first()).toHaveAttribute("aria-current", "page");
+});
+
+test("удачный повтор: прежняя выгрузка ведёт к нему, а не предлагает повторить то же", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  await order(page, 1);
+  await go(page).click();
+  const main = page.getByRole("main");
+  const retry = main.getByRole("button", { name: "Повторить неудачные" });
+  await main.getByRole("button", { name: "Отменить", exact: true }).click();
+  await retry.click();
+  await expect(main.getByRole("button", { name: "Скачать" })).toBeVisible({ timeout: 20_000 });
+  await expect(main, "пароля не было").not.toContainText(/парол/i);
+  const rowOf = (state: string) => page.locator("#tree .n", { has: page.getByTitle(state, { exact: true }) });
+  await rowOf("Отменено").click();
+  await expect(main.getByText("Отменено", { exact: true })).toBeVisible();
+  await expect(
+    main.getByText("У этой выгрузки уже есть повтор. Его состояние: «Готово».", { exact: true }),
+  ).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  await main.getByRole("button", { name: "Открыть повтор" }).click();
+  await expect(rowOf("Готово")).toHaveAttribute("aria-current", "page");
+  await expect(main.getByText("повтор неудачных")).toBeVisible();
+  // Место, куда привела ссылка, моргает один раз: вернулись без ссылки — не моргает
+  await expect(page.locator(".acc-flash")).toHaveCount(2);
+  await expect(page.locator(".acc-flash")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Журнал" }).click();
+  await page.getByRole("tab", { name: "Экспорт" }).click();
+  await expect(main.getByText("повтор неудачных")).toBeVisible();
+  await expect(page.locator(".acc-flash")).toHaveCount(0);
+
+  // Повтор удалили вместе с файлом: повторить можно снова
+  await rowOf("Отменено").click();
+  const again = (await jobs(stand.url)).find((x) => x.retryOf);
+  expect((await fetch(`${stand.url}/exports/${again?.id ?? ""}`, { method: "DELETE" })).ok).toBe(true);
+  await expect(retry).toBeVisible();
 });
 
 // Права задаёт стенд, поэтому это не сценарий цели (e2e/goals)
 test("второй человек и пароль по политике: в заказе и в повторе неудачных", async ({ page, openApp, stand }) => {
   await openApp();
-  const { items } = (await (await fetch(`${stand.url}/units?implements=vms.camera/1&limit=200`)).json()) as {
-    items: { uid: string; name: string }[];
-  };
-  const camera = items.find((c) => c.name === "Главный вход");
-  if (!camera) throw new Error("нет камеры");
-  const reset = await fetch(`${stand.url}/test/reset`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      fixture: "demo",
-      freezeClock: false,
-      fixturePatch: {
-        stand: {
-          exportGrant: { supervisorRequired: true, passwordRequired: true },
-          exportSupervisor: { login: "boss", password: "верный" },
-          exportFail: { [camera.uid]: "unreachable" },
-        },
-      },
-    }),
+  await failing(page, stand.url, "Главный вход", {
+    exportGrant: { supervisorRequired: true, passwordRequired: true },
+    exportSupervisor: { login: "boss", password: "верный" },
   });
-  expect(reset.ok, "стенд сбросился").toBe(true);
-  await page.reload();
-  await page.getByRole("tab", { name: "Экспорт" }).click();
-  await page.getByRole("button", { name: "Добавить камеры" }).click();
-  await page.getByRole("searchbox", { name: "Поиск камеры" }).fill(camera.name);
-  await page.getByRole("checkbox", { name: camera.name, exact: true }).check();
-  await page.keyboard.press("Escape");
+  await pick(page, ["Главный вход"]);
   const main = page.getByRole("main");
   // Поле уходит на проверку, когда из него вышли
   const type = async (field: Locator, value: string) => {

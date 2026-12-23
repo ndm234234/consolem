@@ -1,11 +1,12 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { Export } from "../../core/api/gen/contract.schemas";
 import { usePending } from "../../core/deletion/deletion";
 import { startDraft } from "../../form/export/draft";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { useArrived } from "../../core/nav/arrived";
 import { useNav } from "../../core/nav/nav";
-import { isRunning } from "../../form/export/exports";
+import { failedCameras, isRunning, outcome } from "../../form/export/exports";
 import { newOrder } from "../../form/export/order";
 import { useReference } from "../../form/export/useOrder";
 import { useTreeFilter } from "../../tree/filter";
@@ -79,6 +80,13 @@ export function ExportList() {
   );
 }
 
+const DOT: Partial<Record<ReturnType<typeof outcome>, string>> = {
+  done: "ok",
+  partly: "warn",
+  failed: "bad",
+  queued: "run",
+  running: "run",
+};
 interface JobProps {
   job: Export;
   /** Слова поиска в шапке */
@@ -92,7 +100,7 @@ function JobRow({ job, q, on, title, when, onOpen }: JobProps) {
   const t = useT();
   const deleting = usePending(job.id);
   const running = isRunning(job);
-  const dot = job.state === "done" ? "ok" : job.state === "failed" ? "bad" : running ? "run" : "";
+  const state = outcome(job);
   return (
     <Row
       icon={job.request.mode === "frame" ? "scan-eye" : "download"}
@@ -102,8 +110,9 @@ function JobRow({ job, q, on, title, when, onOpen }: JobProps) {
       onOpen={onOpen}
     >
       {deleting && <span className="bd off">{t("exp.deleting")}</span>}
-      <span className={`exp-dot ${dot}`} title={t(`exp.state.${job.state}`)}>
+      <span className={`exp-dot ${DOT[state] ?? ""}`} title={t(`exp.state.${state}`)}>
         {running && `${String(job.progress.percent)}%`}
+        {state === "partly" && t("exp.failedShort", failedCameras(job))}
       </span>
     </Row>
   );
@@ -118,9 +127,15 @@ interface RowProps {
   children?: ReactNode;
 }
 function Row({ icon, on, name, sub, onOpen, children }: RowProps) {
+  const row = useRef<HTMLDivElement>(null);
+  const landed = useArrived() && on;
+  useEffect(() => {
+    if (landed) row.current?.scrollIntoView({ block: "nearest" });
+  }, [landed]);
   return (
     <div
-      className={on ? "n on" : "n"}
+      ref={row}
+      className={["n", on && "on", landed && "acc-flash"].filter(Boolean).join(" ")}
       role="button"
       tabIndex={0}
       aria-current={on ? "page" : undefined}

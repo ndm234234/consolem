@@ -5,7 +5,7 @@ import type { StreamMessage } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { nav } from "../../core/nav/nav";
 import { useLive } from "../../core/units/Live";
-import { dropExport, EXPORTS, printReady, upsertExport } from "../../form/export/exports";
+import { dropExport, EXPORTS, failedCameras, outcome, printReady, upsertExport } from "../../form/export/exports";
 import { toast } from "../../ui/toasts";
 import { useFileDownload } from "./useExports";
 
@@ -25,12 +25,17 @@ export function ExportWatch() {
     upsertExport(client, job);
     if (printReady(job) && job.files[0]) void download(job, job.files[0], true);
     if (m.type === "export.finished" && job.state === "done" && nav.getState().place.app !== "exp")
-      toast(t("exp.ready", { x: job.files.map((f) => f.name).join(", ") }), {
-        label: t("exp.show"),
-        run: () => {
-          nav.getState().go({ app: "exp", job: job.id }, { link: true });
+      toast(
+        outcome(job) === "partly"
+          ? t("exp.readyPartly", failedCameras(job))
+          : t("exp.ready", { x: job.files.map((f) => f.name).join(", ") }),
+        {
+          label: t("exp.show"),
+          run: () => {
+            nav.getState().go({ app: "exp", job: job.id }, { link: true });
+          },
         },
-      });
+      );
   });
   useEffect(
     () =>

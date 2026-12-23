@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { ExportReference } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { useArrived, useArrivedTimer } from "../../core/nav/arrived";
 import { useNav } from "../../core/nav/nav";
 import { dropSecrets, ORDER_TAB, setDraft, startDraft, useDraft } from "../../form/export/draft";
 import { newOrder } from "../../form/export/order";
@@ -34,13 +35,18 @@ export function ExportPage() {
 
 function Head({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
   const t = useT();
+  const flash = useNav((s) => s.flash);
+  const arrived = useArrived();
+  useArrivedTimer();
   return (
     <div className="hd">
       <div className="cr">
         <Icon name="download" /> {t("rail.export")}
       </div>
       <div className="hd-act">
-        <h1 className="hd-ti">{title}</h1>
+        <h1 key={flash} className={arrived ? "hd-ti acc-flash" : "hd-ti"}>
+          {title}
+        </h1>
       </div>
       {sub && <p className="sub">{sub}</p>}
       {children}

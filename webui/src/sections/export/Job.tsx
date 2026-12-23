@@ -8,7 +8,15 @@ import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
-import { dropExport, isRunning, upsertExport } from "../../form/export/exports";
+import {
+  absentCameras,
+  dropExport,
+  failedCameras,
+  isRunning,
+  outcome,
+  retryOf,
+  upsertExport,
+} from "../../form/export/exports";
 import { Card } from "../../form/export/fields";
 import { fromRequest, hadPassword } from "../../form/export/order";
 import { useSizeText } from "../../form/export/words";
@@ -17,21 +25,29 @@ import { Confirm } from "../../ui/Confirm";
 import { Icon } from "../../ui/Icon";
 import { toast } from "../../ui/toasts";
 import { RetryButton } from "./RetryButton";
-import { useFileDownload, useJobWords } from "./useExports";
+import { useExports, useFileDownload, useJobWords } from "./useExports";
 
 const TONE: Partial<Record<string, string>> = {
   done: "pf-st ok",
+  partly: "pf-st warn",
   ok: "pf-st ok",
   failed: "pf-st bad",
   fail: "pf-st bad",
 };
 const toneOf = (state: string) => TONE[state] ?? "pf-st";
 
+/** Сколько камер называем в одной строке; все — в «Частях» */
+const NAMED = 5;
+
 /** Задание: ход, части, файлы. */
 export function Job({ job, reference }: { job: Export; reference: ExportReference | undefined }) {
   const t = useT();
   const words = useJobWords([job]);
   const { progress, parts, request } = job;
+  const state = outcome(job);
+  const failed = failedCameras(job);
+  const jobs = useExports().data ?? [];
+  const retry = retryOf(job, jobs);
   const facts = [
     request.comment && t("exp.commentIs", { x: request.comment }),
     job.transcode && t("exp.transcode"),
@@ -51,11 +67,17 @@ export function Job({ job, reference }: { job: Export; reference: ExportReferenc
         >
           <i style={{ width: `${String(progress.percent)}%` }} />
         </div>
-        <div className="live-row">
-          <span className={toneOf(job.state)}>{t(`exp.state.${job.state}`)}</span>
-          <span className="sub">{t("exp.done", { ...progress })}</span>
-          <Actions job={job} reference={reference} title={words.title(job)} />
+        <div className="live-row exp-run">
+          <span className={toneOf(state)}>{t(`exp.state.${state}`)}</span>
+          {isRunning(job) || failed.n === 0 ? (
+            <span className="sub">{t("exp.done", { ...progress })}</span>
+          ) : (
+            // Отмена — не неудача: числа рядом с ней нет
+            state !== "cancelled" && <span className="sub">{t("exp.failedCameras", failed)}</span>
+          )}
+          <Actions job={job} retry={retry} reference={reference} title={words.title(job)} />
         </div>
+        {retry && <Retried retry={retry} jobs={jobs} />}
         <p className="sub">{[t("exp.created", { x: words.time(job.createdAt) }), job.by, ...facts].join(" · ")}</p>
       </Card>
       <Card title={t("exp.parts")}>
@@ -85,14 +107,28 @@ export function Job({ job, reference }: { job: Export; reference: ExportReferenc
           </tbody>
         </table>
       </Card>
-      <Files job={job} time={words.time} />
+      <Files job={job} words={words} />
     </>
   );
 }
 
-function Files({ job, time }: { job: Export; time: (at: string) => string }) {
+/** Повтор уже есть: чем он кончился и где повторять дальше. */
+function Retried({ retry, jobs }: { retry: Export; jobs: readonly Export[] }) {
   const t = useT();
   const { can } = useSystem();
+  // Повторили и его — в нём уже не «Повторить неудачные», а ссылка дальше
+  const again = can("retryExport") && !isRunning(retry) && failedCameras(retry).n > 0 && !retryOf(retry, jobs);
+  return (
+    <p className="sub">
+      {t("exp.retried", { state: t(`exp.state.${outcome(retry)}`) })}
+      {again && ` ${t("exp.retriedAgain")}`}
+    </p>
+  );
+}
+
+function Files({ job, words }: { job: Export; words: ReturnType<typeof useJobWords> }) {
+  const t = useT();
+  const { can, feature } = useSystem();
   const size = useSizeText();
   const download = useFileDownload();
   if (!job.files.length)
@@ -103,16 +139,27 @@ function Files({ job, time }: { job: Export; time: (at: string) => string }) {
         </Card>
       )
     );
+  const password = hadPassword(job, feature);
+  // Файл без камеры — общий. У остальных имя камеры стоит в строке файла
+  const absent = job.files.some((f) => f.uid === undefined) ? absentCameras(job) : [];
   return (
     <Card title={t("exp.files")}>
       <table className="ca-tbl">
         <tbody>
           {job.files.map((file) => (
             <tr key={file.id}>
-              <td>{file.name}</td>
+              <td>
+                {file.name}
+                {password === "yes" && (
+                  <span className="sub exp-lock">
+                    <Icon name="lock" />
+                    {t("exp.withPassword")}
+                  </span>
+                )}
+              </td>
               <td>{size(file.sizeBytes)}</td>
               <td>
-                <span className="sub">{t("exp.upTo", { x: time(file.expiresAt) })}</span>
+                <span className="sub">{t("exp.upTo", { x: words.time(file.expiresAt) })}</span>
               </td>
               <td className="ca-x">
                 {can("getExportFileLink") && (
@@ -126,6 +173,20 @@ function Files({ job, time }: { job: Export; time: (at: string) => string }) {
           ))}
         </tbody>
       </table>
+      {absent.length > 0 && (
+        <p className="sub">
+          {t("exp.fileWithout", {
+            n: absent.length,
+            x: [
+              absent.slice(0, NAMED).map(words.nameOf).join(", "),
+              absent.length > NAMED && t("exp.more", { n: absent.length - NAMED }),
+            ]
+              .filter(Boolean)
+              .join(" "),
+          })}
+        </p>
+      )}
+      {password !== "no" && <p className="sub">{t(`exp.filePassword.${password}`, { n: job.files.length })}</p>}
       <p className="sub">{t("exp.linkNote")}</p>
     </Card>
   );
@@ -133,10 +194,11 @@ function Files({ job, time }: { job: Export; time: (at: string) => string }) {
 
 interface ActionsProps {
   job: Export;
+  retry: Export | undefined;
   reference: ExportReference | undefined;
   title: string;
 }
-function Actions({ job, reference, title }: ActionsProps) {
+function Actions({ job, retry, reference, title }: ActionsProps) {
   const t = useT();
   const { can, feature } = useSystem();
   const problem = useProblemText();
@@ -177,8 +239,17 @@ function Actions({ job, reference, title }: ActionsProps) {
     );
   return (
     <>
-      {can("retryExport") && job.parts.some((p) => p.state === "fail" || p.state === "cancel") && (
-        <RetryButton job={job} />
+      {retry ? (
+        <Button
+          small
+          onClick={() => {
+            go({ app: "exp", job: retry.id }, { link: true });
+          }}
+        >
+          {t("exp.openRetry")}
+        </Button>
+      ) : (
+        can("retryExport") && failedCameras(job).n > 0 && <RetryButton job={job} />
       )}
       {can("createExport") && reference && (
         <Button
