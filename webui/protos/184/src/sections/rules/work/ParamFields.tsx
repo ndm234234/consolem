@@ -3,7 +3,7 @@ import { useT } from "../../../core/i18n/I18n";
 import { Field } from "../../../form/Field";
 import { typeOf, widgetOf, type FieldSchema } from "../../../form/schema";
 import { useFieldText } from "../../../form/useFieldText";
-import { useMailAccounts } from "../agt/api";
+import { useGitAccounts, useMailAccounts } from "../agt/api";
 import { useDocumentsList } from "../documents/api";
 import { without } from "../model";
 import { LinesInput } from "./LinesInput";
@@ -56,7 +56,13 @@ function formatDefault(
     return usual;
   }
   if (Array.isArray(usual)) {
-    const items = usual.map((x) => String(x).trim()).filter(Boolean);
+    const items = usual
+      .map((x) => {
+        const s = String(x).trim();
+        if (!s) return "";
+        return schema.items?.enum?.includes(s) ? enumText(schema.items, s) : s;
+      })
+      .filter(Boolean);
     return items.length ? items.join(", ") : null;
   }
   return null;
@@ -81,6 +87,20 @@ function isDocumentParam(name: string, schema: FieldSchema): boolean {
   return (name === "document_id" || name === "document") && typeOf(schema) === "string";
 }
 
+function isGitRepoParam(name: string, schema: FieldSchema): boolean {
+  const src = (schema as LiveFieldSchema)["x-ui-source"];
+  if (src === "git_repos") return typeOf(schema) === "string";
+  if (src !== undefined) return false;
+  return name === "git_repo" && typeOf(schema) === "string";
+}
+
+function isGitReposParam(name: string, schema: FieldSchema): boolean {
+  const src = (schema as LiveFieldSchema)["x-ui-source"];
+  if (src === "git_repos") return typeOf(schema) === "array";
+  if (src !== undefined) return false;
+  return name === "git_repos" && typeOf(schema) === "array";
+}
+
 function fallbackEnumLabelsOf(schema: FieldSchema): FieldSchema["x-enum-labels"] {
   if (schema["x-enum-labels"]) return schema["x-enum-labels"];
   const ui = (schema as LiveFieldSchema)["x-ui-enum-labels"];
@@ -93,12 +113,46 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
   const t = useT();
   const fieldText = useFieldText();
   const { accounts: mailAccounts, isPending: mailAccountsPending } = useMailAccounts();
+  const { repoOptions: gitRepoOptions, isPending: gitAccountsPending } = useGitAccounts();
   const { items: documents } = useDocumentsList();
   const put = (name: string, v: unknown) =>
     onChange(v === undefined || v === null || v === "" ? without(params, name) : { ...params, [name]: v });
 
-  const enrichLiveSchema = (name: string, raw: FieldSchema): { schema: FieldSchema; noMailHint: boolean } => {
-    if (typeOf(raw) === "array") return { schema: raw, noMailHint: false };
+  const enrichLiveSchema = (
+    name: string,
+    raw: FieldSchema,
+  ): { schema: FieldSchema; noMailHint: boolean; noGitHint: boolean } => {
+    if (isGitReposParam(name, raw)) {
+      const enumLabels: Record<string, { text: string }> = {};
+      const ids: string[] = [];
+      const seen = new Set<string>();
+      for (const opt of gitRepoOptions) {
+        ids.push(opt.id);
+        seen.add(opt.id);
+        enumLabels[opt.id] = { text: opt.label };
+      }
+      const currentVals = Array.isArray(params[name]) ? params[name].map(String).filter(Boolean) : [];
+      const defaultVals = Array.isArray(raw.default) ? raw.default.map(String).filter(Boolean) : [];
+      for (const extra of [...currentVals, ...defaultVals]) {
+        if (!seen.has(extra)) {
+          ids.push(extra);
+          seen.add(extra);
+          enumLabels[extra] = { text: extra };
+        }
+      }
+      const next: LiveFieldSchema = {
+        ...raw,
+        items: {
+          ...(raw.items ?? {}),
+          type: "string",
+          enum: ids,
+          "x-enum-labels": enumLabels,
+        },
+      };
+      return { schema: next, noMailHint: false, noGitHint: gitRepoOptions.length === 0 && !gitAccountsPending };
+    }
+
+    if (typeOf(raw) === "array") return { schema: raw, noMailHint: false, noGitHint: false };
 
     if (isMailAccountParam(name, raw)) {
       if (mailAccounts.length > 0) {
@@ -118,7 +172,7 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
           "x-ui-enum-labels": uiLabels,
           "x-enum-labels": enumLabels,
         };
-        return { schema: next, noMailHint: false };
+        return { schema: next, noMailHint: false, noGitHint: false };
       }
       const fallbackEnumLabels = fallbackEnumLabelsOf(raw);
       const next: LiveFieldSchema = {
@@ -127,7 +181,7 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
         "x-ui-widget": "select",
         ...(fallbackEnumLabels ? { "x-enum-labels": fallbackEnumLabels } : {}),
       };
-      return { schema: next, noMailHint: !mailAccountsPending };
+      return { schema: next, noMailHint: !mailAccountsPending, noGitHint: false };
     }
 
     if (isDocumentParam(name, raw)) {
@@ -148,7 +202,7 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
           "x-ui-enum-labels": uiLabels,
           "x-enum-labels": enumLabels,
         };
-        return { schema: next, noMailHint: false };
+        return { schema: next, noMailHint: false, noGitHint: false };
       }
       const fallbackEnumLabels = fallbackEnumLabelsOf(raw);
       const next: LiveFieldSchema = {
@@ -157,17 +211,46 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
         "x-ui-widget": "select",
         ...(fallbackEnumLabels ? { "x-enum-labels": fallbackEnumLabels } : {}),
       };
-      return { schema: next, noMailHint: false };
+      return { schema: next, noMailHint: false, noGitHint: false };
     }
 
-    return { schema: raw, noMailHint: false };
+    if (isGitRepoParam(name, raw)) {
+      if (gitRepoOptions.length > 0) {
+        const uiLabels: Record<string, string> = {};
+        const enumLabels: Record<string, { text: string }> = {};
+        const ids: string[] = [];
+        for (const opt of gitRepoOptions) {
+          ids.push(opt.id);
+          uiLabels[opt.id] = opt.label;
+          enumLabels[opt.id] = { text: opt.label };
+        }
+        const next: LiveFieldSchema = {
+          ...raw,
+          enum: ids,
+          "x-ui-widget": "select",
+          "x-ui-enum-labels": uiLabels,
+          "x-enum-labels": enumLabels,
+        };
+        return { schema: next, noMailHint: false, noGitHint: false };
+      }
+      const fallbackEnumLabels = fallbackEnumLabelsOf(raw);
+      const next: LiveFieldSchema = {
+        ...raw,
+        enum: raw.enum ?? [],
+        "x-ui-widget": "select",
+        ...(fallbackEnumLabels ? { "x-enum-labels": fallbackEnumLabels } : {}),
+      };
+      return { schema: next, noMailHint: false, noGitHint: !gitAccountsPending };
+    }
+
+    return { schema: raw, noMailHint: false, noGitHint: false };
   };
 
   const compactFields = task.fields.filter(([name, schema]) => !isWideParam(name, schema));
   const wideFields = task.fields.filter(([name, schema]) => isWideParam(name, schema));
 
   const renderField = ([name, rawSchema]: Task["fields"][number]) => {
-    const { schema, noMailHint } = enrichLiveSchema(name, rawSchema);
+    const { schema, noMailHint, noGitHint } = enrichLiveSchema(name, rawSchema);
     const required = task.required.includes(name);
     const error = bad?.name === name ? bad.why : undefined;
     const defaultVal = formatDefault(schema, t, fieldText.value);
@@ -225,18 +308,22 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
         error={error}
         emptyLabel={widget === "select" ? defaultHint : undefined}
         inherited={widget === "switch" ? defaultHint : undefined}
-        hint={
-          noMailHint && defaultHint && widget !== "switch" ? (
+        hint={(() => {
+          const hints: string[] = [];
+          if (defaultHint && widget !== "switch") hints.push(defaultHint);
+          if (noMailHint) hints.push(t("agt.work.noMailAccountsHint"));
+          if (noGitHint) hints.push(t("agt.work.noGitAccountsHint"));
+          if (hints.length === 0) return undefined;
+          return (
             <>
-              <small className="sub agt-default-hint">{defaultHint}</small>
-              <small className="sub agt-default-hint">{t("agt.work.noMailAccountsHint")}</small>
+              {hints.map((h) => (
+                <small key={h} className="sub agt-default-hint">
+                  {h}
+                </small>
+              ))}
             </>
-          ) : noMailHint ? (
-            <small className="sub agt-default-hint">{t("agt.work.noMailAccountsHint")}</small>
-          ) : defaultHint && widget !== "switch" ? (
-            <small className="sub agt-default-hint">{defaultHint}</small>
-          ) : undefined
-        }
+          );
+        })()}
         onChange={(v) => put(name, v)}
       />
     );

@@ -683,9 +683,17 @@ function normalizeAiAccount(raw: unknown): AiAccount {
 
 function normalizeGitAccount(raw: unknown): GitAccount {
   const o = isObj(raw) ? raw : {};
-  const protocol: GitProtocol = asStr(o.protocol) === "https" ? "https" : "ssh";
+  const rawProto = asStr(o.protocol);
+  const protocol: GitProtocol = rawProto === "local" ? "local" : rawProto === "https" ? "https" : "ssh";
+  const rawAuth = asStr(o.auth_kind);
   const authKind: GitAuthKind =
-    asStr(o.auth_kind) === "pat_token" || (asStr(o.auth_kind) === "" && protocol === "https") ? "pat_token" : "ssh_key";
+    protocol === "local"
+      ? "none"
+      : rawAuth === "none" && protocol === "https"
+        ? "none"
+        : rawAuth === "pat_token" || (rawAuth === "" && protocol === "https")
+          ? "pat_token"
+          : "ssh_key";
   const rawAccess = asStr(o.access_level);
   const accessLevel: GitAccessLevel = VALID_GIT_ACCESS.has(rawAccess as GitAccessLevel)
     ? (rawAccess as GitAccessLevel)
@@ -1879,6 +1887,31 @@ export async function sendAiCliLoginInput(
   );
 }
 
+export interface GitRepoOption {
+  id: string;
+  label: string;
+  account: string;
+  repo: string;
+}
+
+export function buildGitRepoOptions(accounts: readonly GitAccount[]): GitRepoOption[] {
+  const seen = new Set<string>();
+  const out: GitRepoOption[] = [];
+  for (const acc of accounts) {
+    if (!acc.enabled) continue;
+    const accLabel = acc.display_name || acc.name;
+    for (const rawRepo of acc.scope_repos) {
+      const repo = rawRepo.trim();
+      if (!repo || repo.includes("*")) continue;
+      const id = `${acc.name}:${repo}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({ id, label: `${accLabel} · ${repo}`, account: acc.name, repo });
+    }
+  }
+  return out;
+}
+
 export async function fetchGitAccounts(): Promise<GitAccount[]> {
   if (isDemoMode()) return demoStore.getState().gitAccounts;
   const body = await requestWithFallback<{ items?: unknown[]; accounts?: unknown[] } | unknown[]>(
@@ -1888,6 +1921,25 @@ export async function fetchGitAccounts(): Promise<GitAccount[]> {
   );
   const rawList = Array.isArray(body) ? body : (body.items ?? body.accounts ?? []);
   return rawList.map(normalizeGitAccount);
+}
+
+export function useGitAccounts(): { accounts: GitAccount[]; repoOptions: GitRepoOption[]; isPending: boolean } {
+  const demo = isDemoMode();
+  const demoSnap = useDemoSnapshot();
+  const q = useQuery({
+    queryKey: ["agt", "git-accounts"],
+    queryFn: fetchGitAccounts,
+    enabled: !demo,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+  });
+  const accounts = demo ? demoSnap.gitAccounts : (q.data ?? []);
+  return {
+    accounts,
+    repoOptions: buildGitRepoOptions(accounts),
+    isPending: !demo && q.isPending,
+  };
 }
 
 export async function createGitAccount(input: GitAccountInput): Promise<GitAccount> {
@@ -1900,8 +1952,13 @@ export async function createGitAccount(input: GitAccountInput): Promise<GitAccou
       protocol: input.protocol,
       auth_kind: input.auth_kind,
       username: input.username,
-      has_secret: Boolean(input.auth_secret?.trim()),
-      fingerprint: input.auth_kind === "ssh_key" ? `SHA256:${hash}k9mN2pQ` : `pat:sha256:${hash}`,
+      has_secret: input.auth_kind !== "none" && Boolean(input.auth_secret?.trim()),
+      fingerprint:
+        input.auth_kind === "none"
+          ? ""
+          : input.auth_kind === "ssh_key"
+            ? `SHA256:${hash}k9mN2pQ`
+            : `pat:sha256:${hash}`,
       public_key:
         input.auth_kind === "ssh_key"
           ? `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI${hash}DemoDeployKey ${input.author_email}`
@@ -1911,7 +1968,7 @@ export async function createGitAccount(input: GitAccountInput): Promise<GitAccou
       access_level: input.access_level,
       author_name: input.author_name,
       author_email: input.author_email,
-      workspace_dir: input.workspace_dir,
+      workspace_dir: input.workspace_dir ?? "",
       network_timeout_sec: input.network_timeout_sec,
       enabled: input.enabled,
       last_probe_ok: null,
@@ -1943,12 +2000,15 @@ export async function updateGitAccount(
       ...existing,
       ...input,
       name: existing.name,
-      has_secret: hash ? true : existing.has_secret,
-      fingerprint: hash
-        ? authKind === "ssh_key"
-          ? `SHA256:${hash}k9mN2pQ`
-          : `pat:sha256:${hash}`
-        : existing.fingerprint,
+      has_secret: authKind === "none" ? false : hash ? true : existing.has_secret,
+      fingerprint:
+        authKind === "none"
+          ? ""
+          : hash
+            ? authKind === "ssh_key"
+              ? `SHA256:${hash}k9mN2pQ`
+              : `pat:sha256:${hash}`
+            : existing.fingerprint,
       version: String(Number(existing.version ?? "1") + 1),
     };
     mutateDemo((s) => ({
@@ -1977,7 +2037,10 @@ export async function testGitAccount(name: string, repo?: string): Promise<GitAc
     if (!acc) return { ok: false, latency_ms: 10, message: "not_found", repo: repo ?? "", checked_at: now };
     const targetRepo = repo || acc.scope_repos[0] || "";
     const ok =
-      acc.enabled && acc.has_secret && targetRepo !== "" && (acc.protocol !== "ssh" || acc.known_hosts.trim() !== "");
+      acc.enabled &&
+      (acc.auth_kind === "none" || acc.has_secret) &&
+      targetRepo !== "" &&
+      (acc.protocol !== "ssh" || acc.known_hosts.trim() !== "");
     const message = ok
       ? `HEAD refs/heads/main (${acc.protocol}, ${acc.access_level})`
       : !acc.enabled

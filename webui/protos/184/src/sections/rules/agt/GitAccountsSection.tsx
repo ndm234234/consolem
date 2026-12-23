@@ -74,7 +74,6 @@ export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onT
                   <th>{t("agt.git.colHost")}</th>
                   <th>{t("agt.git.colProto")}</th>
                   <th>{t("agt.git.colScope")}</th>
-                  <th>{t("agt.git.colWorkspace")}</th>
                   <th>{t("agt.git.colAccess")}</th>
                   <th>{t("agt.git.colStatus")}</th>
                   <th>{t("agt.git.colActions")}</th>
@@ -105,8 +104,8 @@ export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onT
                         <div className="agt-meta">{acc.name}</div>
                       </td>
                       <td>
-                        <div>{acc.host}</div>
-                        <div className="agt-meta">{acc.username}</div>
+                        <div>{acc.protocol === "local" ? t("agt.git.proto.local") : acc.host}</div>
+                        {acc.username && <div className="agt-meta">{acc.username}</div>}
                       </td>
                       <td>
                         <div>{`${acc.protocol.toUpperCase()} · ${t(`agt.git.kind.${acc.auth_kind}`)}`}</div>
@@ -118,13 +117,6 @@ export function GitAccountsSection({ accounts, onCreate, onUpdate, onDelete, onT
                             {r}
                           </div>
                         ))}
-                      </td>
-                      <td>
-                        {acc.workspace_dir ? (
-                          <span className="agt-mono">{acc.workspace_dir}</span>
-                        ) : (
-                          <span className="agt-meta">{t("agt.common.none")}</span>
-                        )}
                       </td>
                       <td>{t(`agt.git.access.${acc.access_level}`)}</td>
                       <td>

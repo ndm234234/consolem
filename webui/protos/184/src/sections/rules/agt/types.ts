@@ -296,8 +296,8 @@ export interface InferModelOption {
   models?: string[];
 }
 
-export type GitProtocol = "ssh" | "https";
-export type GitAuthKind = "ssh_key" | "pat_token";
+export type GitProtocol = "ssh" | "https" | "local";
+export type GitAuthKind = "ssh_key" | "pat_token" | "none";
 export type GitAccessLevel = "read" | "write_branch" | "push_main";
 
 export interface GitAccount {
@@ -315,7 +315,7 @@ export interface GitAccount {
   access_level: GitAccessLevel;
   author_name: string;
   author_email: string;
-  workspace_dir: string;
+  workspace_dir?: string;
   network_timeout_sec: number;
   enabled: boolean;
   last_probe_ok: boolean | null;
@@ -338,7 +338,7 @@ export interface GitAccountInput {
   access_level: GitAccessLevel;
   author_name: string;
   author_email: string;
-  workspace_dir: string;
+  workspace_dir?: string;
   network_timeout_sec: number;
   enabled: boolean;
 }

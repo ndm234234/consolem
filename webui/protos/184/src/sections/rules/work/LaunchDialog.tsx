@@ -139,9 +139,11 @@ function Form({ ruleId, unit, onClose }: { ruleId: string; unit: Unit; onClose: 
       }
     >
       {task.fields.length ? (
-        <div className="wk-launch">
-          <ParamFields task={task} params={params} onChange={edit} bad={bad} />
-        </div>
+        <form autoComplete="off" onSubmit={(e) => e.preventDefault()}>
+          <div className="wk-launch">
+            <ParamFields task={task} params={params} onChange={edit} bad={bad} />
+          </div>
+        </form>
       ) : (
         <p>{t("work.run.noFields")}</p>
       )}

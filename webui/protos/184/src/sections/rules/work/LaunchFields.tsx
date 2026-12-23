@@ -4,7 +4,7 @@ import { shown, valueAt } from "../../../core/draft/draft";
 import { covers, editUnit, useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
 import { useFieldError } from "../../../form/errorText";
-import type { FieldSchema } from "../../../form/schema";
+import { typeOf, type FieldSchema } from "../../../form/schema";
 import {
   CODE,
   LAUNCH_TYPES,
@@ -18,7 +18,7 @@ import {
 } from "../../../form/work/launch";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
-import { useMailAccounts } from "../agt/api";
+import { useGitAccounts, useMailAccounts } from "../agt/api";
 import { useDocumentsList } from "../documents/api";
 import { IconButton } from "../parts";
 import { LinesInput } from "./LinesInput";
@@ -122,6 +122,20 @@ function isDocumentField(f: Pick<LaunchField, "code" | "type" | "schema">): bool
   return (f.code === "document_id" || f.code === "document") && (f.type === "string" || f.type === "choice");
 }
 
+function isGitRepoField(f: Pick<LaunchField, "code" | "type" | "schema">): boolean {
+  const src = (f.schema as LiveFieldSchema)["x-ui-source"];
+  if (src === "git_repos") return typeOf(f.schema) !== "array";
+  if (src !== undefined) return false;
+  return f.code === "git_repo" && (f.type === "string" || f.type === "choice");
+}
+
+function isGitReposField(f: Pick<LaunchField, "code" | "type" | "schema">): boolean {
+  const src = (f.schema as LiveFieldSchema)["x-ui-source"];
+  if (src === "git_repos") return typeOf(f.schema) === "array";
+  if (src !== undefined) return false;
+  return f.code === "git_repos" && typeOf(f.schema) === "array";
+}
+
 function fallbackOptionLabel(schema: FieldSchema, id: string): string {
   const fromEnum = schema["x-enum-labels"]?.[id]?.text;
   if (fromEnum) return fromEnum;
@@ -166,14 +180,26 @@ function withLiveDefault(
   return updated;
 }
 
-type ParamTypeValue = LaunchType | "files" | "mail_account" | "document";
+type ParamTypeValue = LaunchType | "files" | "mail_account" | "document" | "git_repo" | "git_repos";
 
 function retypedParam(schema: FieldSchema, target: ParamTypeValue): FieldSchema {
-  if (target === "mail_account" || target === "document") {
+  if (target === "mail_account" || target === "document" || target === "git_repo") {
     const { title, description } = schema;
+    const src = target === "mail_account" ? "mail_accounts" : target === "document" ? "documents" : "git_repos";
     const next: LiveFieldSchema = {
       type: "string",
-      "x-ui-source": target === "mail_account" ? "mail_accounts" : "documents",
+      "x-ui-source": src,
+      ...(title ? { title } : {}),
+      ...(description ? { description } : {}),
+    };
+    return next;
+  }
+  if (target === "git_repos") {
+    const { title, description } = schema;
+    const next: LiveFieldSchema = {
+      type: "array",
+      items: { type: "string" },
+      "x-ui-source": "git_repos",
       ...(title ? { title } : {}),
       ...(description ? { description } : {}),
     };
@@ -256,7 +282,9 @@ export function LaunchEditor({ value, saved, locked = false, error, empty, hint,
   const set = (next: readonly LaunchField[]) =>
     onChange(!next.length && saved === undefined ? undefined : launchSchema(value, next));
 
-  const preferredIndex = fields.findIndex((f) => isMailAccountField(f) || isDocumentField(f));
+  const preferredIndex = fields.findIndex(
+    (f) => isMailAccountField(f) || isDocumentField(f) || isGitRepoField(f) || isGitReposField(f),
+  );
   const fallbackIndex = preferredIndex >= 0 ? preferredIndex : fields.length > 0 ? 0 : -1;
   const foundIndex = activeId ? fields.findIndex((f) => idOf(f.code) === activeId) : -1;
   const activeIndex = foundIndex >= 0 ? foundIndex : fallbackIndex;
@@ -426,9 +454,13 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
     ? "mail_account"
     : isDocumentField(f)
       ? "document"
-      : (f.type === "lines" || f.type === "string") && isFileParam(f.code, f.schema)
-        ? "files"
-        : (f.type ?? "");
+      : isGitReposField(f)
+        ? "git_repos"
+        : isGitRepoField(f)
+          ? "git_repo"
+          : (f.type === "lines" || f.type === "string") && isFileParam(f.code, f.schema)
+            ? "files"
+            : (f.type ?? "");
   return (
     <div id={panelId} role="tabpanel" aria-labelledby={tabId} className="agt-ptab-panel" data-code={f.code}>
       <div className="agt-ptab-top">
@@ -437,11 +469,17 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
             <select
               id={id}
               value={selectValue}
-              disabled={f.type === null}
-              title={f.type === null ? t("work.launch.otherHint") : undefined}
+              disabled={f.type === null && !isGitReposField(f)}
+              title={f.type === null && !isGitReposField(f) ? t("work.launch.otherHint") : undefined}
               onChange={(e) => {
                 const next = e.target.value;
-                if (next === "files" || next === "mail_account" || next === "document") {
+                if (
+                  next === "files" ||
+                  next === "mail_account" ||
+                  next === "document" ||
+                  next === "git_repo" ||
+                  next === "git_repos"
+                ) {
                   setSchema(retypedParam(f.schema, next));
                   return;
                 }
@@ -449,7 +487,7 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
                 if (type) setSchema(retypedParam(f.schema, type));
               }}
             >
-              {f.type === null && <option value="">{t("work.launch.type.other")}</option>}
+              {f.type === null && !isGitReposField(f) && <option value="">{t("work.launch.type.other")}</option>}
               {LAUNCH_TYPES.map((x) => (
                 <option key={x} value={x}>
                   {t(`work.launch.type.${x}`)}
@@ -458,6 +496,8 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
               <option value="files">{t("agt.work.type.files")}</option>
               <option value="mail_account">{t("agt.work.type.mailAccount")}</option>
               <option value="document">{t("agt.work.type.document")}</option>
+              <option value="git_repo">{t("agt.work.type.gitRepo")}</option>
+              <option value="git_repos">{t("agt.work.type.gitRepos")}</option>
             </select>
           )}
         </Labeled>
@@ -469,10 +509,10 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
           <IconButton icon="x" label={t("work.launch.remove", { name: f.title || f.code })} onClick={onRemove} />
         </div>
       </div>
-      {f.type === "choice" && !isMailAccountField(f) && !isDocumentField(f) && (
+      {f.type === "choice" && !isMailAccountField(f) && !isDocumentField(f) && !isGitRepoField(f) && (
         <Choices value={f.options} onChange={(options) => setSchema(withOptions(f.schema, options))} />
       )}
-      {f.type !== null && (
+      {(f.type !== null || isGitReposField(f)) && (
         <DefaultCell
           field={f}
           locked={locked}
@@ -504,6 +544,8 @@ function DefaultCell({
   const knownPaths = useKnownSkillPaths(examples);
   const isMail = isMailAccountField(f);
   const isDocument = isDocumentField(f);
+  const isGitRepo = isGitRepoField(f);
+  const isGitRepos = isGitReposField(f);
 
   if (isMail && (f.type === "string" || f.type === "choice")) {
     return (
@@ -529,6 +571,36 @@ function DefaultCell({
             schema={f.schema}
             value={typeof current === "string" ? current : ""}
             onChange={(next, liveItems) => onSchemaChange(withLiveDefault(f.schema, next, liveItems))}
+          />
+        )}
+      </Labeled>
+    );
+  }
+
+  if (isGitRepo && (f.type === "string" || f.type === "choice")) {
+    return (
+      <Labeled label={t("agt.work.default")} className="wk-panel-full">
+        {(id) => (
+          <GitRepoDefaultSelect
+            id={id}
+            schema={f.schema}
+            value={typeof current === "string" ? current : ""}
+            onChange={(next, liveItems) => onSchemaChange(withLiveDefault(f.schema, next, liveItems))}
+          />
+        )}
+      </Labeled>
+    );
+  }
+
+  if (isGitRepos) {
+    const selected = Array.isArray(current) ? current.map(String).filter(Boolean) : [];
+    return (
+      <Labeled label={t("agt.work.default")} className="wk-panel-full">
+        {(id) => (
+          <GitReposDefaultSelect
+            id={id}
+            value={selected}
+            onChange={(next) => onChange(next.length > 0 ? next : undefined)}
           />
         )}
       </Labeled>
@@ -792,5 +864,78 @@ function DocumentDefaultSelect({
         </option>
       ))}
     </select>
+  );
+}
+
+function GitRepoDefaultSelect({
+  id,
+  schema,
+  value,
+  onChange,
+}: {
+  id: string;
+  schema: FieldSchema;
+  value: string;
+  onChange: (value: string | undefined, liveItems: readonly { id: string; label: string }[]) => void;
+}) {
+  const t = useT();
+  const { repoOptions, isPending } = useGitAccounts();
+  const liveItems = repoOptions.map((item) => ({ id: item.id, label: item.label }));
+  const hasSelected = value !== "" && liveItems.some((item) => item.id === value);
+  return (
+    <>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value, liveItems)}
+      >
+        <option value="">{t("agt.common.none")}</option>
+        {value !== "" && !hasSelected && <option value={value}>{fallbackOptionLabel(schema, value)}</option>}
+        {liveItems.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.label}
+          </option>
+        ))}
+      </select>
+      {!isPending && liveItems.length === 0 && (
+        <small className="sub agt-default-hint">{t("agt.work.noGitAccountsHint")}</small>
+      )}
+    </>
+  );
+}
+
+function GitReposDefaultSelect({
+  id,
+  value,
+  onChange,
+}: {
+  id: string;
+  value: readonly string[];
+  onChange: (next: string[]) => void;
+}) {
+  const t = useT();
+  const { repoOptions, isPending } = useGitAccounts();
+  const known = new Set(repoOptions.map((o) => o.id));
+  const extra = value.filter((v) => !known.has(v)).map((v) => ({ id: v, label: v }));
+  const options = [...repoOptions, ...extra];
+  const toggle = (itemId: string) => {
+    const next = value.includes(itemId) ? value.filter((v) => v !== itemId) : [...value, itemId];
+    onChange(next);
+  };
+  return (
+    <>
+      {options.length > 0 && (
+        <div className="sf-multi" id={id}>
+          {options.map((opt) => (
+            <label className="chk" key={opt.id}>
+              <input type="checkbox" checked={value.includes(opt.id)} onChange={() => toggle(opt.id)} /> {opt.label}
+            </label>
+          ))}
+        </div>
+      )}
+      {!isPending && repoOptions.length === 0 && (
+        <small className="sub agt-default-hint">{t("agt.work.noGitAccountsHint")}</small>
+      )}
+    </>
   );
 }

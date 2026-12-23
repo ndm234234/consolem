@@ -45,7 +45,6 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
   const [knownHosts, setKnownHosts] = useState(editing?.known_hosts ?? "");
   const [scopeRepos, setScopeRepos] = useState((editing?.scope_repos ?? []).join("\n"));
   const [accessLevel, setAccessLevel] = useState<GitAccessLevel>(editing?.access_level ?? "read");
-  const [workspaceDir, setWorkspaceDir] = useState(editing?.workspace_dir ?? "");
   const [authorName, setAuthorName] = useState(editing?.author_name ?? "");
   const [authorEmail, setAuthorEmail] = useState(editing?.author_email ?? "");
   const [timeoutSec, setTimeoutSec] = useState(String(editing?.network_timeout_sec ?? 60));
@@ -53,11 +52,25 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const isLocal = protocol === "local";
+  const effectiveAuthKind: GitAuthKind = isLocal ? "none" : authKind;
+  const needsAuthSecret = !isLocal && effectiveAuthKind !== "none";
+
   const handleProtocolChange = (next: GitProtocol) => {
     setProtocol(next);
-    setAuthKind(next === "ssh" ? "ssh_key" : "pat_token");
-    if (next === "ssh" && (username === "" || username === "oauth2")) setUsername("git");
-    if (next === "https" && username === "git") setUsername("oauth2");
+    if (next === "local") {
+      setAuthKind("none");
+      return;
+    }
+    if (next === "ssh") {
+      setAuthKind("ssh_key");
+      if (!host.trim() || host.trim() === "local") setHost("github.com");
+      if (username === "" || username === "oauth2") setUsername("git");
+      return;
+    }
+    setAuthKind((prev) => (prev === "none" ? "none" : "pat_token"));
+    if (!host.trim() || host.trim() === "local") setHost("github.com");
+    if (username === "git") setUsername("oauth2");
   };
 
   const submit = async () => {
@@ -66,7 +79,7 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
       setError(t("agt.git.errName"));
       return;
     }
-    if (!host.trim()) {
+    if (!isLocal && !host.trim()) {
       setError(t("agt.git.errHost"));
       return;
     }
@@ -79,7 +92,7 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
       setError(t("agt.git.errKnownHosts"));
       return;
     }
-    if (isNew && !secret.trim()) {
+    if (isNew && needsAuthSecret && !secret.trim()) {
       setError(t("agt.git.errSecretRequired"));
       return;
     }
@@ -90,19 +103,22 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
       const payload: GitAccountInput = {
         name: cleanName,
         display_name: displayName.trim() || cleanName,
-        host: host.trim(),
+        host: isLocal ? "local" : host.trim(),
         protocol,
-        auth_kind: authKind,
-        username: username.trim() || (protocol === "ssh" ? "git" : "oauth2"),
-        ...(secret.trim() ? { auth_secret: secret.trim() } : {}),
-        ...(passphrase.trim() ? { ssh_passphrase_secret: passphrase.trim() } : {}),
-        known_hosts: knownHosts.trim(),
+        auth_kind: effectiveAuthKind,
+        username: isLocal
+          ? ""
+          : effectiveAuthKind === "none"
+            ? ""
+            : username.trim() || (protocol === "ssh" ? "git" : "oauth2"),
+        ...(needsAuthSecret && secret.trim() ? { auth_secret: secret.trim() } : {}),
+        ...(protocol === "ssh" && passphrase.trim() ? { ssh_passphrase_secret: passphrase.trim() } : {}),
+        known_hosts: protocol === "ssh" ? knownHosts.trim() : "",
         scope_repos: repos,
         access_level: accessLevel,
         author_name: authorName.trim(),
         author_email: authorEmail.trim(),
-        workspace_dir: workspaceDir.trim(),
-        network_timeout_sec: Math.max(10, Math.min(600, Number(timeoutSec) || 60)),
+        network_timeout_sec: isLocal ? 60 : Math.max(10, Math.min(600, Number(timeoutSec) || 60)),
         enabled,
       };
       await onSubmit(payload, isNew, editing?.version);
@@ -154,11 +170,6 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
           </div>
 
           <div className="agt-field">
-            <label htmlFor={`${id}-host`}>{t("agt.git.fieldHost")}</label>
-            <input id={`${id}-host`} type="text" value={host} onChange={(e) => setHost(e.target.value)} />
-          </div>
-
-          <div className="agt-field">
             <label htmlFor={`${id}-proto`}>{t("agt.git.fieldProtocol")}</label>
             <select
               id={`${id}-proto`}
@@ -167,51 +178,70 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
             >
               <option value="ssh">{"SSH"}</option>
               <option value="https">{"HTTPS"}</option>
+              <option value="local">{t("agt.git.proto.local")}</option>
             </select>
           </div>
 
-          <div className="agt-field">
-            <label htmlFor={`${id}-kind`}>{t("agt.git.fieldAuthKind")}</label>
-            <select id={`${id}-kind`} value={authKind} onChange={(e) => setAuthKind(e.target.value as GitAuthKind)}>
-              <option value="ssh_key" disabled={protocol !== "ssh"}>
-                {t("agt.git.kind.ssh_key")}
-              </option>
-              <option value="pat_token" disabled={protocol !== "https"}>
-                {t("agt.git.kind.pat_token")}
-              </option>
-            </select>
-          </div>
+          {!isLocal && (
+            <div className="agt-field">
+              <label htmlFor={`${id}-host`}>{t("agt.git.fieldHost")}</label>
+              <input id={`${id}-host`} type="text" value={host} onChange={(e) => setHost(e.target.value)} />
+            </div>
+          )}
 
-          <div className="agt-field">
-            <label htmlFor={`${id}-user`}>{t("agt.git.fieldUsername")}</label>
-            <input id={`${id}-user`} type="text" value={username} onChange={(e) => setUsername(e.target.value)} />
-          </div>
+          {!isLocal && (
+            <div className="agt-field">
+              <label htmlFor={`${id}-kind`}>{t("agt.git.fieldAuthKind")}</label>
+              <select
+                id={`${id}-kind`}
+                value={effectiveAuthKind}
+                onChange={(e) => setAuthKind(e.target.value as GitAuthKind)}
+              >
+                {protocol === "ssh" && <option value="ssh_key">{t("agt.git.kind.ssh_key")}</option>}
+                {protocol === "https" && (
+                  <>
+                    <option value="pat_token">{t("agt.git.kind.pat_token")}</option>
+                    <option value="none">{t("agt.git.kind.none")}</option>
+                  </>
+                )}
+              </select>
+            </div>
+          )}
 
-          <div className="agt-field wide">
-            <label htmlFor={`${id}-secret`}>{t("agt.git.fieldSecret")}</label>
-            {authKind === "ssh_key" ? (
-              <textarea
-                id={`${id}-secret`}
-                value={secret}
-                placeholder={editing?.has_secret ? "••••••••" : ""}
-                onChange={(e) => setSecret(e.target.value)}
-              />
-            ) : (
-              <input
-                id={`${id}-secret`}
-                type="password"
-                autoComplete="new-password"
-                value={secret}
-                placeholder={editing?.has_secret ? "••••••••" : ""}
-                onChange={(e) => setSecret(e.target.value)}
-              />
-            )}
-            <span className="agt-meta">
-              {editing?.has_secret ? t("agt.git.fieldSecretSet") : t("agt.git.fieldSecretNew")}
-            </span>
-          </div>
+          {needsAuthSecret && (
+            <div className="agt-field">
+              <label htmlFor={`${id}-user`}>{t("agt.git.fieldUsername")}</label>
+              <input id={`${id}-user`} type="text" value={username} onChange={(e) => setUsername(e.target.value)} />
+            </div>
+          )}
 
-          {authKind === "ssh_key" && (
+          {needsAuthSecret && (
+            <div className="agt-field wide">
+              <label htmlFor={`${id}-secret`}>{t("agt.git.fieldSecret")}</label>
+              {effectiveAuthKind === "ssh_key" ? (
+                <textarea
+                  id={`${id}-secret`}
+                  value={secret}
+                  placeholder={editing?.has_secret ? "••••••••" : ""}
+                  onChange={(e) => setSecret(e.target.value)}
+                />
+              ) : (
+                <input
+                  id={`${id}-secret`}
+                  type="password"
+                  autoComplete="new-password"
+                  value={secret}
+                  placeholder={editing?.has_secret ? "••••••••" : ""}
+                  onChange={(e) => setSecret(e.target.value)}
+                />
+              )}
+              <span className="agt-meta">
+                {editing?.has_secret ? t("agt.git.fieldSecretSet") : t("agt.git.fieldSecretNew")}
+              </span>
+            </div>
+          )}
+
+          {protocol === "ssh" && effectiveAuthKind === "ssh_key" && (
             <div className="agt-field wide">
               <label htmlFor={`${id}-pass`}>{t("agt.git.fieldPassphrase")}</label>
               <input
@@ -224,14 +254,14 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
             </div>
           )}
 
-          {editing?.fingerprint && (
+          {!isLocal && editing?.fingerprint && (
             <div className="agt-field">
               <label>{t("agt.git.fingerprint")}</label>
               <code className="agt-mono">{editing.fingerprint}</code>
             </div>
           )}
 
-          {editing?.public_key && (
+          {!isLocal && editing?.public_key && (
             <div className="agt-field wide">
               <label>{t("agt.git.publicKey")}</label>
               <code className="agt-mono">{editing.public_key}</code>
@@ -248,18 +278,7 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
           <div className="agt-field wide">
             <label htmlFor={`${id}-scope`}>{t("agt.git.fieldScopeRepos")}</label>
             <textarea id={`${id}-scope`} value={scopeRepos} onChange={(e) => setScopeRepos(e.target.value)} />
-          </div>
-
-          <div className="agt-field wide">
-            <label htmlFor={`${id}-wsdir`}>{t("agt.git.fieldWorkspaceDir")}</label>
-            <input
-              id={`${id}-wsdir`}
-              type="text"
-              placeholder={t("agt.git.fieldWorkspaceDirPlaceholder")}
-              value={workspaceDir}
-              onChange={(e) => setWorkspaceDir(e.target.value)}
-            />
-            <span className="agt-meta">{t("agt.git.fieldWorkspaceDirHint")}</span>
+            {isLocal && <span className="agt-meta">{t("agt.git.fieldScopeReposLocalHint")}</span>}
           </div>
 
           <div className="agt-field">
@@ -275,17 +294,19 @@ export function GitAccountDialog({ editing, onClose, onSubmit }: Props) {
             </select>
           </div>
 
-          <div className="agt-field">
-            <label htmlFor={`${id}-tout`}>{t("agt.git.fieldTimeout")}</label>
-            <input
-              id={`${id}-tout`}
-              type="number"
-              min={10}
-              max={600}
-              value={timeoutSec}
-              onChange={(e) => setTimeoutSec(e.target.value)}
-            />
-          </div>
+          {!isLocal && (
+            <div className="agt-field">
+              <label htmlFor={`${id}-tout`}>{t("agt.git.fieldTimeout")}</label>
+              <input
+                id={`${id}-tout`}
+                type="number"
+                min={10}
+                max={600}
+                value={timeoutSec}
+                onChange={(e) => setTimeoutSec(e.target.value)}
+              />
+            </div>
+          )}
 
           <div className="agt-field">
             <label htmlFor={`${id}-aname`}>{t("agt.git.fieldAuthorName")}</label>
