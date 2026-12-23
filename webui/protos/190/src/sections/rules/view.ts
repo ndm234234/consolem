@@ -79,7 +79,7 @@ interface View {
   schedule: string | null;
   /** Несохранённое новое расписание */
   newSchedule: ScheduleWrite | null;
-  /** Ход правила — списком или схемой: один вид на все правила, пока открыта консоль */
+  /** Ход правила — схемой или списком: один вид на все правила, пока открыта консоль */
   look: Look;
   /** То же у разбора запуска */
   traceLook: Look;
@@ -142,7 +142,7 @@ export const view = createStore<View>(() => ({
   dayGroup: null,
   schedule: null,
   newSchedule: null,
-  look: "list",
+  look: "scheme",
   traceLook: "list",
   goTo: null,
   ownSchedules: [],
