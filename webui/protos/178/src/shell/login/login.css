@@ -566,10 +566,6 @@
   .lg-logo {
     display: none;
   }
-  /* 320 px (масштаб 400 %): язык и тема переходят на вторую строку, а не за край окна */
-  .lg-hd {
-    flex-wrap: wrap;
-  }
   .lg-two {
     grid-template-columns: 1fr;
   }
@@ -591,5 +587,11 @@
   .lg-side,
   .lg-dlist {
     overflow: visible;
+  }
+}
+/* 320 px (масштаб 400 %): язык и тема переходят на вторую строку, а не за край окна */
+@media (max-width: 360px) {
+  .lg-hd {
+    flex-wrap: wrap;
   }
 }
