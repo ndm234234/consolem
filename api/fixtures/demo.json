@@ -13522,7 +13522,8 @@
          "key": "field.camera.export.mode",
          "text": "Что",
          "lang": "ru"
-        }
+        },
+        "x-ui-order": 1
        },
        "beforeSec": {
         "type": "integer",
@@ -13531,7 +13532,8 @@
          "key": "field.camera.export.beforeSec",
          "text": "Секунд до события",
          "lang": "ru"
-        }
+        },
+        "x-ui-order": 3
        },
        "afterSec": {
         "type": "integer",
@@ -13540,7 +13542,8 @@
          "key": "field.camera.export.afterSec",
          "text": "Секунд после события",
          "lang": "ru"
-        }
+        },
+        "x-ui-order": 4
        },
        "exportAgent": {
         "type": "string",
@@ -13555,7 +13558,8 @@
          "text": "Агент экспорта",
          "lang": "ru"
         },
-        "description": "Пункт D10 (профиль vms.camera/1 1.10): объект вида export, который готовит файл. Нет поля — первый агент экспорта сервера"
+        "description": "Пункт D10 (профиль vms.camera/1 1.10): объект вида export, который готовит файл. Нет поля — первый агент экспорта сервера",
+        "x-ui-order": 9
        },
        "archive": {
         "type": "string",
@@ -13570,7 +13574,8 @@
          "text": "Архив",
          "lang": "ru"
         },
-        "description": "Пункт D10: архив, из которого берётся видео. Нет поля — архив камеры по умолчанию"
+        "description": "Пункт D10: архив, из которого берётся видео. Нет поля — архив камеры по умолчанию",
+        "x-ui-order": 8
        },
        "until": {
         "type": "string",
@@ -13602,7 +13607,8 @@
           "lang": "ru"
          }
         },
-        "description": "Пункт D10: time — как раньше, beforeSec и afterSec вокруг события; schedule — по расписанию scheduleId (интервалы расписания за последние 24 часа, со сдвигом offsetSec — за offsetSec секунд назад); endEvent — от события-триггера до первого события из endEvents. schedule без существующего расписания и endEvent без endEvents — правило не годится (action.field)"
+        "description": "Пункт D10: time — как раньше, beforeSec и afterSec вокруг события; schedule — по расписанию scheduleId (интервалы расписания за последние 24 часа, со сдвигом offsetSec — за offsetSec секунд назад); endEvent — от события-триггера до первого события из endEvents. schedule без существующего расписания и endEvent без endEvents — правило не годится (action.field)",
+        "x-ui-order": 2
        },
        "scheduleId": {
         "type": "string",
@@ -13612,7 +13618,8 @@
          "text": "Расписание",
          "lang": "ru"
         },
-        "description": "Пункт D10: расписание из библиотеки «Расписания» при until schedule"
+        "description": "Пункт D10: расписание из библиотеки «Расписания» при until schedule",
+        "x-ui-order": 5
        },
        "endEvents": {
         "type": "array",
@@ -13639,7 +13646,8 @@
           }
          }
         },
-        "description": "Пункт D10: фильтр событий конца экспорта при until endEvent, как endEvents у record"
+        "description": "Пункт D10: фильтр событий конца экспорта при until endEvent, как endEvents у record",
+        "x-ui-order": 6
        },
        "offsetSec": {
         "type": "integer",
@@ -13649,7 +13657,8 @@
          "text": "Сдвиг назад, с",
          "lang": "ru"
         },
-        "description": "Пункт D10: на сколько секунд назад сдвинут начало видео от момента запуска. Нет поля — 0"
+        "description": "Пункт D10: на сколько секунд назад сдвинут начало видео от момента запуска. Нет поля — 0",
+        "x-ui-order": 7
        },
        "fileName": {
         "type": "string",
@@ -13659,7 +13668,8 @@
          "text": "Имя файла",
          "lang": "ru"
         },
-        "description": "Пункт D10: имя экспортируемого файла. Шаблон: {startTime}, {finishTime}, {startEvent}, {finishEvent} и переменные Reference.templateVars. Нет поля — имя даёт агент экспорта"
+        "description": "Пункт D10: имя экспортируемого файла. Шаблон: {startTime}, {finishTime}, {startEvent}, {finishEvent} и переменные Reference.templateVars. Нет поля — имя даёт агент экспорта",
+        "x-ui-order": 10
        },
        "comment": {
         "type": "string",
@@ -13669,7 +13679,8 @@
          "text": "Комментарий",
          "lang": "ru"
         },
-        "description": "Пункт D10: комментарий, который агент накладывает на видео титрами. Тот же шаблон, что у fileName"
+        "description": "Пункт D10: комментарий, который агент накладывает на видео титрами. Тот же шаблон, что у fileName",
+        "x-ui-order": 11
        },
        "tracks": {
         "type": "string",
@@ -13684,7 +13695,8 @@
          "text": "Треки детектора",
          "lang": "ru"
         },
-        "description": "Пункт D10: детектор (vms.detector/1), чьи треки объектов добавляют в экспорт. Нет поля — без треков"
+        "description": "Пункт D10: детектор (vms.detector/1), чьи треки объектов добавляют в экспорт. Нет поля — без треков",
+        "x-ui-order": 13
        },
        "mask": {
         "type": "string",
@@ -13716,7 +13728,8 @@
           "lang": "ru"
          }
         },
-        "description": "Пункт D10: скрывать ли в файле маскированные области: none — нет, hide — закрыть объекты, invert — закрыть область вокруг объектов"
+        "description": "Пункт D10: скрывать ли в файле маскированные области: none — нет, hide — закрыть объекты, invert — закрыть область вокруг объектов",
+        "x-ui-order": 12
        },
        "bookmarks": {
         "type": "boolean",
@@ -13725,7 +13738,8 @@
          "text": "Добавить отметки",
          "lang": "ru"
         },
-        "description": "Пункт D10: добавить в файл маркеры закладок. Нет поля — false"
+        "description": "Пункт D10: добавить в файл маркеры закладок. Нет поля — false",
+        "x-ui-order": 14
        }
       }
      },
@@ -67321,7 +67335,20 @@
    "properties": {
     "enabled": true,
     "playbackMode": "server",
-    "volume": 80
+    "volume": 80,
+    "audioFiles": [
+     {
+      "path": "C:\\Sounds\\evacuation.wav",
+      "name": "Эвакуация"
+     },
+     {
+      "path": "C:\\Sounds\\territory.wav",
+      "name": "Вы на охраняемой территории"
+     },
+     {
+      "path": "C:\\Sounds\\siren.wav"
+     }
+    ]
    },
    "status": {
     "link": "online"
