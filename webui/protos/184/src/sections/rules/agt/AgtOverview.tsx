@@ -126,9 +126,8 @@ export function AgtOverview() {
       .filter((it): it is Extract<typeof it, { t: "ask" }> => it.t === "ask" && !it.answer)
       .map((ask) => ({ session: s, ask })),
   );
-  const failedSessions = data.cli_sessions.filter((s) => s.state === "failed");
   const waitingAccountSessions = data.cli_sessions.filter((s) => s.state === "waiting_account");
-  const waitingCount = personQuestions.length + pendingPerms.length + failedSessions.length;
+  const waitingCount = personQuestions.length + pendingPerms.length + waitingAccountSessions.length;
 
   const runningWorks = data.works.filter((w) => !isClosedWork(w) && w.state !== "waiting" && w.state !== "idle");
   const closedWorks = data.works.filter((w) => isClosedWork(w));
@@ -301,7 +300,6 @@ export function AgtOverview() {
               <WaitingTab
                 questions={personQuestions}
                 pendingPerms={pendingPerms}
-                failedSessions={failedSessions}
                 waitingAccountSessions={waitingAccountSessions}
                 answeredLog={answeredLog}
                 otherQ={otherQ}
@@ -313,7 +311,6 @@ export function AgtOverview() {
                 onApproval={(sid, qid, allow) => void handleApproval(sid, qid, allow)}
                 onOpenWork={(uid) => setOpened({ kind: "work", uid })}
                 onOpenCli={(id) => setOpened({ kind: "cli", id })}
-                onRestart={(id) => void handleSendTurn(id, "restart")}
               />
             )}
 
@@ -353,7 +350,6 @@ export function AgtOverview() {
 function WaitingTab({
   questions,
   pendingPerms,
-  failedSessions,
   waitingAccountSessions,
   answeredLog,
   otherQ,
@@ -365,11 +361,9 @@ function WaitingTab({
   onApproval,
   onOpenWork,
   onOpenCli,
-  onRestart,
 }: {
   questions: readonly AgtQuestion[];
   pendingPerms: readonly { session: AgtCliSession; ask: Extract<AgtCliSession["feed"][number], { t: "ask" }> }[];
-  failedSessions: readonly AgtCliSession[];
   waitingAccountSessions: readonly AgtCliSession[];
   answeredLog: readonly string[];
   otherQ: string | null;
@@ -381,10 +375,9 @@ function WaitingTab({
   onApproval: (sid: string, qid: string, allow: boolean) => void;
   onOpenWork: (uid: string) => void;
   onOpenCli: (id: string) => void;
-  onRestart: (id: string) => void;
 }) {
   const t = useT();
-  const hasItems = questions.length + pendingPerms.length + failedSessions.length > 0;
+  const hasItems = questions.length + pendingPerms.length + waitingAccountSessions.length > 0;
   return (
     <div className="agt-stack">
       {!hasItems && <div className="nt ok">{t("agt.waiting.empty")}</div>}
@@ -466,22 +459,6 @@ function WaitingTab({
             <summary>{t("agt.waiting.verifySummary")}</summary>
             <p className="sub">{[q.kind, q.questioner, q.refs].filter(Boolean).join(" · ")}</p>
           </details>
-        </div>
-      ))}
-
-      {failedSessions.map((s) => (
-        <div key={s.id} className="agt-card-item ask">
-          <div className="agt-meta">{t("agt.waiting.failedHead")}</div>
-          <div className="agt-card-title">{s.name}</div>
-          {s.why && <p className="sub">{s.why}</p>}
-          <div className="agt-row">
-            <Button small primary onClick={() => onRestart(s.id)}>
-              {t("agt.waiting.restart")}
-            </Button>
-            <button type="button" className="lk" onClick={() => onOpenCli(s.id)}>
-              {t("agt.waiting.openCli")}
-            </button>
-          </div>
         </div>
       ))}
 

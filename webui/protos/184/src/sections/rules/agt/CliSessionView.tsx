@@ -39,8 +39,6 @@ interface PtyStatusState {
   failed: boolean;
 }
 
-type ViewMode = "terminal" | "feed";
-
 function formatErr(err: unknown, problemText: (e: unknown) => string): string {
   if (err instanceof ApiError && err.problem?.message) return err.problem.message;
   if (err instanceof Error && err.message && !(err instanceof ApiError)) return err.message;
@@ -63,7 +61,7 @@ export function CliSessionView({
   const t = useT();
   const problemText = useProblemText();
   const backText = backLabel ?? t("agt.work.back");
-  const [viewModeState, setViewModeState] = useState<{ sessionId: string; mode: ViewMode } | null>(null);
+  const [resumedPtySessionId, setResumedPtySessionId] = useState<string | null>(null);
   const [draft, setDraft] = useState(initialDraft);
   const [busy, setBusy] = useState(false);
   const [resumeErrState, setResumeErrState] = useState<{ id: string; text: string } | null>(null);
@@ -78,20 +76,15 @@ export function CliSessionView({
   const resumeErr = sessionId !== null && resumeErrState?.id === sessionId ? resumeErrState.text : "";
   const activePtyForHook = sessionId !== null && ptyState && ptyState.sessionId === sessionId ? ptyState : null;
   const ptyLiveForHook = activePtyForHook?.live ?? false;
-  const isFinishedForHook = (sessionState === "closed" || sessionState === "failed") && !ptyLiveForHook;
   const hasFeedForHook = (session?.feed.length ?? 0) > 0;
-  const defaultModeForHook: ViewMode = hasFeedForHook && isFinishedForHook ? "feed" : "terminal";
-  const effectiveModeForHook: ViewMode =
-    ptyLiveForHook || !hasFeedForHook
-      ? "terminal"
-      : viewModeState && viewModeState.sessionId === sessionId
-        ? viewModeState.mode
-        : defaultModeForHook;
+  const isResumingPty = sessionId !== null && resumedPtySessionId === sessionId;
+  const isActiveState = sessionState === "running" || sessionState === "waking" || sessionState === "interrupting";
+  const showTerminal = ptyLiveForHook || isActiveState || isResumingPty || !hasFeedForHook;
 
   const fallbackAnsi = useMemo(() => (session ? formatFeedAsAnsi(session) : ""), [session]);
 
   useEffect(() => {
-    if (!sessionId || effectiveModeForHook !== "terminal") return;
+    if (!sessionId || !showTerminal) return;
     let cancelled = false;
     let ended = false;
     let offset = 0;
@@ -246,7 +239,7 @@ export function CliSessionView({
         }
       }
     };
-  }, [sessionId, sessionState, effectiveModeForHook, ptyPollNonce]);
+  }, [sessionId, sessionState, showTerminal, ptyPollNonce]);
 
   if (!session) {
     return (
@@ -270,8 +263,7 @@ export function CliSessionView({
   const isRunning = session.state === "running" || session.state === "interrupting" || ptyLive;
   const [inTok, outTok, cacheTok] = session.usage;
   const tone = cliStateTone(ptyLive ? "running" : session.state);
-  const hasFeed = session.feed.length > 0;
-  const effectiveMode: ViewMode = effectiveModeForHook;
+  const hasFeed = hasFeedForHook;
   const pendingAsks = session.feed.filter(
     (item): item is Extract<CliFeedItem, { t: "ask" }> => item.t === "ask" && !item.answer,
   );
@@ -296,12 +288,13 @@ export function CliSessionView({
     if (!onResume || busy) return;
     setBusy(true);
     setResumeErrState(null);
+    setResumedPtySessionId(session.id);
     try {
       const { cols, rows } = termDimsRef.current;
       await onResume(session.id, "", { pty: true, cols, rows });
-      setViewModeState({ sessionId: session.id, mode: "terminal" });
       setPtyPollNonce((n) => n + 1);
     } catch (err) {
+      setResumedPtySessionId(null);
       setResumeErrState({ id: session.id, text: formatErr(err, problemText) });
     } finally {
       setBusy(false);
@@ -346,29 +339,7 @@ export function CliSessionView({
       <Card
         title={session.name}
         actions={
-          <div className="agt-row">
-            {hasFeed && !ptyLive && (
-              <div className="agt-view-toggle" role="group" aria-label={t("agt.cli.viewTerminal")}>
-                <button
-                  type="button"
-                  className={effectiveMode === "terminal" ? "active" : undefined}
-                  aria-pressed={effectiveMode === "terminal"}
-                  onClick={() => setViewModeState({ sessionId: session.id, mode: "terminal" })}
-                >
-                  {t("agt.cli.viewTerminal")}
-                </button>
-                <button
-                  type="button"
-                  className={effectiveMode === "feed" ? "active" : undefined}
-                  aria-pressed={effectiveMode === "feed"}
-                  onClick={() => setViewModeState({ sessionId: session.id, mode: "feed" })}
-                >
-                  {t("agt.cli.viewFeed")}
-                </button>
-              </div>
-            )}
-            <span className={`agt-badge ${tone}`.trim()}>{t(cliStateKey(ptyLive ? "running" : session.state))}</span>
-          </div>
+          <span className={`agt-badge ${tone}`.trim()}>{t(cliStateKey(ptyLive ? "running" : session.state))}</span>
         }
       >
         <div className="agt-stack">
@@ -405,7 +376,7 @@ export function CliSessionView({
             </div>
           )}
 
-          {effectiveMode === "terminal" ? (
+          {showTerminal || !hasFeed ? (
             <>
               <CliTerminal
                 terminalRef={termRef}
