@@ -1,0 +1,33 @@
+# Правка консоли без сценария (webui/tools/scenarios.mjs). На компьютере push останавливает хук git pre-push; сюда доходит то,
+# что прошло мимо него: библиотеки webui/ не ставили, --no-verify. Сайт этот прогон не ждёт (в pages.yml его нет):
+# проверки зелёные — правка на сайте. Красное видит автор push (письмо GitHub) и tools/ci_watch.py.
+name: Сценарии к правкам
+on:
+  push:
+    branches: [main]
+    paths:
+      - "webui/**"
+      - "css/**"
+      - "!webui/protos/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scenarios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Вся история: push — это несколько коммитов. Файлы старых коммитов git докачает сам, если они понадобятся
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: |
+          # Ручной запуск и новая ветка: прежнего коммита нет — смотрим последний
+          git cat-file -e "$BEFORE^{commit}" 2>/dev/null || BEFORE="$GITHUB_SHA~1"
+          node webui/tools/scenarios.mjs "$BEFORE..$GITHUB_SHA"
+        env:
+          BEFORE: ${{ github.event.before }}

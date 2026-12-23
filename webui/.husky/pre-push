@@ -1,0 +1,9 @@
+# Husky запускает это из корня репозитория. Правка консоли без сценария в main не уходит (webui/tools/scenarios.mjs).
+# Ветка старше проверки, Node.js не установлен или проверка сама не сработала (код не 2) — push не держим: пропуск назовёт
+# CI (scenarios.yml).
+if [ -f webui/tools/scenarios.mjs ] && command -v node >/dev/null; then
+  code=0
+  node webui/tools/scenarios.mjs --pre-push || code=$?
+  if [ "$code" = 2 ]; then exit 1; fi
+  if [ "$code" != 0 ]; then echo "Проверка сценариев не сработала (код $code), push идёт без неё"; fi
+fi

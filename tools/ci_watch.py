@@ -9,7 +9,8 @@
   - «Проверки React» и «Проверки API»: последний законченный прогон main. Красный — называет первый красный push после
     последнего зелёного: с него сломалось, остальные красные стоят поверх него;
   - сайт: последняя публикация и push с зелёными проверками, который не дошёл до сайта за час;
-  - ночные прогоны («Дорожка браузеров», «Карта тестов»): последний прогон по расписанию.
+  - ночные прогоны («Дорожка браузеров», «Карта тестов»): последний прогон по расписанию;
+  - «Сценарии к правкам»: каждый красный push за три дня — следующий зелёный прогон смотрит свой push и этот не исправляет.
 
 Ничего не меняет, кроме памяти о показанном: <git-common-dir>/ci-watch.json. Красное, о котором уже сообщали, помечено
 «сообщали …»: его, возможно, уже чинят. С --until память не читается и не пишется.
@@ -33,6 +34,8 @@ CHECKS = ("webui.yml", "api.yml")
 NIGHTLY = ("browsers.yml", "test-map.yml")
 RED = ("failure", "timed_out", "startup_failure")
 FIELDS = "databaseId,name,conclusion,status,createdAt,updatedAt,headSha,displayTitle,url"
+SCENARIOS = "scenarios.yml"
+MISSED_FOR = datetime.timedelta(days=3)
 SITE_LAG = datetime.timedelta(hours=1)
 TESTS_SHOWN = 15
 
@@ -136,6 +139,19 @@ def nightly(workflow, until):
     return f"{workflow}:{last['databaseId']}", [head, *describe(last["databaseId"])]
 
 
+def missed(until):
+    """Push с кодом консоли без сценария (webui/tools/scenarios.mjs): по записи на push."""
+    since = (until or datetime.datetime.now(datetime.timezone.utc)) - MISSED_FOR
+    red = [r for r in runs(SCENARIOS, until) if r["conclusion"] in RED and when(r["createdAt"]) >= since]
+    return [
+        (f"{SCENARIOS}:{r['databaseId']}", [
+            f"Правка консоли без сценария: {r['headSha'][:8]} ({author(r['headSha'])}, {local(r['createdAt'])}), {r['url']}",
+            *describe(r["databaseId"]),
+        ])
+        for r in red
+    ]
+
+
 def site(until):
     """Публикация упала или сайт отстал: push с зелёными проверками старше часа, а на сайте его нет."""
     done = [r for r in runs("pages.yml", until) if r["conclusion"] in ("success", *RED)]
@@ -166,7 +182,8 @@ def main():
         with concurrent.futures.ThreadPoolExecutor() as pool:
             jobs = [pool.submit(check, w, until) for w in CHECKS] + [pool.submit(site, until)]
             jobs += [pool.submit(nightly, w, until) for w in NIGHTLY]
-            parts = [j.result() for j in jobs]
+            late = pool.submit(missed, until)
+            parts = [j.result() for j in jobs] + late.result()
     except subprocess.CalledProcessError as e:
         print(f"Проверить не удалось: {' '.join(e.cmd[:4])} — {e.stderr.strip()}")
         return 2

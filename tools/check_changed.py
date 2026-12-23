@@ -44,6 +44,7 @@ E2E2 = "cd webui && pnpm e2e:changed --files"    # по файлам
 # Весь new-chromium: флаг и очередь — webui/e2e/full-run.ts
 E2E_FULL = "cd webui && CONSOLEM_FULL=1 pnpm e2e:changed --all"
 E2E_LAST = "cd webui && pnpm e2e:changed --last-failed"
+SCENARIOS = "node webui/tools/scenarios.mjs"     # то же при push проверяет хук webui/.husky/pre-push
 
 
 def git(*args):
@@ -86,6 +87,9 @@ def checks(path, level):
     react_full = (CHECK if level == 2 else None, react)
     out = []
     add = lambda cmd, why: cmd and out.append((cmd, why))  # noqa: E731
+    if p == ".claude/hooks/walkthrough.py":
+        add("python3 tools/check_walkthrough.py", "отпечаток прохода за человека")
+        return out
     if re.search(r"^(docs/|api/requests/|prompts/|\.claude/|p/)|\.md$|^protos\.html$", p):
         return out
     if p.startswith(".github/workflows/"):
@@ -101,6 +105,8 @@ def checks(path, level):
             add(CHECK, "настройка проверок React")
         elif re.match(r"^(src|lang|e2e)/", w):
             add(react, "сценарии и юнит-тесты по карте")
+            if level == 2 and w.startswith("src/"):
+                add(SCENARIOS, "у правки консоли есть сценарий или причина в коммите")
             if level == 2:
                 add(CHECK, "весь pnpm check (с кэшем ~15–30 с)")
             else:
@@ -171,7 +177,7 @@ def checks(path, level):
     return out
 
 
-ORDER = [CHECK_API, LAYERS, GEN, RTL, API_TESTS, "cd webui && pnpm types", "cd webui && pnpm lang", CHECK,
+ORDER = [SCENARIOS, CHECK_API, LAYERS, GEN, RTL, API_TESTS, "cd webui && pnpm types", "cd webui && pnpm lang", CHECK,
          E2E1, E2E2, E2E_FULL, E2E_LAST, "cd webui && node tools/proto-check.mjs", "cd webui/dist/proto"]
 
 

@@ -61,6 +61,8 @@
 
 Упало несколько сценариев React — исправь и повтори только их: та же команда с `--last-failed`.
 
+Правка кода `webui/src/` уходит в `main` со сценарием или с причиной в сообщении коммита: проверяют У2, хук `pre-push` и CI («Сценарии к правкам», `webui/tools/scenarios.mjs`; `docs/tests-reorg.md`, 10.8).
+
 Правка `api/openapi.json` и `api/profiles/` — ещё `cd webui && pnpm gen:check`, правка `css/app.css` — `pnpm rtl --check`: `check_changed.py` называет их сам. Правка сценария `tests/ui-*.js` — этот сценарий: `python3 tools/check_ui.py tests/ui-<место>.js`.
 
 Остальные проверки таблицы «Коротко» — если правка задевает их область (`check_changed.py` называет и их: карта кода, слои контракта, слои тестов API).
