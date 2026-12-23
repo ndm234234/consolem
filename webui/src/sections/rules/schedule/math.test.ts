@@ -1,7 +1,18 @@
 import { describe, expect, test } from "vitest";
 import type { DayGroup } from "../../../core/api/gen/contract.schemas";
 import { blankSchedule } from "../../../core/schedules";
-import { cut, cycleDay, daySpans, groupRuleHits, isActive, nextDays, resizeCycle, scheduleError, union } from "./math";
+import {
+  byDate,
+  cut,
+  cycleDay,
+  daySpans,
+  groupRuleHits,
+  isActive,
+  nextDays,
+  resizeCycle,
+  scheduleError,
+  union,
+} from "./math";
 
 const day = (text: string) => new Date(`${text}T12:00:00`);
 const base = blankSchedule("Рабочие дни", day("2026-12-08"));
@@ -75,6 +86,12 @@ test("сложить и вырезать интервалы", () => {
     [0, 20],
     [40, 100],
   ]);
+});
+
+test("отдельные даты — по порядку, пустая первой", () => {
+  const at = (date: string) => ({ date, intervals: [] });
+  const dates = [at("2027-11-14"), at("2026-11-02"), at("")];
+  expect(byDate(dates).map((d) => d.date)).toEqual(["", "2026-11-02", "2027-11-14"]);
 });
 
 test("почему нельзя сохранить", () => {

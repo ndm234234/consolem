@@ -4,7 +4,7 @@ import { ifMatch } from "../../../core/api/request";
 import { useT } from "../../../core/i18n/I18n";
 import { toast } from "../../../ui/toasts";
 import { SCHEDULE_KEYS, useAct } from "../queries";
-import { scheduleError, writeOf } from "./math";
+import { byDate, scheduleError, writeOf } from "./math";
 
 /** Сохранить расписание; base — null у нового. Отказ и ошибка — уведомлением, после — «Отменить». */
 export function useSaveSchedule() {
@@ -20,7 +20,7 @@ export function useSaveSchedule() {
       toast(t(`rules.sch.error.${error}`));
       return null;
     }
-    const clean = { ...body, name: body.name.trim() };
+    const clean = { ...body, name: body.name.trim(), dates: byDate(body.dates) };
     const res = await act(SCHEDULE_KEYS, () =>
       base ? putSchedule(base.id, clean, ifMatch(base.version)) : createSchedule(clean),
     );

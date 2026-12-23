@@ -1,5 +1,6 @@
 import type { DayGroupWrite } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import { wholeYear } from "../../../core/zone";
 import { IconButton } from "../parts";
 import { DAYS, MONTHS } from "./days";
 import { useScheduleText } from "./useScheduleText";
@@ -87,7 +88,9 @@ export function GroupRule({ rule: r, n, onChange }: Props) {
           disabled={disabled}
           onBlur={(e) => {
             const next = e.target.value;
-            if (next && next !== from) set({ from: next, ...(r.to && r.to < next && { to: "" }) });
+            // Год не дописали — в поле снова прежняя дата
+            if (next && !wholeYear(next)) e.target.value = from;
+            else if (next && next !== from) set({ from: next, ...(r.to && r.to < next && { to: "" }) });
           }}
         />
       </div>
@@ -100,7 +103,9 @@ export function GroupRule({ rule: r, n, onChange }: Props) {
           defaultValue={r.to ?? ""}
           disabled={disabled}
           onBlur={(e) => {
-            if (e.target.value !== (r.to ?? "")) set({ to: e.target.value });
+            const next = e.target.value;
+            if (next && !wholeYear(next)) e.target.value = r.to ?? "";
+            else if (next !== (r.to ?? "")) set({ to: next });
           }}
         />
       </div>

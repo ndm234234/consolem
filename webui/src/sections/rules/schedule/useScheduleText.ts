@@ -4,7 +4,7 @@ import type { DayGroup, ScheduleWrite } from "../../../core/api/gen/contract.sch
 import { useT } from "../../../core/i18n/I18n";
 import { useLists } from "../queries";
 
-import { addDays, DAY_MIN, dateOf, dow as dayOf, hm, iso, minuteOf, type Interval, type Span } from "./math";
+import { addDays, byDate, DAY_MIN, dateOf, dow as dayOf, hm, iso, minuteOf, type Interval, type Span } from "./math";
 import { wallDate, wallMs, wallNow } from "../../../core/zone";
 
 type DayRule = DayGroup["rules"][number];
@@ -104,7 +104,9 @@ export function useScheduleText() {
           on: s.cycle.days.filter((l) => l.length).length,
         });
       case "dates": {
-        const first = s.dates.slice(0, RULES).map((x) => (x.date ? shortDate(dateOf(x.date)) : "—"));
+        const first = byDate(s.dates)
+          .slice(0, RULES)
+          .map((x) => (x.date ? shortDate(dateOf(x.date)) : "—"));
         return t("rules.sch.datesText", {
           n: s.dates.length,
           list: first.join(", ") + (s.dates.length > RULES ? "…" : ""),

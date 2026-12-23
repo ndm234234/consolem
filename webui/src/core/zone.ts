@@ -9,7 +9,8 @@ function wall(ms: number): number {
   const at = new Intl.DateTimeFormat("sv-SE", { ...zone.getState(), dateStyle: "short", timeStyle: "medium" }).format(
     ms,
   );
-  return Date.parse(`${at.replace(" ", "T")}Z`) + (((ms % 1000) + 1000) % 1000);
+  // Год — шестью цифрами со знаком: 202-й год Intl пишет как «202-12-20», и без нулей дата не разбирается
+  return Date.parse(`+${at.replace(" ", "T").padStart(21, "0")}Z`) + (((ms % 1000) + 1000) % 1000);
 }
 /** Когда на часах системы это время; NaN — время не разобрать. */
 function fromWall(asUtc: number): number {
@@ -22,10 +23,11 @@ function fromWall(asUtc: number): number {
 export const wallIso = (ms: number) => new Date(wall(ms)).toISOString().slice(0, 19);
 /** Значение поля datetime-local. */
 export const localInput = (ms: number) => wallIso(ms).slice(0, 16);
+/** Год в поле даты дописан. Его пишут по цифре: после первой поле уже отдаёт «0002-12-20». */
+export const wholeYear = (text: string) => /^[1-9]\d{3}-/.test(text);
 /** Когда это на часах системы; NaN — время пустое или ещё не дописано. */
 export const inputMs = (text: string) => {
-  // Год пишут по цифре: поле уже отдаёт «0002-12-20T09:00», а Intl такой год пишет короче, и дата не разбирается
-  const at = /^[1-9]\d{3}-/.test(text) ? Date.parse(`${text}Z`) : NaN;
+  const at = wholeYear(text) ? Date.parse(`${text}Z`) : NaN;
   return Number.isNaN(at) ? at : fromWall(at);
 };
 /** Часы системы полями Date: getDate(), getHours(). */

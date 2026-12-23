@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { ScheduleWrite } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import { DateInput } from "../../../ui/DateInput";
 import { Card } from "../parts";
 
 type Valid = ScheduleWrite["valid"];
@@ -11,13 +12,12 @@ export function ValidCard({ valid, onChange }: { valid: Valid; onChange: ((valid
   const input = (name: "from" | "to") => (
     <div>
       <label htmlFor={id + name}>{t(`rules.valid.${name}`)}</label>
-      <input
+      <DateInput
         id={id + name}
-        type="date"
         aria-label={t(`rules.valid.${name}Long`)}
         value={valid[name]}
         disabled={!onChange}
-        onChange={(e) => onChange?.({ ...valid, [name]: e.target.value })}
+        onChange={(date) => onChange?.({ ...valid, [name]: date })}
       />
     </div>
   );

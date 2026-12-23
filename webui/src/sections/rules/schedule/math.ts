@@ -176,6 +176,9 @@ export function writeOf(s: Schedule): ScheduleWrite {
   const { name, kind, week, overrides, valid, cycle, dates, astro: sunny, owner } = s;
   return { name, kind, week, overrides, valid, cycle, dates, astro: sunny, owner };
 }
+/** Даты по порядку. В форме порядок не меняют: строка уехала бы из-под курсора. */
+export const byDate = (dates: ScheduleWrite["dates"]) =>
+  dates.toSorted((a, b) => (a.date < b.date ? -1 : Number(a.date > b.date)));
 export const resizeCycle = (c: Plan["cycle"], length: number): Plan["cycle"] => ({
   ...c,
   length,

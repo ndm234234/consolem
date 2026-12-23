@@ -1,14 +1,15 @@
-import { compareText } from "../../../core/i18n/compare";
 import { useId } from "react";
 import { useIntl } from "react-intl";
 import { useT } from "../../../core/i18n/I18n";
 import { wallMs } from "../../../core/zone";
 import { Button } from "../../../ui/Button";
+import { DateInput } from "../../../ui/DateInput";
 import { Icon } from "../../../ui/Icon";
 import { NumberInput } from "../parts";
 import { Blocks, IntervalRows, Ruler } from "./IntervalRows";
 import {
   addDays,
+  byDate,
   carryOf,
   cycleDay,
   dateOf,
@@ -50,7 +51,7 @@ export function CycleEditor({ schedule, now, onChange }: EditorProps) {
           </div>
           <div>
             <label htmlFor={id}>{t("rules.sch.cycleStart")}</label>
-            <input id={id} type="date" value={cycle.start} onChange={(e) => set({ ...cycle, start: e.target.value })} />
+            <DateInput id={id} value={cycle.start} onChange={(start) => set({ ...cycle, start })} />
           </div>
           <div>
             <label>{t("rules.sch.today")}</label>
@@ -82,10 +83,9 @@ export function DatesEditor({ schedule, now, onChange }: EditorProps) {
   const text = useScheduleText();
   const { dates } = schedule;
   const today = iso(now);
-  const set = (next: typeof dates) =>
-    onChange?.({ ...schedule, dates: next.toSorted((a, b) => compareText(a.date, b.date)) });
+  const set = (next: typeof dates) => onChange?.({ ...schedule, dates: next });
   const add = () => {
-    const last = dates.at(-1)?.date;
+    const last = byDate(dates).at(-1)?.date;
     set([...dates, { date: iso(addDays(last ? dateOf(last) : now, 1)), intervals: [["09:00", "18:00"]] }]);
   };
   return (
@@ -101,12 +101,11 @@ export function DatesEditor({ schedule, now, onChange }: EditorProps) {
             now: date === today ? minuteOf(now) : null,
             before: (
               <div className="sch-dt">
-                <input
-                  type="date"
+                <DateInput
                   aria-label={t("rules.sch.dateN", { n: i + 1 })}
                   value={date}
                   disabled={!onChange}
-                  onChange={(e) => set(dates.map((x, n) => (n === i ? { ...x, date: e.target.value } : x)))}
+                  onChange={(to) => set(dates.map((x, n) => (n === i ? { ...x, date: to } : x)))}
                 />
                 <span className="sub">{date && intl.formatDate(wallMs(dateOf(date)), { weekday: "long" })}</span>
                 {onChange && (

@@ -15,6 +15,13 @@ test("поле времени — по поясу системы", () => {
   expect(inputMs("2026-03-29T03:30")).toBe(Date.UTC(2026, 2, 29, 1, 30));
 });
 
+test("год меньше 1000: часы системы его читают", () => {
+  setZone("UTC");
+  const ms = Date.parse("0202-12-20T09:00:00Z");
+  expect(localInput(ms)).toBe("0202-12-20T09:00");
+  expect(wallMs(new Date(202, 11, 20))).not.toBeNaN();
+});
+
 test("поля Date — часы системы", () => {
   setZone("Asia/Vladivostok");
   const ms = Date.UTC(2026, 11, 8, 20, 30);
