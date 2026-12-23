@@ -132,6 +132,7 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
   const [oauthFlow, setOauthFlow] = useState<ActiveOAuthFlow | null>(null);
   const [oauthStatus, setOauthStatus] = useState<OAuthStatus>("idle");
   const [oauthError, setOauthError] = useState("");
+  const [oauthReconnecting, setOauthReconnecting] = useState(false);
   const [oauthSavedToken, setOauthSavedToken] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedRedirect, setCopiedRedirect] = useState(false);
@@ -169,7 +170,9 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
 
   useEffect(() => {
     if (!oauthFlow) return;
+    const MAX_CONSECUTIVE_NET_ERRORS = 5;
     let cancelled = false;
+    let consecutiveNetErrors = 0;
     let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
     const delayMs = Math.max(2, oauthFlow.interval) * 1000;
 
@@ -191,6 +194,8 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
                 account_id: oauthFlow.account_id,
               });
         if (cancelled) return;
+        consecutiveNetErrors = 0;
+        setOauthReconnecting(false);
         if (res.status === "pending") {
           timer = globalThis.setTimeout(() => {
             void tick();
@@ -218,6 +223,23 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
         else setOauthError(t("agt.mail.oauthError", { error: res.error || res.status }));
       } catch (e) {
         if (cancelled) return;
+        const isNetError = e instanceof ApiError && e.status === 0;
+        if (isNetError) {
+          consecutiveNetErrors += 1;
+          if (consecutiveNetErrors <= MAX_CONSECUTIVE_NET_ERRORS) {
+            setOauthReconnecting(true);
+            timer = globalThis.setTimeout(() => {
+              void tick();
+            }, delayMs);
+            return;
+          }
+          setOauthReconnecting(false);
+          setOauthFlow(null);
+          setOauthStatus("error");
+          setOauthError(t("agt.mail.oauthNetError"));
+          return;
+        }
+        setOauthReconnecting(false);
         setOauthFlow(null);
         setOauthStatus("error");
         setOauthError(t("agt.mail.oauthError", { error: formatError(e) }));
@@ -238,6 +260,7 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
     setOauthFlow(null);
     setOauthStatus("idle");
     setOauthError("");
+    setOauthReconnecting(false);
     setManualCode("");
     setExchangeError("");
   };
@@ -277,6 +300,7 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
   const handleStartOAuth = async () => {
     if (provider !== "microsoft" && provider !== "gmail") return;
     setOauthError("");
+    setOauthReconnecting(false);
     setExchangeError("");
     setManualCode("");
     const clientId = oauthClientId.trim();
@@ -755,7 +779,9 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
                       </a>
                     </div>
                     <div className="agt-row">
-                      <span className="agt-meta">{t("agt.mail.oauthWaiting")}</span>
+                      <span className="agt-meta">
+                        {oauthReconnecting ? t("agt.mail.oauthReconnecting") : t("agt.mail.oauthWaiting")}
+                      </span>
                       <Button small onClick={handleCancelOAuth}>
                         {t("agt.mail.oauthCancel")}
                       </Button>
@@ -780,7 +806,9 @@ export function MailAccountDialog({ editing, onClose, onSubmit, onDeviceSaved }:
                       </a>
                     </div>
                     <div className="agt-row">
-                      <span className="agt-meta">{t("agt.mail.gmailAuthWaiting")}</span>
+                      <span className="agt-meta">
+                        {oauthReconnecting ? t("agt.mail.oauthReconnecting") : t("agt.mail.gmailAuthWaiting")}
+                      </span>
                       <Button small onClick={handleCancelOAuth}>
                         {t("agt.mail.oauthCancel")}
                       </Button>

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useT } from "../../../core/i18n/I18n";
 import { PageHead } from "../parts";
@@ -28,7 +29,7 @@ import {
   useMailAccounts,
 } from "./api";
 import { AiAccountsSection } from "./AiAccountsSection";
-import { AssistantSection } from "./AssistantSection";
+import { AssistantPlanFoot, AssistantSection, type AssistantDraft } from "./AssistantSection";
 import { GitAccountsSection } from "./GitAccountsSection";
 import { MailAccountsSection } from "./MailAccountsSection";
 import { SkillFilesSection } from "./SkillFilesSection";
@@ -40,6 +41,8 @@ export function AgtSettingsPage() {
   const queryClient = useQueryClient();
   const demo = isDemoMode();
   const demoSnap = useDemoSnapshot();
+  const [assistantDraft, setAssistantDraft] = useState<AssistantDraft | null>(null);
+  const [assistantResetSeq, setAssistantResetSeq] = useState(0);
 
   const assistantQ = useQuery({
     queryKey: ["agt", "assistant-config"],
@@ -89,8 +92,14 @@ export function AgtSettingsPage() {
   };
 
   const handleSaveAssistant = async (input: AssistantConfigInput, version?: string) => {
-    await saveAssistantConfig(input, version);
+    const saved = await saveAssistantConfig(input, version);
     await invalidate("assistant-config");
+    return saved;
+  };
+
+  const handleResetAssistant = () => {
+    setAssistantDraft(null);
+    setAssistantResetSeq((n) => n + 1);
   };
 
   const handleCreateAi = async (input: AiAccountInput) => {
@@ -190,9 +199,11 @@ export function AgtSettingsPage() {
           {assistantConfig && (
             <AssistantSection
               config={assistantConfig}
+              draft={assistantDraft}
+              resetSeq={assistantResetSeq}
               aiAccounts={aiAccounts}
               inferModels={availableInferModels}
-              onSave={handleSaveAssistant}
+              onDraftChange={setAssistantDraft}
             />
           )}
 
@@ -231,6 +242,15 @@ export function AgtSettingsPage() {
           />
         </div>
       </div>
+      {assistantConfig && (
+        <AssistantPlanFoot
+          config={assistantConfig}
+          draft={assistantDraft}
+          aiAccounts={aiAccounts}
+          onReset={handleResetAssistant}
+          onApply={handleSaveAssistant}
+        />
+      )}
     </>
   );
 }

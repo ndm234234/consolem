@@ -298,7 +298,7 @@
   "agt.common.no": "Нет",
   "agt.common.none": "—",
   "agt.assistant.accountDefaultModel": "По умолчанию учётки ({model})",
-  "agt.assistant.accountDefaultEmpty": "По умолчанию учётки",
+  "agt.assistant.accountDefaultEmpty": "Как в учётке",
   "agt.ai.vendor.minimax": "MiniMax",
   "agt.ai.vendor.openrouter": "OpenRouter",
   "agt.ai.quotaSubscription": "подписка",
@@ -627,7 +627,7 @@
   "agt.ai.cliReloginBtn": "Перевойти в CLI",
   "agt.ai.authBadge.profileSaved": "Профиль в 01-store",
   "agt.ai.authBadge.profileMissing": "Нет входа",
-  "agt.assistant.warnLegacyInfer": "Ранее Ассистент был привязан к локальной модели infer напрямую. Выберите учётку ИИ — выбор применится автоматически.",
+  "agt.assistant.warnLegacyInfer": "Ранее Ассистент был привязан к локальной модели infer напрямую. Выберите учётку ИИ и примените план изменений.",
   "agt.ai.vendor.infer": "Локальный infer",
   "agt.ai.kind.infer": "Локальный инференс (infer)",
   "agt.ai.authMethod.infer": "Локальный инференс (infer)",
@@ -638,5 +638,8 @@
   "agt.ai.fieldInferModelEmptyHint": "Список локальных моделей infer пока пуст — укажите идентификатор модели вручную (например main).",
   "agt.ai.fieldInferModelOther": "Другой идентификатор…",
   "agt.ai.errInferModelId": "Выберите или укажите локальную модель infer.",
-  "agt.ai.quotaLocal": "локальная"
+  "agt.ai.quotaLocal": "локальная",
+  "agt.assistant.planNote": "Изменения применятся сразу без перезапуска.",
+  "agt.mail.oauthReconnecting": "Временная потеря связи, повтор…",
+  "agt.mail.oauthNetError": "Нет связи с сервером (повторите вход)."
 }

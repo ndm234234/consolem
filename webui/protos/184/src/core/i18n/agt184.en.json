@@ -627,7 +627,7 @@
   "agt.ai.cliReloginBtn": "Re-sign in to CLI",
   "agt.ai.authBadge.profileSaved": "Profile in 01-store",
   "agt.ai.authBadge.profileMissing": "Not signed in",
-  "agt.assistant.warnLegacyInfer": "Assistant was previously linked directly to an infer model. Choose an AI account — the selection applies automatically.",
+  "agt.assistant.warnLegacyInfer": "Assistant was previously linked directly to an infer model. Choose an AI account and apply the change plan.",
   "agt.ai.vendor.infer": "Local infer",
   "agt.ai.kind.infer": "Local inference (infer)",
   "agt.ai.authMethod.infer": "Local inference (infer)",
@@ -638,5 +638,8 @@
   "agt.ai.fieldInferModelEmptyHint": "No local infer models listed yet — enter the infer model ID manually (e.g. main).",
   "agt.ai.fieldInferModelOther": "Other ID…",
   "agt.ai.errInferModelId": "Select or enter a local infer model.",
-  "agt.ai.quotaLocal": "local"
+  "agt.ai.quotaLocal": "local",
+  "agt.assistant.planNote": "Changes apply immediately without restart.",
+  "agt.mail.oauthReconnecting": "Temporary connection loss, retrying…",
+  "agt.mail.oauthNetError": "Cannot reach the server (please sign in again)."
 }
