@@ -201,6 +201,38 @@ test("D13: SMS — номер, текст с переменной, свой оп
   ]);
 });
 
+test("уйдёт ли сообщение: облако — у выбранного оповещателя письма, шлюз SMS — уже с правкой из карточки", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  const byName = async (kind: string, name: string) =>
+    pick((await unitsOf(stand.url, kind)).filter((u) => u.name === name));
+  const boss = await byName("email", "Email — руководство");
+  const shift = await byName("email", "Email — дежурная смена");
+  const guard = await byName("sms", "SMS — охрана");
+  const domain = pick((await unitsOf(stand.url, "domain")).filter((u) => u.name === "Домен 1"));
+  const off = await fetch(`${stand.url}/units/${domain.uid}/actions/cloud.unbind`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ params: {} }),
+  });
+  expect(off.ok, await off.text()).toBe(true);
+  const sms = { source: "ntf", action: "sms", to: "+74950000000", text: "Тревога", notifier: guard.uid };
+  await openWith(page, stand.url, "Письмо и SMS", { steps: [{ ...mail, notifier: boss.uid }, sms] });
+  await expect(stepOf(page)).toContainText(`Письмо не уйдёт: оповещатель «${boss.name}» работает через AxxonNet`);
+  await field(stepOf(page), "Оповещатель").selectOption(shift.uid);
+  await expect(stepOf(page)).toContainText(`Письмо уходит через «${shift.name}». SMTP-сервер:`);
+  await expect(stepOf(page)).not.toContainText("не уйдёт");
+  await field(stepOf(page), "Оповещатель").selectOption(boss.uid);
+  await expect(stepOf(page, 2)).toContainText(`SMS уходит через «${guard.name}»`);
+  await stepOf(page, 2).getByRole("button", { name: "Открыть оповещатель" }).click();
+  await main(page).getByRole("textbox", { name: "Шлюз / API" }).fill("");
+  await page.goBack();
+  await expect(stepOf(page, 2)).toContainText(`SMS не уйдёт: у «${guard.name}» не задан шлюз.`);
+});
+
 test("D17: у push те же поля вложения, что у письма", async ({ page, openApp, stand }) => {
   await openApp();
   await openWith(page, stand.url, "Push с видео", {
