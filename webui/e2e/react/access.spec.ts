@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, skipCountdown, test } from "../stand.ts";
+import { clickApply, expect, skipCountdown, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 
@@ -33,10 +33,12 @@ const openUser = async (page: Page, login: string) => {
   await page.getByPlaceholder("Поиск по логину").fill(login);
   await page.getByRole("button", { name: login, exact: true }).click();
 };
-const apply = async (page: Page) => {
+/** Кнопка «Применить» в окне плана. */
+const planApply = async (page: Page) => {
   await page.getByRole("button", { name: "Применить…" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Применить", exact: true }).click();
+  return page.getByRole("dialog").getByRole("button", { name: "Применить", exact: true });
 };
+const apply = async (page: Page) => clickApply(await planApply(page));
 /** Сервер записал черновик. Окно плана закрывается после ответа, а пока оно открыто, кнопки под ним по роли не найти. */
 async function noDraft(page: Page) {
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -180,7 +182,7 @@ test("повышение до администратора: отказ серв�
     .click();
   await expect(page.getByText("Сначала изменить пароль", { exact: false }).first()).toBeVisible();
   const answer = page.waitForResponse((r) => r.url().endsWith("/access/apply"));
-  await apply(page);
+  await (await planApply(page)).click();
   expect((await answer).status()).toBe(409);
   await expect(page.getByText("Черновик: 1 изменение")).toBeVisible();
   expect((await users(stand.url, "guard3"))?.roleIds).toHaveLength(1);
@@ -301,7 +303,7 @@ test("правка, сделанная во время «Применить», �
     await expect.poll(() => held).toBe(false);
     await route.continue();
   });
-  await apply(page);
+  await (await planApply(page)).click();
   await page.getByRole("dialog").locator(".cfoot").getByRole("button", { name: "Закрыть" }).click();
   await page.getByLabel("Имя", { exact: true }).fill("Позже");
   await page.getByLabel("Имя", { exact: true }).press("Enter");

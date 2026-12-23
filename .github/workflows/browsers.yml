@@ -7,6 +7,13 @@ on:
     # Раз в сутки, ночью по Москве
     - cron: "30 0 * * *"
   workflow_dispatch:
+    inputs:
+      tests:
+        description: "Файлы сценариев через пробел, можно со строкой: e2e/react/kept.spec.ts:103. Пусто — весь набор"
+        default: ""
+      repeat:
+        description: "Сколько раз повторить каждый"
+        default: "1"
 permissions:
   contents: read
 concurrency:
@@ -43,10 +50,17 @@ jobs:
         env:
           HUSKY: 0
       - run: pnpm build
-      - run: pnpm exec vite build --mode e2e && pnpm exec playwright test --project=${{ matrix.project }} --shard=${{ matrix.part }}/3
+      - run: pnpm exec vite build --mode e2e
+      # У выбранных сценариев — запись первого падения: на повторе сценарий часто проходит, и причину не увидеть
+      - run: pnpm exec playwright test --project=${{ matrix.project }} --shard=${{ matrix.part }}/3 --repeat-each="$REPEAT" ${TESTS:+--trace=retain-on-first-failure} $TESTS
+        env:
+          TESTS: ${{ inputs.tests }}
+          REPEAT: ${{ inputs.repeat || '1' }}
       - uses: actions/upload-artifact@v7
-        if: failure()
+        # И в зелёном прогоне: сценарий, который прошёл с повтора, оставил снимок страницы (error-context.md)
+        if: ${{ !cancelled() }}
         with:
           name: ${{ matrix.project }}-${{ matrix.part }}-results
           path: webui/test-results/
+          if-no-files-found: ignore
           retention-days: 14
