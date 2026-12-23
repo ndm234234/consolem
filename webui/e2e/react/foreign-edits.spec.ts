@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { applyOptions } from "../options-plan.ts";
 import { clickAssistant, expect, skipCountdown, test } from "../stand.ts";
 
 test.use({ ui: "new" });
@@ -50,8 +51,7 @@ test("шаблон PDF: «Применить» не откатывает чуж�
   const { version } = await read<Body>(url);
   await write("PATCH", url, version, { properties: { export: { fontSize: 20 } } });
   await expect(page.getByLabel("Размер")).toHaveValue("20");
-  await page.getByRole("button", { name: "Применить" }).click();
-  await expect(page.getByText("Не применено")).toBeHidden();
+  await applyOptions(page);
   const { properties } = await read<{ properties: { export: object } }>(url);
   expect(properties.export).toMatchObject({ fontSize: 20, orientation: "landscape" });
 });

@@ -1,37 +1,87 @@
 import type { Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import {
+  applyOptions,
+  domainsOf,
+  foot,
+  foreign,
+  isOnline,
+  openPage,
+  openPlan,
+  rowOf,
+  type,
+  undoOptions,
+  type Domain,
+} from "../options-plan.ts";
+import { clickApply, expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 
-interface Domain {
-  uid: string;
-  name: string;
-  status?: { link?: string };
-  properties: {
-    keep?: { eventsDays?: number };
-    alarm?: { domainEvents?: string[] };
-    ntp?: { server?: string | null };
-    export?: { orientation?: string; fontSize?: number; blocks?: unknown };
-  };
-}
 interface Key {
   serial: string;
   domainIds: string[];
   features: { code: string; domains: { domainId: string; limit: number | null }[] }[];
 }
 
-test("политика: запись сразу, «Отменить»", async ({ page, openApp, stand }) => {
+/** Включить синхронизацию у всех: выключенная закрывает поля под ней (F352). */
+async function syncOn(url: string) {
+  for (const d of (await domainsOf(url)).filter(isOnline))
+    await foreign(url, `/units/${d.uid}`, { properties: { ntp: { enabled: true } } });
+}
+
+test("политика: правка ждёт в плане, «Применить» пишет, «Отменить» возвращает", async ({ page, openApp, stand }) => {
   const length = async () =>
     ((await (await fetch(`${stand.url}/access/policy`)).json()) as { pwdMinLength: number }).pwdMinLength;
   await openApp("#opt=sec");
   const field = page.locator(".op-page input[type=number]").first();
   await expect(field).toHaveValue("8");
-  await field.fill("12");
-  await field.press("Enter");
-  await expect.poll(length).toBe(12);
-  await page.getByRole("button", { name: "Отменить" }).click();
+  await type(field, "12");
+  await expect(foot(page)).toContainText("Не применено: 1 изменение — Безопасность: Длина пароля, не меньше");
+  expect(await length(), "до «Применить» сервер прежний").toBe(8);
+  const plan = await openPlan(page);
+  await expect(plan).toContainText("Вся система");
+  await expect(plan.getByRole("row").filter({ hasText: "Длина пароля" })).toContainText(/8 знаков\s*12 знаков/);
+  await plan.getByRole("button", { name: "Назад" }).click();
+  await applyOptions(page);
+  expect(await length()).toBe(12);
+  await undoOptions(page);
   await expect.poll(length).toBe(8);
   await expect(field).toHaveValue("8");
+});
+
+test("политику тем временем изменил другой: отчёт ведёт к опции, план показывает новое «Было»", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const policy = async () => (await (await fetch(`${stand.url}/access/policy`)).json()) as { pwdMinLength: number };
+  await openApp("#opt=sec");
+  await type(page.getByLabel("Длина пароля, не меньше"), "12");
+  await openPage(page, "Хранение данных");
+  await type(page.getByLabel("Хранить события"), "60");
+  const plan = await openPlan(page);
+  await foreign(stand.url, "/access/policy", { pwdMinLength: 9 });
+  await plan.getByRole("button", { name: /^Применить/ }).click();
+  const report = page.getByRole("dialog").filter({ hasText: "Отчёт · Опции" });
+  await expect(report).toContainText("не применено");
+  expect((await policy()).pwdMinLength, "чужая правка на месте").toBe(9);
+  await expect(report.getByRole("button", { name: "Показать в дереве" })).toBeDisabled();
+  const refused = report.getByRole("row").filter({ hasText: "Безопасность: Длина пароля, не меньше" });
+  await refused.getByRole("button", { name: "Вся система" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Безопасность");
+  await expect(page.getByLabel("Длина пароля, не меньше")).toHaveValue("12");
+  const again = await openPlan(page);
+  const row = again.getByRole("row").filter({ hasText: "Длина пароля" });
+  await expect(row).toContainText(/9 знаков\s*12 знаков/);
+
+  // Кроме политики, в плане ничего нет: отчёта нет, окно остаётся и показывает новое «Было»
+  await foreign(stand.url, "/access/policy", { pwdMinLength: 10 });
+  await again.getByRole("button", { name: /^Применить/ }).click();
+  await expect(page.getByText(/изменил(ся|ось|и)/).last()).toBeVisible();
+  await expect(row).toContainText(/10 знаков\s*12 знаков/);
+  expect((await policy()).pwdMinLength).toBe(10);
+  await clickApply(again.getByRole("button", { name: /^Применить/ }));
+  await expect(foot(page)).toBeHidden();
+  expect((await policy()).pwdMinLength).toBe(12);
 });
 
 test("опция домена пишется во все показанные домены; разные значения — строкой на домен", async ({
@@ -39,104 +89,101 @@ test("опция домена пишется во все показанные д
   openApp,
   stand,
 }) => {
-  const days = async () =>
-    ((await (await fetch(`${stand.url}/units?kind=domain`)).json()) as { items: Domain[] }).items.map(
-      (d) => d.properties.keep?.eventsDays,
-    );
+  const days = async () => (await domainsOf(stand.url)).map((d) => d.properties.keep?.eventsDays);
   await openApp("#opt=keep");
   const field = page.locator(".op-page input[type=number]").first();
   await expect(field).toHaveValue("90");
   const before = await days();
-  await field.fill("60");
-  await field.press("Enter");
-  await expect.poll(async () => (await days()).filter((d) => d === 60).length).toBeGreaterThan(1);
-  await page.getByRole("button", { name: "Отменить" }).click();
+  await type(field, "60");
+  await applyOptions(page);
+  expect((await days()).filter((d) => d === 60).length).toBeGreaterThan(1);
+  await undoOptions(page);
   await expect.poll(days).toEqual(before);
 
-  await page.locator("#aside").getByText("Время").click();
-  await expect(page.getByText("разные значения")).toBeVisible();
-  await page.getByRole("button", { name: "Всем доменам как в «Домен 1»" }).click();
-  await expect(page.getByText("разные значения")).toBeHidden();
+  await openPage(page, "Время");
+  const zone = rowOf(page, "Часовой пояс домена");
+  await expect(zone).toContainText("разные значения");
+  await zone.getByRole("button", { name: "Всем доменам как в «Домен 1»" }).click();
+  await expect(zone).not.toContainText("разные значения");
+  await expect(zone).toContainText("изменено");
+  await applyOptions(page);
+  const zones = (await domainsOf(stand.url)).filter(isOnline).map((d) => d.properties.ntp?.tz);
+  expect(new Set(zones)).toEqual(new Set(["Europe/Moscow"]));
 });
 
-/** Сервер отвечает медленно: домены меняются по одному, события о них приходят между ответами. */
-async function slowServer(page: Page, ms: number) {
-  const seen = { patched: 0 };
-  await page.route(/\/units\/[^/]+$/, async (route) => {
-    if (route.request().method() !== "PATCH") return route.fallback();
-    const response = await route.fetch();
-    await new Promise((done) => setTimeout(done, ms));
-    seen.patched += 1;
-    return route.fulfill({ response });
-  });
-  return seen;
-}
-/** Сколько полей было на странице у строки за всё время: `window.seen`. */
+/** Что показывала строка за всё время: сколько полей и какое значение в первом — `window.seen`. */
 const watchFields = (label: string) => `{
-  const count = () => {
+  const now = () => {
     const row = [...document.querySelectorAll(".op-row")].find((r) => r.textContent.includes("${label}"));
-    return row ? row.querySelectorAll("input[type=number]").length : null;
+    const fields = row ? [...row.querySelectorAll("input[type=number]")] : [];
+    return fields.length ? fields.length + ": " + fields[0].value : null;
   };
-  window.seen = [count()];
-  new MutationObserver(() => {
-    const now = count();
-    if (now !== null && now !== window.seen.at(-1)) window.seen.push(now);
-  }).observe(document.body, { subtree: true, childList: true });
+  window.seen = [];
+  const look = () => {
+    const at = now();
+    if (at !== null && at !== window.seen.at(-1)) window.seen.push(at);
+    requestAnimationFrame(look);
+  };
+  look();
 }`;
 
-test("опция трёх доменов меняется на экране один раз", async ({ page, openApp }) => {
+test("опция трёх доменов: пока сервер пишет, у поля одна строка и одно значение", async ({ page, openApp }) => {
   await openApp("#opt=keep");
-  const field = page.locator(".op-row").filter({ hasText: "Хранить события" }).locator("input[type=number]");
+  const field = page.getByLabel("Хранить события");
   await expect(field).toHaveValue("90");
-  const server = await slowServer(page, 700);
+  await type(field, "60");
   await page.evaluate(watchFields("Хранить события"));
-  await field.fill("60");
-  await field.press("Enter");
-  // Ушли и вернулись посреди записи: строка та же
-  await expect.poll(() => server.patched, { intervals: [20] }).toBeGreaterThan(0);
-  await page.locator("#aside").getByText("Время", { exact: true }).click();
-  await page.locator("#aside").getByText("Хранение данных", { exact: true }).click();
-  await expect(field).toHaveValue("90");
-  await expect(page.getByText(/^Хранить события: 60/)).toBeVisible();
-  expect(server.patched, "запись — в несколько доменов").toBeGreaterThan(1);
+  // Домены отвечают по одному, события о них приходят между ответами, а список доменов — позже всех
+  await page.route(/\/units(\/[^/]+|\?.*)$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch();
+    await new Promise((done) => setTimeout(done, route.request().url().includes("?") ? 700 : 300));
+    return route.fulfill({ response });
+  });
+  await applyOptions(page);
   await expect(field).toHaveValue("60");
-  expect(await page.evaluate("window.seen"), "поля на каждый домен не появлялись").toEqual([1]);
+  await openPage(page, "Время");
+  await openPage(page, "Хранение данных");
+  await expect(field).toHaveValue("60");
+  expect(await page.evaluate("window.seen"), "ни прежнего значения, ни полей на каждый домен").toEqual(["1: 60"]);
 });
 
-test("вторая правка, пока идёт первая, не теряется", async ({ page, openApp, stand }) => {
-  const domains = async () =>
-    ((await (await fetch(`${stand.url}/units?kind=domain`)).json()) as { items: Domain[] }).items.filter(
-      (d) => d.status?.link !== "offline",
-    );
+test("несколько правок одной опции — одна строка плана; вернули прежнее — правки нет", async ({
+  page,
+  openApp,
+  stand,
+}) => {
   await openApp("#opt=keep");
-  await slowServer(page, 250);
-  const field = page.locator(".op-row").filter({ hasText: "Хранить события" }).locator("input[type=number]");
-  const put = async (days: string) => {
-    await field.fill(days);
-    await field.press("Enter");
-  };
-  const done = (days: string) => page.locator(".ttu").filter({ hasText: `Хранить события: ${days}` });
-  const days = async () => [...new Set((await domains()).map((d) => d.properties.keep?.eventsDays))];
-  // Вернули прежнее число, пока новое ещё пишется
-  await put("60");
-  await put("90");
-  await expect(done("90")).toBeVisible();
-  expect(await days()).toEqual([90]);
-  // «Отменить» у второй правки возвращает первую, а не то, что было до обеих
-  await put("50");
-  await put("45");
-  await done("45").getByRole("button", { name: "Отменить" }).click();
-  await expect.poll(days).toEqual([50]);
-
-  await page.locator("#aside").getByText("Обработка тревог", { exact: true }).click();
-  const events = page.locator(".op-row").filter({ hasText: "События, которые поднимают тревогу" }).locator(".pf-chip");
+  const field = page.getByLabel("Хранить события");
+  await type(field, "60");
+  await expect(foot(page)).toBeVisible();
+  await type(field, "90");
+  await expect(foot(page)).toBeHidden();
+  await type(field, "50");
+  await type(field, "45");
+  await openPage(page, "Обработка тревог");
+  const events = rowOf(page, "События, которые поднимают тревогу").locator(".pf-chip");
   const free = events.and(page.locator("[aria-pressed=false]"));
   const [first, second] = [await free.nth(0).innerText(), await free.nth(1).innerText()];
   await events.filter({ hasText: first }).click();
   await events.filter({ hasText: second }).click();
-  await expect(events.filter({ hasText: first })).toHaveAttribute("aria-pressed", "true");
-  await expect(events.filter({ hasText: second })).toHaveAttribute("aria-pressed", "true");
-  expect(new Set((await domains()).map((d) => d.properties.alarm?.domainEvents?.length))).toEqual(new Set([2]));
+  const online = (await domainsOf(stand.url)).filter(isOnline).length;
+  await expect(foot(page)).toContainText(`Не применено: ${String(2 * online)} изменен`);
+  const plan = await openPlan(page);
+  await expect(plan.getByRole("row").filter({ hasText: "Хранить события" })).toHaveCount(online);
+  await plan.getByRole("button", { name: "Назад" }).click();
+  await applyOptions(page);
+  // Отчёт называет каждую правку домена
+  await page.getByRole("button", { name: "Отчёт" }).click();
+  const report = page.getByRole("dialog").filter({ hasText: "Отчёт · Опции" });
+  const own = report.getByRole("row").filter({ hasText: "Домен 1" });
+  await expect(own).toHaveCount(2);
+  await expect(own.filter({ hasText: "Хранить события" })).toHaveCount(1);
+  await expect(own.first()).not.toContainText("без сервера");
+  await report.getByRole("button", { name: "Закрыть" }).last().click();
+  const saved = (await domainsOf(stand.url)).filter(isOnline);
+  expect(new Set(saved.map((d) => d.properties.keep?.eventsDays))).toEqual(new Set([45]));
+  expect(new Set(saved.map((d) => d.properties.alarm?.domainEvents?.length))).toEqual(new Set([2]));
 });
 
 test("у первого домена значения нет: «Всем доменам как в…» снимает его у остальных, «Отменить» возвращает", async ({
@@ -144,35 +191,267 @@ test("у первого домена значения нет: «Всем дом�
   openApp,
   stand,
 }) => {
-  const read = async () =>
-    ((await (await fetch(`${stand.url}/units?kind=domain`)).json()) as { items: (Domain & { version: string })[] })
-      .items;
   const servers = async () =>
-    (await read()).filter((d) => d.status?.link !== "offline").map((d) => d.properties.ntp?.server ?? null);
+    (await domainsOf(stand.url)).filter(isOnline).map((d) => d.properties.ntp?.server ?? null);
   // openApp начинает с чистого набора, поэтому значение снимаем после него
   await openApp("#opt=ntp");
-  const first = (await read()).find((d) => d.name === "Домен 1");
+  await syncOn(stand.url);
+  const first = (await domainsOf(stand.url)).find((d) => d.name === "Домен 1");
   if (!first) throw new Error("В наборе нет «Домена 1»");
-  const answer = await fetch(`${stand.url}/units/${first.uid}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/merge-patch+json", "If-Match": `"${first.version}"` },
-    body: JSON.stringify({ properties: { ntp: { server: null } } }),
-  });
-  expect(answer.status).toBe(200);
+  await foreign(stand.url, `/units/${first.uid}`, { properties: { ntp: { server: null } } });
   const before = await servers();
   expect(before).toContain(null);
   expect(before.filter(Boolean).length, "у других доменов значение есть").toBeGreaterThan(1);
 
-  const row = page.locator(".op-row").filter({ hasText: "Сервер времени" });
+  const row = rowOf(page, "Сервер времени");
   await row.getByRole("button", { name: `Всем доменам как в «${first.name}»` }).click();
-  await expect.poll(servers).toEqual(before.map(() => null));
   await expect(row).not.toContainText("разные значения");
-  await page.getByRole("button", { name: "Отменить" }).click();
+  await applyOptions(page);
+  expect(await servers()).toEqual(before.map(() => null));
+  await undoOptions(page);
   await expect.poll(servers).toEqual(before);
   await expect(row).toContainText("разные значения");
 });
 
-test("длина пароля: окно пароля показывает новую сразу, и когда её сменил другой человек", async ({
+test("F372: правки разных страниц — один план и одна операция; «Сбросить» снимает все, «Вернуть» возвращает", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const sent: { items: { uid: string }[] }[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && /\/operations(\?|$)/.test(r.url())) sent.push(r.postDataJSON() as (typeof sent)[0]);
+  });
+  await openApp("#opt=keep");
+  await type(page.getByLabel("Хранить события"), "60");
+  await openPage(page, "Безопасность");
+  await type(page.getByLabel("Длина пароля, не меньше"), "12");
+  await openPage(page, "Шаблон экспорта");
+  await page.getByLabel("Ориентация").selectOption({ label: "Альбомная" });
+  await openPage(page, "Карты");
+  await page
+    .locator(".mp-list")
+    .getByRole("button", { name: /^OpenStreetMap/ })
+    .click();
+  await page.getByLabel("Масштаб при открытии").fill("8");
+  const online = (await domainsOf(stand.url)).filter(isOnline).length;
+  const n = online + 3;
+  await expect(foot(page)).toContainText(`Не применено: ${String(n)} изменен`);
+  const marked = page.locator("#aside").getByRole("button").filter({ hasText: "не применено" });
+  await expect(marked).toHaveCount(4);
+
+  // Страница без правок и опции рабочего места: подвал общий
+  await openPage(page, "Язык и формат");
+  await foot(page).getByRole("button", { name: "Сбросить" }).click();
+  await expect(foot(page)).toBeHidden();
+  await expect(marked).toHaveCount(0);
+  await page.getByRole("button", { name: "Вернуть", exact: true }).click();
+  await expect(marked).toHaveCount(4);
+
+  // Другой раздел правок «Опций» не теряет, и перезагрузка тоже — кроме политики входа
+  await page.reload();
+  await expect(marked).toHaveCount(3);
+  await expect(page.getByText(/Не вернул/)).toContainText("политика входа");
+  await openPage(page, "Безопасность");
+  await type(page.getByLabel("Длина пароля, не меньше"), "12");
+  const plan = await openPlan(page);
+  await expect(plan).toContainText(`План — Опции: ${String(n)} изменен`);
+  await expect(plan).toContainText("Карты: OpenStreetMap — Масштаб при открытии");
+  await expect(plan).toContainText("Шаблон экспорта: Ориентация");
+  await plan.getByRole("button", { name: "Назад" }).click();
+  await applyOptions(page);
+  await expect(marked).toHaveCount(0);
+  expect(
+    sent.map((x) => x.items.length),
+    "одна операция, по шагу на домен",
+  ).toEqual([online]);
+  const first = (await domainsOf(stand.url)).find((d) => d.name === "Домен 1")?.properties;
+  expect(first).toMatchObject({
+    keep: { eventsDays: 60 },
+    export: { orientation: "landscape" },
+    mapProviders: { osm: { zoomDefault: 8 } },
+  });
+});
+
+test("F372: строку плана можно убрать, а опция рабочего места сохраняется сразу", async ({ page, openApp, stand }) => {
+  await openApp("#opt=region");
+  await page.getByLabel("Формат даты").selectOption("ymd");
+  await expect(foot(page), "опции рабочего места в план не идут").toBeHidden();
+  await openPage(page, "Хранение данных");
+  await type(page.getByLabel("Хранить тревоги"), "100");
+  await type(page.getByLabel("Хранить события"), "60");
+  const plan = await openPlan(page);
+  for (;;) {
+    const cut = plan.getByRole("row").filter({ hasText: "Хранить тревоги" });
+    const left = await cut.count();
+    if (!left) break;
+    await cut.first().getByRole("button").click();
+    await expect(cut).toHaveCount(left - 1);
+    await expect(plan.getByRole("button", { name: /^Применить/ })).toBeEnabled();
+  }
+  await clickApply(plan.getByRole("button", { name: /^Применить/ }));
+  const keep = (await domainsOf(stand.url)).filter(isOnline).map((d) => d.properties.keep);
+  expect(keep.every((k) => k?.eventsDays === 60 && k.alarmsDays === 365)).toBe(true);
+  await expect(page.getByLabel("Хранить тревоги")).toHaveValue("365");
+});
+
+test("D53: срок реакции и срок на раскладке — «Не задано»", async ({ page, openApp, stand }) => {
+  const alarms = async () =>
+    (await domainsOf(stand.url))
+      .filter(isOnline)
+      .map(({ properties: { alarm } }) => [alarm?.reactMin, alarm?.onLayoutMin]);
+  await openApp("#opt=alarm");
+  const react = rowOf(page, "Время на реакцию");
+  const layout = rowOf(page, "Камера на тревожной раскладке");
+  await expect(react.getByRole("spinbutton")).toHaveValue("5");
+  await expect(layout.getByRole("spinbutton")).toHaveValue("3");
+  await react.getByLabel("Не задано").click();
+  await expect(react.getByRole("spinbutton")).toBeDisabled();
+  await expect(react).toContainText("Без срока сервер не отмечает тревогу как пропущенную.");
+  await layout.getByLabel("Не задано").click();
+  await expect(layout).toContainText("пока тревогу не обработают");
+  const plan = await openPlan(page);
+  await expect(plan.getByRole("row").filter({ hasText: "Время на реакцию" }).first()).toContainText(
+    /5 мин\s*Не задано/i,
+  );
+  await expect(plan, "домена без связи в таблице нет").toContainText("Нет связи с доменом «Домен 4»");
+  await plan.getByRole("button", { name: "Назад" }).click();
+  await applyOptions(page);
+  for (const pair of await alarms()) expect(pair).toEqual([null, null]);
+  await page.reload();
+  await expect(react.getByLabel("Не задано")).toBeChecked();
+  // Флажок сняли — срок снова есть
+  await react.getByLabel("Не задано").click();
+  await expect(react.getByRole("spinbutton")).toBeEnabled();
+  await type(react.getByRole("spinbutton"), "10");
+  await applyOptions(page);
+  for (const pair of await alarms()) expect(pair).toEqual([10, null]);
+});
+
+test("F348: срок системного журнала 0 — сервер принимает, страница говорит, что будет", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp("#opt=keep");
+  const row = rowOf(page, "Хранить системный журнал");
+  const note = "Сервер чистит системный журнал по расписанию и каждый раз удаляет все записи.";
+  await expect(row).not.toContainText(note);
+  await type(row.getByRole("spinbutton"), "0");
+  await expect(row).toContainText(note);
+  await applyOptions(page);
+  const days = (await domainsOf(stand.url)).filter(isOnline).map((d) => d.properties.keep?.sysLogDays);
+  expect(new Set(days)).toEqual(new Set([0]));
+  await expect(row).toContainText(note);
+});
+
+test("F352: синхронизация выключена — сервер времени, период и IP-устройства закрыты с причиной", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp("#opt=ntp");
+  await syncOn(stand.url);
+  const under = [
+    page.getByLabel("Сервер времени"),
+    page.getByLabel("Синхронизировать каждые"),
+    page.getByRole("switch", { name: "Также на IP-устройствах" }),
+  ];
+  for (const field of under) await expect(field).toBeEnabled();
+  const on = page.getByRole("switch", { name: "Синхронизировать время серверов" });
+  await on.click();
+  for (const field of under) await expect(field).toBeDisabled();
+  await expect(rowOf(page, "Сервер времени").locator("[title^='Сначала включить']")).toHaveAttribute(
+    "title",
+    "Сначала включить «Синхронизировать время серверов»",
+  );
+  await expect(page.getByLabel("Часовой пояс домена").first(), "пояс домена синхронизации не касается").toBeEnabled();
+  // Адрес сервера остаётся: включить можно снова
+  await expect(under[0] ?? page.locator("none")).toHaveValue("pool.ntp.org");
+  await applyOptions(page);
+  const saved = (await domainsOf(stand.url)).filter(isOnline).map((d) => d.properties.ntp);
+  for (const ntp of saved) expect(ntp).toMatchObject({ enabled: false, server: "pool.ntp.org" });
+  await on.click();
+  for (const field of under) await expect(field).toBeEnabled();
+
+  // Выключена только в одном домене: закрыта строка этого домена
+  await foot(page).getByRole("button", { name: "Сбросить" }).click();
+  await syncOn(stand.url);
+  const second = (await domainsOf(stand.url)).find((d) => d.name === "Домен 2");
+  await foreign(stand.url, `/units/${second?.uid ?? ""}`, { properties: { ntp: { enabled: false } } });
+  const server = rowOf(page, "Сервер времени").locator(".op-dom");
+  await expect(server.filter({ hasText: "Домен 1" }).getByRole("textbox")).toBeEnabled();
+  await expect(server.filter({ hasText: "Домен 2" }).getByRole("textbox")).toBeDisabled();
+});
+
+test("F375: часовой пояс сервера и летнее время — в карточке сервера; «Время» ведёт к серверам", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const REMOTE = "20000011-0000-4000-8000-000000000000";
+  const remote = async () =>
+    ((await (await fetch(`${stand.url}/units/${REMOTE}`)).json()) as { properties: Record<string, unknown> })
+      .properties;
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("timezones.list")) asked.push(r.url());
+  });
+  await openApp(`#node=${REMOTE}&tab=gen`);
+  const zone = page.getByLabel("Часовой пояс операционной системы");
+  const was = (await remote())["timezoneId"];
+  const next = await zone
+    .locator(`option:not([value="${String(was)}"])`)
+    .first()
+    .getAttribute("value");
+  await zone.selectOption(next);
+  const name = (await zone.locator("option:checked").textContent()) ?? "";
+  await page.getByRole("switch", { name: /летнее время/i }).click();
+  await foot(page)
+    .getByRole("button", { name: /^Показать план/ })
+    .click();
+  const plan = page.getByRole("dialog");
+  await expect(plan.getByRole("row").filter({ hasText: "Часовой пояс" })).toBeVisible();
+  await clickApply(plan.getByRole("button", { name: /^Применить/ }));
+  expect(await remote()).toMatchObject({ timezoneId: next, daylightSavingOff: true });
+
+  // На «Время» пояс этого сервера виден отдельно и ведёт к его карточке
+  await page.getByRole("tab", { name: "Опции", exact: true }).click();
+  await openPage(page, "Время");
+  const zones = page.locator(".op-zones");
+  await expect(zones.locator("dt").first(), "пояс назван, как в карточке сервера").toHaveText(name);
+  await expect(zones).toContainText(/и ещё \d+ сервер/);
+  await zones.getByRole("button", { name: "Сервер — Удалённый офис" }).click();
+  await expect(zone).toHaveValue(next ?? "");
+  // Список поясов читает команда, и сервер пишет её в журнал: чужие правки её не повторяют
+  const before = asked.length;
+  await foreign(stand.url, `/units/${REMOTE}`, { properties: { timezoneId: was } });
+  await expect(zone).toHaveValue(String(was));
+  expect(asked.length).toBe(before);
+  // Не Windows: летнее время решает сам пояс
+  await openApp("#node=20000001-0000-4000-8000-000000000000&tab=gen");
+  await expect(page.getByLabel("Часовой пояс операционной системы")).toBeVisible();
+  await expect(page.getByRole("switch", { name: /летнее время/i })).toHaveCount(0);
+});
+
+test("F383: совет о времени двух серверов — на «Время» и у камеры Interop, оттуда — переход", async ({
+  page,
+  openApp,
+}) => {
+  await openApp("#node=30000136-0000-4000-8000-000000000000&tab=gen");
+  const time = page.locator("dl").filter({ hasText: "Время камеры" });
+  await expect(time).toContainText("Указать на обоих серверах один сервер времени.");
+  // Камеру нашли поиском: его текст не должен спрятать опции, к которым ведёт кнопка
+  await page.locator("#gq").fill("Контроль весов");
+  await expect(page.locator("#tree"), "дерево отобрало найденное").not.toContainText("Офис склада");
+  await time.getByRole("button", { name: "Открыть «Время»" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Время");
+  await expect(page.locator("#gq")).toHaveValue("");
+  await expect(rowOf(page, "Сервер времени")).toBeVisible();
+  await expect(page.locator(".op-page")).toContainText("указать на обоих серверах один сервер времени");
+});
+
+test("длина пароля: окно пароля показывает новую после «Применить», и когда её сменил другой человек", async ({
   page,
   openApp,
   stand,
@@ -182,7 +461,7 @@ test("длина пароля: окно пароля показывает нов
   await expect(field).toHaveValue("8");
   await field.fill("12");
   await field.press("Enter");
-  await expect(page.getByText(/^Длина пароля, не меньше: 12/)).toBeVisible();
+  await applyOptions(page);
   await page.getByRole("tab", { name: "Права", exact: true }).click();
   const tree = page.getByRole("tree", { name: "Права" });
   await tree.getByRole("treeitem").filter({ hasText: "Пользователи" }).first().click();
@@ -222,8 +501,7 @@ test("шаблон PDF: место блока мышью и числом, «Пр
   await top.press("Enter");
   await page.getByLabel("Ориентация").selectOption({ label: "Альбомная" });
   await expect(page.getByText("Не применено: 2 изменения")).toBeVisible();
-  await page.getByRole("button", { name: "Применить" }).click();
-  await expect(page.getByText("Не применено")).toBeHidden();
+  await applyOptions(page);
   const { items } = (await (await fetch(`${stand.url}/units?kind=domain`)).json()) as { items: Domain[] };
   const saved = items.find((d) => d.name === "Домен 1")?.properties.export;
   expect(saved?.orientation).toBe("landscape");
@@ -235,7 +513,7 @@ const asksToLeave = async (page: Page) =>
   (await page.evaluate("dispatchEvent(new Event('beforeunload', { cancelable: true }))")) === false;
 test("шаблон PDF: закрыть вкладку с правками или с новым файлом — браузер спрашивает", async ({ page, openApp }) => {
   await openApp("#opt=export");
-  const pending = page.getByText("Не применено");
+  const pending = foot(page);
   const orientation = page.getByLabel("Ориентация");
   await expect(orientation).toBeVisible();
   expect(await asksToLeave(page)).toBe(false);
@@ -398,4 +676,21 @@ test("опция рабочего места: система без записи
   await expect(page.getByRole("button", { name: "Отменить" })).toBeVisible();
   await expect(date).toHaveValue("ymd");
   expect(sent).toEqual([]);
+});
+
+test("правка не сдвигает соседнее поле: щелчок сразу после ввода попадает в него", async ({ page, openApp }) => {
+  await openApp("#opt=ntp");
+  await page.getByLabel("Синхронизировать время серверов").click();
+  const devices = page.getByLabel("Также на IP-устройствах");
+  await expect(devices).toBeEnabled();
+  await page.getByLabel("Сервер времени").fill("ntp.office.local");
+  const box = await devices.boundingBox();
+  if (!box) throw new Error("переключателя нет на экране");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { delay: 80 });
+  await expect(devices).toBeChecked();
+  // Домен без связи называет план, а на странице он появится после «Применить»
+  const row = rowOf(page, "Сервер времени");
+  await expect(row).not.toContainText("Домен 4");
+  await applyOptions(page);
+  await expect(row).toContainText("Домен 4");
 });

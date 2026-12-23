@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
+import { applyOptions as apply, foot, openPlan, planOf } from "../options-plan.ts";
 import { expect, test } from "../stand.ts";
 
 // «Опции» → «Карты» (из прототипа 185): несколько поставщиков карт у домена (mapProviders, профиль vms.domain.maps/1 1.2).
@@ -24,15 +25,10 @@ const domain = async (url: string, name = "Домен 1") => {
 const list = (page: Page) => page.locator(".mp-list");
 const block = (page: Page, name: string) => page.getByRole("group", { name, exact: true });
 const row = (page: Page, name: string) => list(page).getByRole("button", { name: new RegExp(`^${name}`) });
-// Подвал страницы: над ней бывает своя полоса с role=alert (целостность системы)
-const foot = (page: Page) => page.locator(".xp-foot");
+const showPlan = (page: Page) => foot(page).getByRole("button", { name: /^Показать план/ });
 const add = async (page: Page, name: string) => {
   await page.getByRole("button", { name: "Добавить поставщика" }).click();
   await page.getByRole("menuitem", { name }).click();
-};
-const apply = async (page: Page) => {
-  await page.getByRole("button", { name: "Применить" }).click();
-  await expect(page.getByText("Не применено")).toBeHidden();
 };
 
 /** Набор demo с правкой, страница «Карты». */
@@ -87,10 +83,9 @@ test("карты: добавить Яндекс с ключами, масшта�
   await page.getByLabel("Центр: широта").fill("59,94");
   await page.getByLabel("Центр: долгота").fill("30.31");
   await expect(page.getByText("это океан")).toBeHidden();
-  // Новый поставщик — одна правка, сколько бы полей ни заполнили
-  await expect(page.getByText("Не применено: 1 изменение")).toBeVisible();
+  // Новый поставщик — одна правка, сколько бы полей ни заполнили; ключи — своими строками
+  await expect(foot(page)).toContainText("Не применено: 4 изменения");
   await apply(page);
-  await expect(page.getByText("Поставщики карт применены — «Домен 1»")).toBeVisible();
   const saved = await domain(stand.url);
   expect(saved.properties.mapProviders?.["yandex"]).toEqual({
     name: "Город",
@@ -105,10 +100,7 @@ test("карты: добавить Яндекс с ключами, масшта�
   await expect(page.getByLabel("Ключ API")).toHaveAttribute("placeholder", /^Задан/);
 });
 
-test("карты: ошибка масштаба — словами у своего поля, «Применить» закрыта, строка помечена", async ({
-  page,
-  openApp,
-}) => {
+test("карты: ошибка масштаба — словами у своего поля, план не открыть, строка помечена", async ({ page, openApp }) => {
   await openApp("#opt=maps");
   await row(page, "OpenStreetMap").click();
   await page.getByLabel("Масштаб — не меньше").fill("12");
@@ -117,10 +109,10 @@ test("карты: ошибка масштаба — словами у своег
   await expect(initial).toHaveAccessibleDescription(/^Ввести целое число от 12 до /);
   await expect(row(page, "OpenStreetMap")).toContainText("ошибка");
   await expect(foot(page).getByRole("alert")).toContainText("OpenStreetMap");
-  await expect(page.getByRole("button", { name: "Применить" })).toBeDisabled();
+  await expect(showPlan(page)).toBeDisabled();
   await initial.fill("13");
   await expect(row(page, "OpenStreetMap")).toContainText("изменён");
-  await expect(page.getByRole("button", { name: "Применить" })).toBeEnabled();
+  await expect(showPlan(page)).toBeEnabled();
   // Адрес без номера картинки карту не покажет
   await page.getByLabel("Адрес карты").fill("https://maps.local/{z}/{x}.png");
   await expect(page.getByLabel("Адрес карты")).toHaveAccessibleDescription(/нужны \{z\} \(масштаб\)/);
@@ -224,7 +216,7 @@ test("карты: у доменов свои списки; «Не добавля
   expect((await domain(stand.url, "Домен 2")).properties.mapProviders).toBeUndefined();
 });
 
-test("карты: отказ сервера назван у поставщика и в подвале, правки остаются", async ({ page, openApp }) => {
+test("карты: отказ сервера назван в окне плана и у поля поставщика, правки остаются", async ({ page, openApp }) => {
   await openApp("#opt=maps");
   await row(page, "OpenStreetMap").click();
   await page.route(/\/operations(\?|$)/, (route) =>
@@ -234,16 +226,18 @@ test("карты: отказ сервера назван у поставщика
       json: {
         code: "VALIDATION_FAILED",
         message: "Порядок масштабов",
-        field: "/properties/mapProviders/osm",
+        field: "/items/0/patch/properties/mapProviders/osm",
         params: { reason: "zoomOrder" },
       },
     }),
   );
   await page.getByLabel("Масштаб при открытии").fill("8");
-  await page.getByRole("button", { name: "Применить" }).click();
-  await expect(foot(page).getByRole("alert")).toContainText(
-    "OpenStreetMap: Масштаб при открытии должен быть не меньше",
-  );
+  await (await openPlan(page)).getByRole("button", { name: /^Применить/ }).click();
+  await expect(planOf(page).getByRole("alert")).toContainText("Масштаб при открытии должен быть не меньше");
+  // Причина — ссылка на поле
+  await planOf(page).getByRole("alert").getByRole("button").click();
+  await expect(planOf(page)).toBeHidden();
+  await expect(foot(page)).toContainText("Не применено: 1 изменение");
   await expect(page.getByLabel("Масштаб при открытии")).toHaveValue("8");
   await expect(page.getByLabel("Масштаб при открытии")).toHaveAttribute("aria-invalid", "true");
 });
@@ -378,7 +372,7 @@ test("карты: ключ — без пробелов по краям и не �
   await expect(key).toHaveAttribute("aria-invalid", "true");
   await expect(key).toHaveAccessibleDescription(/^Ввести ключ не длиннее 500 знаков/);
   await expect(row(page, "Google Maps")).toContainText("ошибка");
-  await expect(page.getByRole("button", { name: "Применить" })).toBeDisabled();
+  await expect(showPlan(page)).toBeDisabled();
   await key.fill("  TEST-google ");
   const sent: unknown[] = [];
   page.on("request", (r) => {
@@ -426,14 +420,15 @@ test("карты: отказ сервера по слою Google — у поля
       json: {
         code: "VALIDATION_FAILED",
         message: "Порядок масштабов",
-        field: "/properties/mapProviders/google/layers/hybrid",
+        field: "/items/0/patch/properties/mapProviders/google/layers/hybrid",
         params: { reason: "zoomOrder" },
       },
     }),
   );
   await block(page, "Слой «Гибрид»").getByLabel("Масштаб при открытии").fill("8");
-  await page.getByRole("button", { name: "Применить" }).click();
-  await expect(foot(page).getByRole("alert")).toContainText("Google Maps, слой «Гибрид»: Масштаб при открытии");
+  await (await openPlan(page)).getByRole("button", { name: /^Применить/ }).click();
+  await expect(planOf(page).getByRole("alert")).toContainText("Масштаб при открытии");
+  await planOf(page).getByRole("alert").getByRole("button").click();
   const field = (name: string) => block(page, `Слой «${name}»`).getByLabel("Масштаб при открытии");
   await expect(field("Гибрид")).toHaveAttribute("aria-invalid", "true");
   await expect(field("Карта")).not.toHaveAttribute("aria-invalid", "true");

@@ -3194,6 +3194,7 @@ html[data-theme="light"] .draft-chip{background:var(--one-warning-bg);color:var(
 .pend-del-note>.btn{flex:none;white-space:nowrap}
 .sc.pend-ro>*{opacity:.45}
 .card-foot .bk-foot-text{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.card-foot .bk-foot-text .lk{text-align:start}
 /* Отметка в таблицах — общая с деревом */
 table.gtbl-cams th.ts-td,table.gtbl-cams td.ts-td{width:34px;padding:0 0 0 10px;text-overflow:clip}
 .ts-chk{margin:0;cursor:pointer;accent-color:var(--bl)}

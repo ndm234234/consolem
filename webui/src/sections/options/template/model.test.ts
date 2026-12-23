@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { changes, initialTemplate, isBox, moved, patchOf, withBox } from "./model";
+import { changes, initialTemplate, isBox, moved, withBox } from "./model";
 
 const start = initialTemplate(undefined);
 const box = { left: 10, top: 10, right: 30, bottom: 20 };
@@ -10,10 +10,9 @@ test("блок не выходит за лист", () => {
   expect(moved(box, "nw", 100, 100)).toEqual({ ...box, left: 28, top: 18 });
 });
 
-test("на сервер уходит только изменённое", () => {
+test("план называет только изменённое", () => {
   const next = { ...withBox(withBox(start, "time", box), "watermark", box), color: "#ff0000" };
   expect(changes(start, next)).toEqual(["color", "watermarkArea", "time"]);
-  expect(patchOf(start, next)).toEqual({ color: "#ff0000", watermarkArea: box, blocks: { time: box } });
 });
 
 test("умолчания — из схемы; границы по порядку", () => {

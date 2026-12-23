@@ -14,10 +14,11 @@ import {
   stateOf,
   type Tree,
 } from "./options-state.ts";
+import { applyOptions } from "../options-plan.ts";
 
 // Ц-6, часть 2 (docs/tests-reorg.md, раздел 10): «Опции» → «Карты». Человек добавляет домену каждого поставщика карт,
 // которого знает система, и задаёт каждое его поле — оба предела числа и середину — и каждый ключ. Правки ждут
-// «Применить»: до него сервер прежний, после — у поставщика этого домена ровно введённое, у остальных доменов всё
+// «Применить» в плане: до него сервер прежний, после — у поставщика этого домена ровно введённое, у остальных доменов всё
 // прежнее. Удалил поставщика — на сервере нет ни его, ни ключей.
 // Подпись поля → поле контракта знает эта таблица, а не код консоли.
 
@@ -154,16 +155,6 @@ async function openMaps(page: Page, d: Unit, several: boolean) {
   if (several) await main(page).getByLabel("Карты домена").selectOption(d.uid);
   await expect(main(page).getByText(`Эти карты видят все клиенты домена «${d.name}»`)).toBeVisible();
 }
-async function apply(page: Page, d: Unit) {
-  await main(page).getByRole("button", { name: "Применить", exact: true }).click();
-  await expect(
-    page
-      .locator(".toast-i, .ttu")
-      .filter({ hasText: `Поставщики карт применены — «${d.name}»` })
-      .last(),
-  ).toBeVisible();
-  await expect(main(page).getByText("Не применено")).toBeHidden();
-}
 const withProvider = (was: State, d: Unit, id: string, patch: Tree): State => ({
   ...was,
   domains: { ...was.domains, [d.uid]: merged(was.domains[d.uid] ?? {}, { mapProviders: { [id]: patch } }) },
@@ -248,7 +239,7 @@ test.describe("поставщики карт", () => {
         expect(writes, "до «Применить» на сервер ничего не ушло").toEqual([]);
 
         const want = withProvider(was, domain, id, patch);
-        await apply(page, domain);
+        await applyOptions(page);
         await settled(api, want, `круг ${String(round + 1)}: у «${domain.name}» — введённое, больше ничего`);
         const saved = (await api.unit(domain.uid)) as Unit & { secrets?: Record<string, boolean> };
         expect(Object.keys(savedIn(saved)).toSorted(), "добавлен один поставщик").toEqual(
@@ -272,7 +263,7 @@ test.describe("поставщики карт", () => {
       await ask.getByRole("textbox").fill("1");
       await ask.getByRole("button", { name: "Удалить поставщика" }).click();
       await settled(api, left, "до «Применить» поставщик на месте");
-      await apply(page, domain);
+      await applyOptions(page);
       await expect(row(page, title)).toBeHidden();
       const gone = (await api.unit(domain.uid)) as Unit & { secrets?: Record<string, boolean> };
       expect(Object.keys(savedIn(gone)).toSorted(), "удалён один поставщик").toEqual(

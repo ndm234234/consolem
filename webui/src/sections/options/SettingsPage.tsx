@@ -7,6 +7,7 @@ import { Icon } from "../../ui/Icon";
 import { hitsOf } from "./find";
 import type { Page } from "./pages";
 import { PlaceRow } from "./PlaceRow";
+import { ServerZones } from "./ServerZones";
 import { SettingRow } from "./SettingRow";
 import { SETTINGS } from "./settings";
 import { presetsOf } from "./watermark";
@@ -72,9 +73,11 @@ export function SettingsPage({ page, target }: { page: Page; target: string | un
                   <Row key={s.id} setting={s} flash={s.id === target} />
                 ))}
             </div>
+            {card === "opt.card.sync" && !q && <p className="sub op-card-note">{t("opt.time.interop")}</p>}
           </div>
         </div>
       ))}
+      {page.id === "ntp" && !q && <ServerZones />}
       {page.id === "sec" && policy && <p className="sub">{t("opt.policyNote")}</p>}
       {page.id === "mail" && (
         <>

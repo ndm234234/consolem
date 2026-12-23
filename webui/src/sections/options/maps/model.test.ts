@@ -1,11 +1,12 @@
 import { expect, test } from "vitest";
 import {
   changedPaths,
+  draftFrom,
+  editsOf,
   errorAt,
   errorsOf,
   isSupported,
   liveDraft,
-  patchOf,
   placeOf,
   textOf,
   withValue,
@@ -13,6 +14,7 @@ import {
   type Provider,
 } from "./model";
 
+const at = ["properties", "mapProviders"];
 const zoom = (initial: number) => ({ type: "integer", minimum: 0, maximum: 19, default: initial });
 const view = {
   zoomMin: zoom(3),
@@ -53,18 +55,45 @@ test("пределы масштаба идут за соседними поля�
 test("на сервер уходит только изменённое; точка — целиком", () => {
   const p = osm({ zoomDefault: "9", "center.lat": "55,75", enabled: true }, { zoomMin: 2 });
   expect(changedPaths(p)).toEqual(["center.lat"]);
-  expect(patchOf([p], { mapOsmKey: "k" })).toEqual({
-    mapProviders: { osm: { center: { lat: 55.75, lon: 0 } } },
-    mapOsmKey: "k",
-  });
+  expect(editsOf([p], { mapOsmKey: "k" })).toEqual([
+    { path: [...at, "osm", "center"], value: { lat: 55.75, lon: 0 } },
+    { path: ["properties", "mapOsmKey"], value: "k" },
+  ]);
+  // Не число — только на экране: в план оно не идёт
+  expect(editsOf([osm({ "center.lat": "5x", zoomMin: "", zoomMax: "16" })], {})).toEqual([
+    { path: [...at, "osm", "zoomMax"], value: 16 },
+  ]);
 });
 
 test("удаление — null без ключей поставщика; ключ того, кого в списке нет, не уходит", () => {
   const gone: Provider = { ...osm({ zoomMin: "5" }), edit: { removed: true, values: { zoomMin: "5" } } };
   const google: Provider = { id: "google", schema, saved: {}, edit: undefined };
   const keys = { mapOsmKey: "k", mapGoogleKey: null };
-  expect(patchOf([gone, google], keys)).toEqual({ mapProviders: { osm: null }, mapGoogleKey: null });
-  expect(patchOf([gone], keys)).toEqual({ mapProviders: { osm: null } });
+  // Стереть ключ — пустая строка: null в черновике значит «правки нет»
+  expect(editsOf([gone, google], keys)).toEqual([
+    { path: [...at, "osm"], value: null },
+    { path: ["properties", "mapGoogleKey"], value: "" },
+  ]);
+  expect(editsOf([gone], keys)).toEqual([{ path: [...at, "osm"], value: null }]);
+});
+
+test("новый поставщик — одна правка; из правок получаются те же поля", () => {
+  const added: Provider = { ...osm({}, undefined), edit: { added: true, values: { name: "Город", zoomMin: "4" } } };
+  expect(editsOf([added], {})).toEqual([{ path: [...at, "osm"], value: { name: "Город", zoomMin: 4 } }]);
+  const edits = [
+    { path: [...at, "osm"], value: { name: "Город", zoomMin: 4 } },
+    { path: [...at, "google", "layers", "hybrid", "center"], value: { lat: 1, lon: 2 } },
+    { path: [...at, "yandex"], value: null },
+    { path: ["properties", "mapGoogleKey"], value: "" },
+  ];
+  expect(draftFrom(edits)).toEqual({
+    providers: {
+      osm: { added: true, values: { name: "Город", zoomMin: "4" } },
+      google: { values: { "layers.hybrid.center.lat": "1", "layers.hybrid.center.lon": "2" } },
+      yandex: { removed: true, values: {} },
+    },
+    secrets: { mapGoogleKey: null },
+  });
 });
 
 test("вернули прежнее значение — правки нет; у нового поставщика набранное остаётся", () => {
@@ -103,6 +132,8 @@ test("поставщик, которого система не объявила:
   const alien: Provider = { id: "yandex", schema: undefined, saved: { name: "Город" }, edit: undefined };
   expect(isSupported(alien)).toBe(false);
   expect(errorsOf(alien)).toEqual([]);
-  expect(patchOf([alien], {})).toEqual({});
-  expect(patchOf([{ ...alien, edit: { removed: true, values: {} } }], {})).toEqual({ mapProviders: { yandex: null } });
+  expect(editsOf([alien], {})).toEqual([]);
+  expect(editsOf([{ ...alien, edit: { removed: true, values: {} } }], {})).toEqual([
+    { path: [...at, "yandex"], value: null },
+  ]);
 });

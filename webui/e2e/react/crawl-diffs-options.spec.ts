@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+import { applyOptions } from "../options-plan.ts";
 import { expect, test } from "../stand.ts";
 
 // Опции и экспорт: расхождения со старой консолью, которые нашёл обходчик двух консолей
@@ -17,12 +19,19 @@ test("опции: число вне предела остаётся в поле,
   openApp,
 }) => {
   await openApp("#opt=ntp");
+  await turnOnSync(page);
   const every = page.getByLabel("Синхронизировать каждые");
   await every.fill("99999");
   await every.press("Tab");
   await expect(page.getByText("Синхронизировать каждые: от 15 до 10080 мин")).toBeVisible();
   await expect(every).toHaveValue("99999");
 });
+
+/** Поля синхронизации закрыты, пока она выключена (F352). */
+const turnOnSync = async (page: Page) => {
+  for (const box of await page.getByRole("switch", { name: "Синхронизировать время серверов" }).all())
+    if ((await box.getAttribute("aria-checked")) === "false") await box.click();
+};
 
 test("опции: время PTZ вне предела — «Ввести число от 1 с до 96 ч.»", async ({ page, openApp }) => {
   await openApp("#opt=ptz");
@@ -47,6 +56,7 @@ test("опции: 0 у метаданных снимает срок, преде�
   await expect(page.getByText("Хранить метаданные: от 0 до 1000 дн")).toBeVisible();
   await meta.fill("0");
   await meta.press("Tab");
+  await applyOptions(page);
   await expect.poll(async () => (await days()).filter((d) => d === 0).length).toBeGreaterThan(1);
 });
 
@@ -91,6 +101,7 @@ test("безопасность: адреса клиентов уходят ди�
   expect(await allow()).toEqual([]);
   await ips.fill("10.0.0.0/8, 192.168.1.5");
   await ips.press("Tab");
+  await applyOptions(page);
   await expect.poll(allow).toEqual([
     { address: "10.0.0.0", prefix: 8 },
     { address: "192.168.1.5", prefix: 32 },

@@ -21,7 +21,7 @@ import type {
 import { createAction } from "../api/action";
 import { ApiError, isKept } from "../api/problem";
 import { ifMatch } from "../api/request";
-import { unitKey } from "../units/queries";
+import { unitKey, unitQuery } from "../units/queries";
 import { pathDenial } from "../kinds/rights";
 import type { System } from "../kinds/system";
 import { plan, samePath, toPatch, valueAt, type Draft, type PlanRow } from "./draft";
@@ -58,6 +58,8 @@ interface StepOutcome extends Pick<DraftStep, "owner" | "step"> {
   state: "ok" | "fail" | "cancel";
   code?: string;
   createdId?: string;
+  /** Как вернуть шаг, который ушёл отдельным запросом */
+  undo?: Undo;
 }
 export interface Outcome {
   ok: UnitPlan[];
@@ -65,6 +67,8 @@ export interface Outcome {
   steps: StepOutcome[];
   /** Правки ушли операцией: её показали */
   shown: boolean;
+  /** Этот шаг своим запросом не прошёл, а до него что-то уже сделано: остальное ждёт в черновике */
+  stopped?: { step: DraftStep; error: unknown };
 }
 type Can = System["can"];
 
@@ -190,11 +194,21 @@ export function createApply(
       void client.invalidateQueries({ queryKey: unitKey(uid) });
       return undo;
     };
-    for (const step of all.filter((s) => s.alone && !late.includes(s))) {
-      await lone(step);
-      out.steps.push({ owner: step.owner, step: step.step, state: "ok" });
-    }
-    if (!units.length && !steps.length) return out;
+    /** Отдельные запросы по очереди, до первого отказа. */
+    const lones = async (list: readonly DraftStep[]) => {
+      for (const step of list) {
+        try {
+          const undo = await lone(step);
+          out.steps.push({ owner: step.owner, step: step.step, state: "ok", ...(undo && { undo }) });
+        } catch (error) {
+          if (!out.steps.length && !out.ok.length && !out.failed.length) throw error;
+          out.stopped = { step, error };
+          return;
+        }
+      }
+    };
+    await lones(all.filter((s) => s.alone && !late.includes(s)));
+    if (out.stopped || (!units.length && !steps.length)) return out;
     const later = (at: UnitPlan, unread = false) => {
       acceptLater(at.unit, at.rows, unread);
       // Пока ждали ответа, сервер мог уже применить
@@ -205,6 +219,7 @@ export function createApply(
       // Сначала новое значение, потом снять правку: иначе поле на миг показывает старое
       await client.invalidateQueries({ queryKey: unitKey(at.unit.uid) });
       if (error === null) {
+        await refreshDomain(client, at.unit.uid);
         dropApplied(at.unit.uid, at.rows);
         out.ok.push(at);
       } else {
@@ -224,12 +239,7 @@ export function createApply(
         }
       }
       // Правки прошли все — шаги после них; не прошли — шаги ждут в черновике
-      for (const step of out.failed.every(({ error }) => isKept(error instanceof ApiError ? error.problem : null))
-        ? late
-        : []) {
-        await lone(step);
-        out.steps.push({ owner: step.owner, step: step.step, state: "ok" });
-      }
+      if (out.failed.every(({ error }) => isKept(error instanceof ApiError ? error.problem : null))) await lones(late);
       return out;
     }
     let operation: Operation;
@@ -294,6 +304,21 @@ export function createApply(
       for (const end of ends.values()) end();
     }
   };
+}
+
+/** «Опции» читают домены списком: новое значение — и туда, до того как снять правку. */
+async function refreshDomain(client: QueryClient, uid: string) {
+  const queryKey = ["units", "domains"];
+  if (!client.getQueryData<Unit[]>(queryKey)?.some((d) => d.uid === uid)) return;
+  try {
+    const fresh = await client.query({ ...unitQuery(uid), staleTime: Infinity });
+    // Чтение, которое началось до записи, вернуло бы прежнее значение
+    await client.cancelQueries({ queryKey });
+    client.setQueryData<Unit[]>(queryKey, (list) => list?.map((d) => (d.uid === uid ? fresh : d)));
+  } catch {
+    // Не прочитали — список прочитают ниже
+  }
+  void client.invalidateQueries({ queryKey });
 }
 
 /** Шаги ifEditFails, которые прошли, когда правка их объекта в той же операции не прошла. */

@@ -71,7 +71,7 @@ test("камеры хранилища: имя открывает вкладку 
   await page.getByRole("button", { name: "Убрать хранилище «Резерв на сбой — Офис»: Переговорная" }).click();
   await expect(page.getByText("Перестанет писать в «Резерв на сбой — Офис».")).toBeVisible();
   await expect(page.locator("#cardFoot")).toContainText("Не применено: 1 изменение — «Переговорная»");
-  await expect(page.locator("#cardFoot")).not.toContainText("Ещё не применено");
+  await expect(page.locator("#cardFoot")).not.toContainText("Ещё");
 
   await openApp(`#node=${LOCAL}&tab=cams`);
   await page.getByRole("main").getByRole("link", { name: "Главный вход" }).click();

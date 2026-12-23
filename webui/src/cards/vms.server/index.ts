@@ -6,6 +6,7 @@ import { isAllocated } from "../../tree/servers/useServerMove";
 import { hasNetwork } from "./ports";
 import { planBlock } from "./planBlock";
 import { PlanNote } from "./PlanNote";
+import { PlanZone } from "./ServerTime";
 
 /** Подписи плана веб-сервера, как в старой: «Веб-сервер: Порт HTTP» */
 const WEB_PLAN: Readonly<Record<string, MessageKey>> = {
@@ -40,11 +41,13 @@ export const serverCard: ProfileCard = {
   Card: lazyPart(async () => (await import("./ServerCard")).ServerCard),
   PlanNote,
   planBlock,
+  planValues: { timezoneId: PlanZone },
   planNames: { netmask: "server.net.mask" },
   planWords: { labels: (v, t) => (Array.isArray(v) && v.length ? t("plan.pieces", { n: v.length }) : "—") },
   planText: ([, name, field = ""], _, t) => {
     const yesNo = (on: MessageKey, off: MessageKey) => ({ true: { text: t(on) }, false: { text: t(off) } });
     if (name === "selfDiag") return { values: yesNo("server.sd.on", "server.sd.off") };
+    if (name === "daylightSavingOff") return { values: yesNo("common.yes", "common.no") };
     if (name !== "webServer" || !WEB_PLAN[field]) return {};
     const label = { text: t(WEB_PLAN[field]) };
     if (field === "enabled") return { label, values: yesNo("web.on", "web.off") };

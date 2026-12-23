@@ -8,6 +8,7 @@ import { domainCard } from "../cards/core.domain";
 import { folderCard } from "../cards/core.folder";
 import { workCards } from "../cards/core.work";
 import { archiveCard } from "../cards/vms.archive";
+import { OptionPlanNote, optionPlanLines } from "../sections/options";
 import { cameraCard } from "../cards/vms.camera";
 import { streamCard } from "../cards/vms.camera/streams/plan";
 import { detectorCard, subdetectorCard } from "../cards/vms.detector";
@@ -26,7 +27,8 @@ export const CARDS: readonly ProfileCard[] = [
   streamCard,
   detectorCard,
   subdetectorCard,
-  domainCard,
+  // Опции домена правит раздел «Опции»: его слова — и в плане карточки
+  { ...domainCard, planLines: optionPlanLines, PlanNote: OptionPlanNote },
   folderCard,
   serverCard,
   recorderCard,

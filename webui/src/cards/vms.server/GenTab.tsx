@@ -9,6 +9,7 @@ import { hasProfile } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { nav, useNav } from "../../core/nav/nav";
 import { unitsQuery } from "../../core/units/lists";
+import { useZoneName } from "../../core/units/timezones";
 import { Chips } from "../../form/Chips";
 import { LinkBadge } from "../../form/LinkBadge";
 import { useNames } from "../../form/RefField";
@@ -20,6 +21,7 @@ import { Integrity, useIntegrityWords } from "./Integrity";
 import { integrityOf } from "./integrityState";
 import { hasLogs, Logs } from "./Logs";
 import { Prop, useLocked } from "./Prop";
+import { hasTime, ServerTime } from "./ServerTime";
 import { useServices } from "./useServices";
 import { useStateText, Versions } from "./Versions";
 import { useWebText } from "./web/useWebText";
@@ -32,6 +34,7 @@ export function GenTab({ unit }: { unit: Unit }) {
   const { version, logLevel } = unit.properties;
   const integrity = integrityOf(unit.status?.observed);
   const words = useIntegrityWords();
+  const { name: zoneName } = useZoneName(unit);
   return (
     <Sections
       page="server"
@@ -43,6 +46,16 @@ export function GenTab({ unit }: { unit: Unit }) {
           sum: typeof version === "string" ? version : undefined,
           body: <Versions unit={unit} />,
         },
+        ...(hasTime(unit)
+          ? [
+              {
+                id: "time",
+                title: t("server.time.title"),
+                sum: zoneName(unit.properties["timezoneId"]),
+                body: <ServerTime unit={unit} />,
+              },
+            ]
+          : []),
         ...(integrity
           ? [
               {

@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { applyOptions, undoOptions } from "../options-plan.ts";
 import { expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
@@ -25,6 +26,7 @@ test("F305: реакция на нарушение целостности — с
     "Остановить необязательные службы",
   ]);
   await select.selectOption({ label: "Предупредить всех пользователей" });
+  await applyOptions(page);
   await expect
     .poll(
       async () =>
@@ -54,7 +56,7 @@ test("F305: карточка сервера — состояние, провер
   await expect(page.getByText("Файл изменён")).toHaveCount(0);
 });
 
-test("F335: предпросмотр — переключение ничего не пишет, «Выбрать этот вид» пишет", async ({
+test("F335: предпросмотр — переключение ничего не меняет, «Выбрать этот вид» ставит правку в план", async ({
   page,
   openApp,
   stand,
@@ -75,12 +77,12 @@ test("F335: предпросмотр — переключение ничего �
     .getByRole("radio", { name: /Крупный яркий/ })
     .click();
   await page.getByRole("dialog").getByRole("button", { name: "Выбрать этот вид" }).click();
-  await expect.poll(async () => (await domain(stand.url))["watermarkPreset"]).toBe("largeBright");
-  // Окно закрылось раньше ответа, а сказать, что записано, и вернуть прежнее всё равно можно. Домены пишутся по очереди:
-  // уведомление — после последнего, иначе опоздавшая запись попала бы в стенд следующего теста
-  await expect(page.locator(".ttu-msg")).toContainText("Крупный яркий");
-  await page.getByRole("button", { name: "Отменить" }).click();
-  await expect(page.getByText("Изменение отменено")).toBeVisible();
+  await expect(page.getByLabel("Вид водяного знака").locator("option:checked")).toHaveText("Крупный яркий");
+  expect((await domain(stand.url))["watermarkPreset"], "до «Применить» сервер прежний").toBeUndefined();
+  await applyOptions(page);
+  expect((await domain(stand.url))["watermarkPreset"]).toBe("largeBright");
+  await undoOptions(page);
+  await expect.poll(async () => (await domain(stand.url))["watermarkPreset"]).toBeUndefined();
 });
 
 interface Stand {
@@ -176,6 +178,7 @@ test("F335: у доменов разные виды — окно пишет то
   await win.getByLabel("Домен").selectOption({ label: "Домен 2" });
   await win.getByRole("radio", { name: /Мелкий частый/ }).click();
   await win.getByRole("button", { name: "Выбрать этот вид" }).click();
+  await applyOptions(page);
   const read = async (uid: string) =>
     ((await (await fetch(`${stand.url}/units/${uid}`)).json()) as Unit).properties["watermarkPreset"];
   await expect.poll(() => read("10000002-0000-4000-8000-000000000000")).toBe("smallDense");

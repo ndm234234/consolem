@@ -31,13 +31,15 @@ export function GenTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
   const number = identifierOf(unit.properties, recorder?.properties ?? null);
   // Раздел ONVIF: в нём время камеры
   const onvif = schema.properties?.["natRemap"]?.["x-ui-group"];
-  const timeGroup = onvif?.key ?? onvif?.text;
+  // У Interop своих часов у камеры нет: важны часы другого сервера
+  const interop = schema.properties?.["liveFromLocalServer"]?.["x-ui-group"];
+  const timeGroups = [onvif, interop].map((g) => g?.key ?? g?.text).filter(Boolean);
   const ident = pick(schema, ["name", "short", "identifier"]);
   const conn = useConnectionFields(unit, schema);
   const place = pick(schema, ["labels", "alarmKinds"]);
   const geo = pick(schema, ["lat", "lon", "azimuth"]);
   const driver = useCameraSections(unit, schema, "gen").map((s) =>
-    s.id === timeGroup ? withAfter(s, <CameraTime unit={unit} />) : s,
+    timeGroups.includes(s.id) ? withAfter(s, <CameraTime unit={unit} />) : s,
   );
   const items: EditSection[] = [
     {

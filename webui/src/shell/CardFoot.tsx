@@ -8,21 +8,18 @@ import { useT } from "../core/i18n/I18n";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { planCardFor } from "./cardFor";
 import { CARDS } from "./cards";
-import { useNav } from "../core/nav/nav";
 import { unitQuery } from "../core/units/queries";
-import { pagePlace } from "../core/nav/rulesPage";
-import type { Unit } from "../core/api/gen/contract.schemas";
-import { nodePlace } from "../core/nav/usualTab";
 import { busyOf, isDone, useQueue } from "../core/ops/queue";
 import { usePageInvalid } from "../subsystem/openPage";
 import { Button } from "../ui/Button";
+import { Others } from "./Others";
 import { PlanDialog } from "./PlanDialog";
 import { useClearPlan } from "./useClearPlan";
+import { useOthers } from "./useOthers";
 import { usePlanSteps } from "./usePlanSteps";
 import { useFieldName, usePlanLines } from "./useRowText";
 
 const LABELS = 2;
-const NAMES = 3;
 
 /** Под карточкой: что не применено у её объекта и у других. */
 export function CardFoot({ uid }: { uid: string }) {
@@ -49,18 +46,18 @@ export function CardFoot({ uid }: { uid: string }) {
   const [plan, setPlan] = useState<"own" | "all" | null>(null);
   const own = cardUids(drafts, uid);
   const mine = pageSteps(steps, uid);
-  const more = usePlanSteps(Object.values(drafts));
+  const others = useOthers(own);
+  const more = usePlanSteps(Object.values(drafts).filter((d) => own.includes(d.base.uid)));
   const labels = [
     ...own.flatMap((id) => {
       const draft = drafts[id];
       return draft ? labelsOf(draft) : [];
     }),
     ...mine.map((s) => s.label),
-    ...more.filter((s) => own.includes(s.owner)).map((s) => s.label),
+    ...more.map((s) => s.label),
   ];
   const n = labels.length;
-  const others = Object.values(drafts).filter((d) => !own.includes(d.base.uid));
-  if (!n && !others.length && !plan) return null;
+  if (!n && !others.n && !plan) return null;
   // Операция прошла, а объект ещё перечитывают: план считался бы по прежней базе
   const settling = anySending(sending, own);
   const here = busyOf(job).has(uid);
@@ -76,14 +73,7 @@ export function CardFoot({ uid }: { uid: string }) {
           {n > LABELS && "…"}
         </span>
       )}
-      {others.length > 0 && (
-        <Others
-          list={others.map((d) => d.base)}
-          n={others.flatMap(labelsOf).length + more.filter((s) => !own.includes(s.owner)).length}
-          busy={anySending(sending, Object.keys(drafts))}
-          onAll={() => setPlan("all")}
-        />
-      )}
+      {others.n > 0 && <Others others={others} also={n > 0} onAll={() => setPlan("all")} />}
       {n > 0 && (
         <>
           <span className="tfoot-gap" />
@@ -112,43 +102,5 @@ export function CardFoot({ uid }: { uid: string }) {
       )}
       {plan && <PlanDialog {...(plan === "own" && { uid })} onClose={() => setPlan(null)} />}
     </div>
-  );
-}
-
-interface OthersProps {
-  list: readonly Unit[];
-  n: number;
-  /** Чьи-то правки ещё применяют */
-  busy: boolean;
-  onAll: () => void;
-}
-/** Другие объекты с правками — ссылками. */
-function Others({ list, n, busy, onAll }: OthersProps) {
-  const system = useSystem();
-  const t = useT();
-  const place = useNav((s) => s.place);
-  const go = useNav((s) => s.go);
-  const placeOf = (unit: Unit) => {
-    const own = place.app === "rules" && planCardFor(system, unit, CARDS)?.rulesPage;
-    return own ? pagePlace({ type: own, id: unit.uid }) : nodePlace(place, unit.uid);
-  };
-  return (
-    <>
-      <span className="sub bk-foot-text">
-        {t("card.unappliedOther", { n })} —{" "}
-        {list.slice(0, NAMES).map((base, i) => (
-          <span key={base.uid}>
-            {i > 0 && ", "}
-            <button type="button" className="lk" onClick={() => go(placeOf(base))}>
-              «{base.name}»
-            </button>
-          </span>
-        ))}
-        {list.length > NAMES && ` ${t("card.andMore", { n: list.length - NAMES })}`}
-      </span>
-      <Button small busy={busy} title={busy ? t("card.planSettling") : undefined} onClick={onAll}>
-        {t("card.showAllPlan")}
-      </Button>
-    </>
   );
 }

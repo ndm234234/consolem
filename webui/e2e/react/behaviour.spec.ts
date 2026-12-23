@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { applyOptions } from "../options-plan.ts";
 import { expect, skipCountdown, test } from "../stand.ts";
 
 test.use({ ui: "new" });
@@ -71,7 +72,10 @@ test("экспорт: справочник не пришёл — форма на
   expect(checks).toEqual([]);
 });
 
-test("переключатель настройки: два щелчка подряд — один запрос", async ({ page, openApp }) => {
+test("переключатель настройки: два щелчка подряд — правки нет, запросов тоже; один щелчок и «Применить» — один запрос", async ({
+  page,
+  openApp,
+}) => {
   await openApp("#opt=sec");
   let sent = 0;
   await page.route("**/*", async (route) => {
@@ -84,7 +88,11 @@ test("переключатель настройки: два щелчка под�
   const box = page.getByRole("switch", { name: "Один вход на пользователя" });
   sent = 0;
   await box.dblclick();
-  await page.waitForTimeout(1600);
+  await expect(page.getByText("Не применено")).toBeHidden();
+  await page.waitForTimeout(800);
+  expect(sent).toBe(0);
+  await box.click();
+  await applyOptions(page);
   expect(sent).toBe(1);
 });
 

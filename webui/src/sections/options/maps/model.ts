@@ -1,4 +1,4 @@
-import { isRecord } from "../../../core/draft/draft";
+import { isRecord, type Edit } from "../../../core/draft/draft";
 import type { FieldSchema } from "../../../form/schema";
 
 /** Правка одного поставщика: путь поля через точку → набранное. Числа — текстом: негодное остаётся в поле с ошибкой. */
@@ -15,6 +15,9 @@ export interface Draft {
   secrets: Readonly<Record<string, string | null>>;
 }
 export const NO_DRAFT: Draft = { providers: {}, secrets: {} };
+/** Правка домена: место в объекте и значение. */
+export type MapEdit = Pick<Edit, "path" | "value">;
+export const MAP_PROVIDERS = ["properties", "mapProviders"];
 
 /** Ключи поставщика — свойства домена: сервер хранит их рядом с mapProviders и стирает вместе с поставщиком. */
 export const PROVIDER_KEYS = {
@@ -37,6 +40,7 @@ export const secretsOf = (id: ProviderId): readonly SecretName[] => [
 
 const PROVIDER_OF = new Map<string, ProviderId>(PROVIDERS.flatMap((id) => secretsOf(id).map((name) => [name, id])));
 export const isSecret = (name: string): name is SecretName => PROVIDER_OF.has(name);
+export const providerOf = (secret: SecretName) => PROVIDER_OF.get(secret);
 
 /** Черновик против того, что сейчас на сервере. Другой администратор удалил поставщика — правок и ключей для него больше
  * нет: сервер сохранил бы ключ без поставщика. Добавил того же — это уже правка, а не новый поставщик. */
@@ -201,28 +205,58 @@ function put(into: Record<string, unknown>, path: string, value: unknown) {
   at[last] = value;
 }
 
-/** Правка домена: только изменённое. Удаление — null, ключи удалённого стирает сервер. */
-export function patchOf(providers: readonly Provider[], secrets: Draft["secrets"]): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
+/** Набранное — правками домена: только изменённое. Удаление — null, ключи удалённого стирает сервер; новый поставщик —
+ * одна правка со всеми полями. Не число остаётся только на экране. */
+export function editsOf(providers: readonly Provider[], secrets: Draft["secrets"]): MapEdit[] {
   // Ключ без своего поставщика сервер сохранил бы, а на экране его не было бы видно
   const own = new Set<string>(providers.filter((p) => !p.edit?.removed).flatMap((p) => secretsOf(p.id)));
-  for (const p of providers) {
-    if (!p.edit) continue;
-    if (p.edit.removed) {
-      out[p.id] = null;
-      continue;
-    }
-    const changed = changedPaths(p);
-    if (!changed.length && !p.edit.added) continue;
+  const fields = providers.flatMap((p): MapEdit[] => {
+    if (!p.edit) return [];
+    const at = [...MAP_PROVIDERS, p.id];
+    if (p.edit.removed) return [{ path: at, value: null }];
     const next: Record<string, unknown> = {};
     // Точку сервер принимает только целой
-    const centers = changed.filter((path) => /(^|\.)center\./.test(path)).map((path) => path.replace(/(lat|lon)$/, ""));
-    const paths = new Set([...changed, ...centers.flatMap((at) => [`${at}lat`, `${at}lon`])]);
-    for (const path of paths) put(next, path, valueAt(p, path));
-    out[p.id] = next;
-  }
+    const pairs = changedPaths(p).flatMap((path) =>
+      /(^|\.)center\./.test(path) ? ["lat", "lon"].map((name) => path.replace(/(lat|lon)$/, name)) : [path],
+    );
+    const paths = [...new Set(pairs)].filter((path) => !Number.isNaN(valueAt(p, path)));
+    const whole = paths.filter((path) => !/(^|\.)center\./.test(path) || paths.includes(otherOf(path)));
+    for (const path of whole) put(next, path, valueAt(p, path));
+    if (p.edit.added) return [{ path: at, value: next }];
+    const places = new Set(whole.map((path) => path.replace(/(^|\.)center\.(lat|lon)$/, "$1center")));
+    return [...places].map((path) => ({ path: [...at, ...path.split(".")], value: dig(next, path) }));
+  });
+  // null черновик читает как «значения нет»: сохранённый ключ стирает пустая строка
   const keys = Object.entries(secrets).filter(([name]) => own.has(name));
-  return { ...(Object.keys(out).length && { mapProviders: out }), ...Object.fromEntries(keys) };
+  return [...fields, ...keys.map(([name, value]) => ({ path: ["properties", name], value: value ?? "" }))];
+}
+const otherOf = (path: string) => (path.endsWith("lat") ? path.replace(/lat$/, "lon") : path.replace(/lon$/, "lat"));
+
+const flat = (value: unknown, at = ""): Record<string, string | boolean> =>
+  isRecord(value)
+    ? Object.fromEntries(
+        Object.entries(value).flatMap(([key, v]) => Object.entries(flat(v, at ? `${at}.${key}` : key))),
+      )
+    : {
+        [at]:
+          typeof value === "boolean"
+            ? value
+            : typeof value === "number" || typeof value === "string"
+              ? String(value)
+              : "",
+      };
+/** Обратно: правки домена — тем, что стоит в полях. */
+export function draftFrom(edits: readonly MapEdit[]): Draft {
+  const providers: Record<string, ProviderEdit> = {};
+  const secrets: Record<string, string | null> = {};
+  for (const { path, value } of edits) {
+    const [, name = "", id = "", ...rest] = path;
+    if (isSecret(name)) secrets[name] = typeof value === "string" && value !== "" ? value : null;
+    else if (rest.length)
+      providers[id] = { ...providers[id], values: { ...providers[id]?.values, ...flat(value, rest.join(".")) } };
+    else providers[id] = isRecord(value) ? { added: true, values: flat(value) } : { removed: true, values: {} };
+  }
+  return { providers, secrets };
 }
 
 /** Место отказа сервера: «/properties/mapProviders/google/layers/hybrid» → поставщик и поле; ключ — по его имени. */

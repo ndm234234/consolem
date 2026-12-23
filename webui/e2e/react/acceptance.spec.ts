@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { applyOptions } from "../options-plan.ts";
 import { expect, skipCountdown, test } from "../stand.ts";
 
 // Пункты api/ACCEPTANCE.md, которых не проверяют сценарии разделов (таблица — COVERAGE.md)
@@ -419,6 +420,7 @@ test("А-22: тревожные события домена", async ({ page, ope
   await openApp("#opt=alarm");
   const events = page.getByRole("group", { name: "События, которые поднимают тревогу" });
   await events.getByRole("button", { name: "Движение", exact: true }).click();
+  await applyOptions(page);
   const saved = async () => (await list(stand.url, "kind=domain")).map((d) => d.properties["alarm"]);
   await expect.poll(async () => JSON.stringify(await saved())).toContain('"domainEvents":["motion"]');
 });

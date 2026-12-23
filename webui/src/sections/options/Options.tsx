@@ -1,14 +1,16 @@
+import { useEffect, useEffectEvent } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { Icon } from "../../ui/Icon";
 import { Licenses, LicensesHead } from "./licenses/Licenses";
-import { useTreeFilter } from "../../tree/filter";
+import { setQuery, useTreeFilter } from "../../tree/filter";
 import { useFoundHere } from "../../tree/foundCount";
 import { Marked } from "../../ui/Marked";
 import { matches } from "../../ui/pages";
 import { hitsOf, isPageHit } from "./find";
 import { pageLabel, pagesOf, type Page } from "./pages";
+import { useOptionEdits } from "./plan";
 import { SETTINGS } from "./settings";
 import { SettingsPage } from "./SettingsPage";
 import { hasProviders, MAPS_FINDS, mapsFind } from "./maps/finds";
@@ -32,6 +34,7 @@ export function OptionsList() {
   const { page, pages } = usePage();
   const q = useTreeFilter((s) => s.q);
   const { kinds } = useSystem();
+  const edits = useOptionEdits();
   const hits = (p: Page) =>
     p.id === "maps" && hasProviders(kinds)
       ? MAPS_FINDS.filter((f) => matches(q, t(f.label))).length
@@ -76,6 +79,17 @@ export function OptionsList() {
                     <span className="nm">
                       <Marked text={t(pageLabel(id))} q={q} />
                     </span>
+                    {edits.bad(id) ? (
+                      <span className="draft-chip op-page-bad" title={t("opt.pageBad.tip")}>
+                        {t("maps.mark.bad")}
+                      </span>
+                    ) : (
+                      edits.edited(id) && (
+                        <span className="draft-chip" title={t("opt.pageEdited.tip")}>
+                          {t("card.draft")}
+                        </span>
+                      )
+                    )}
                     {!isPageHit(p, q, t) && (
                       <span className="op-tcnt" title={t("opt.hits")}>
                         {hits(p)}
@@ -102,6 +116,16 @@ export function Options() {
   const t = useT();
   const { page, option } = usePage();
   const { kinds } = useSystem();
+  const q = useTreeFilter((s) => s.q);
+  const linked = useNav((s) => s.flash);
+  // Ссылка ведёт к опции, а текст поиска, который остался от дерева, её прячет
+  const reveal = useEffectEvent(() => {
+    const target = SETTINGS.find((s) => s.id === option);
+    if (q && page && target && !hitsOf(page, [target], q, t).length) setQuery("");
+  });
+  useEffect(() => {
+    reveal();
+  }, [linked]);
   if (!page) return null;
   return (
     <>

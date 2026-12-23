@@ -40,6 +40,7 @@ import { NoAccess } from "./NoAccess";
 import { PlanDialog } from "./PlanDialog";
 import { Rail } from "./Rail";
 import { RightClickMenus } from "./RightClickMenus";
+import { SectionFoot } from "./SectionFoot";
 import { SECTIONS } from "./sections";
 import { Unavailable } from "./Unavailable";
 import { useIdleExit } from "./useIdleExit";
@@ -125,6 +126,7 @@ export function Console() {
         />
         <main id="main" ref={main}>
           {hardware ? <Hardware uid={place.node} /> : section && <section.Main key={current} />}
+          {section?.plan && <SectionFoot key={`plan ${current}`} plan={section.plan} />}
           {pageApp && <SectionPage key={current} app={pageApp} />}
         </main>
       </div>

@@ -12,8 +12,8 @@ import { Button } from "../../ui/Button";
 import { Combo } from "../../ui/Combo";
 import { Dialog } from "../../ui/Dialog";
 import { SETTINGS } from "./settings";
-import { usePolicy, useSave, useShownDomains } from "./useSettings";
-import { useSettingText } from "./useSettingText";
+import { useEditSetting } from "./useEditSetting";
+import { useDrafted, useShownDomains } from "./useSettings";
 import { same, valueOf } from "./values";
 import { WatermarkOverlay } from "./WatermarkOverlay";
 import { presetsOf, watermarkDomains } from "./watermark";
@@ -24,19 +24,18 @@ const NATIVE_WIDTH = 1920;
 const NATIVE_HEIGHT = 1080;
 const CAMERAS = 51;
 
-/** Окно «Предпросмотр…»: живое видео с логином вошедшего и пять видов знака. Запись — только кнопкой «Выбрать этот вид». */
+/** Окно «Предпросмотр…»: живое видео с логином вошедшего и пять видов знака. В план — только кнопкой «Выбрать этот вид». */
 export function WatermarkWindow({ onClose }: { onClose: () => void }) {
   const t = useT();
   const text = useText();
-  const textOf = useSettingText();
   const { can } = useSystem();
   const setting = SETTINGS.find((s) => s.id === "sec.watermark");
-  const policy = usePolicy();
+  const drafted = useDrafted();
   const domains = useShownDomains();
-  const save = useSave();
+  const edit = useEditSetting();
   const login = useQuery(meQuery).data?.login ?? "";
   const online = watermarkDomains(domains);
-  const read = (d: Unit) => (setting ? valueOf(setting, d, policy) : undefined);
+  const read = (d: Unit) => (setting ? valueOf(setting, drafted(d), undefined) : undefined);
   const first = online[0];
   const differs = online.some((d) => !same(read(d), first && read(first)));
   const [picked, setPicked] = useState(first?.uid ?? "");
@@ -74,18 +73,9 @@ export function WatermarkWindow({ onClose }: { onClose: () => void }) {
   const closed = !can("patchUnit") || (!!target && !!denialOf(target, "edit"));
   const same_ = same(current, view);
   const off = closed ? t("wm.noRights") : same_ ? t("wm.nothing") : undefined;
-  const where = !target
-    ? ""
-    : targets.length === 1
-      ? t("opt.quoted", { x: target.name })
-      : t("opt.domainCount", { n: targets.length });
   const choose = () => {
     if (!setting || !preset || off) return;
-    save({
-      setting,
-      values: targets.map((d) => [d, preset.id] as const),
-      done: `${t(setting.label)}: ${textOf(setting, preset.id)} — ${where}`,
-    });
+    edit(setting, targets, preset.id);
     onClose();
   };
   const noCameras = !camera && !found.isFetching && !q;
