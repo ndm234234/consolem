@@ -2,6 +2,8 @@ import { useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useEffectEvent } from "react";
 import { meQuery } from "../kinds/queries";
 import { learning } from "../learn/mode";
+import { readPersonal, writePersonal } from "../personal";
+import { isSecretName } from "../secret";
 import { useSystem } from "../kinds/SystemProvider";
 import type { Unit } from "../api/gen/contract.schemas";
 import type { System } from "../kinds/system";
@@ -27,6 +29,12 @@ function isSecret({ kinds }: Pick<System, "kinds">, kind: string, path: Path): b
   const field = fields?.[path[1] ?? ""];
   return field?.["writeOnly"] === true || field?.["format"] === "password";
 }
+
+/** Пароль внутри значения: правят список или запись целиком. */
+const holdsSecret = (value: unknown): boolean =>
+  Array.isArray(value)
+    ? value.some(holdsSecret)
+    : isRecord(value) && Object.entries(value).some(([key, v]) => (isSecretName(key) && !!v) || holdsSecret(v));
 
 /** Объект без секретов: применённый пароль остаётся в базе правки. */
 function bare(system: Pick<System, "kinds">, unit: Unit): Unit {
@@ -79,7 +87,7 @@ export function backOf(system: Pick<System, "kinds">, kept: Pick<Kept, "drafts" 
 export function keptOf(system: Pick<System, "kinds">, userId: string, state = drafts.getState()): Kept | null {
   let lost = Object.values(state.steps).flat().length;
   const kept = Object.entries(state.drafts).flatMap(([uid, draft]) => {
-    const edits = draft.edits.filter((e) => !isSecret(system, draft.base.kind, e.path));
+    const edits = draft.edits.filter((e) => !isSecret(system, draft.base.kind, e.path) && !holdsSecret(e.value));
     lost += draft.edits.length - edits.length;
     // undefined («снято») в JSON не живёт, null для плана — то же
     return edits.length
@@ -92,7 +100,7 @@ export function keptOf(system: Pick<System, "kinds">, userId: string, state = dr
       : [];
   });
   const accepted = Object.entries(state.accepted).flatMap(([uid, all]) => {
-    const own = all.filter((a) => !isSecret(system, a.kind, a.path));
+    const own = all.filter((a) => !isSecret(system, a.kind, a.path) && !holdsSecret([a.from, a.to]));
     return own.length ? [[uid, own] as const] : [];
   });
   return kept.length || lost || accepted.length
@@ -105,10 +113,9 @@ export function useKeptDrafts(onBack: (back: number, lost: number) => void) {
   const system = useSystem();
   const { userId } = useSuspenseQuery(meQuery).data;
   const restore = useEffectEvent(async () => {
-    const saved = sessionStorage.getItem(KEY);
-    if (saved === null) return;
-    sessionStorage.removeItem(KEY);
-    const kept = JSON.parse(saved) as Kept;
+    const kept = readPersonal(KEY) as Kept | null;
+    if (kept === null) return;
+    writePersonal(KEY, null);
     // В той же вкладке вошёл другой человек
     if (userId !== kept.userId) return;
     const units = await unitsByIds(
@@ -126,9 +133,8 @@ export function useKeptDrafts(onBack: (back: number, lost: number) => void) {
     if (n || lost) onBack(n, lost);
   });
   const keep = useEffectEvent(() => {
-    const kept = keptOf(system, userId);
-    if (kept) sessionStorage.setItem(KEY, JSON.stringify(kept));
-    else sessionStorage.removeItem(KEY);
+    // Человек уже вышел — поздний итог операции ничего не пишет: writePersonal без пользователя молчит
+    writePersonal(KEY, keptOf(system, userId));
   });
   useEffect(() => {
     // Показ рабочего черновика не берёт и не стирает

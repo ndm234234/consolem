@@ -184,8 +184,9 @@ export function entryOf(m: AssistEvent): Entry | null {
   }
 }
 
-// И слова просьбы, и ответ на вопрос о пароле — сам пароль
-const PASSWORD = /парол|(?<![а-яё])пасс(?![а-яё])|секрет|passw|\bpwd\b|secret/i;
+// И слова просьбы, и ответ на вопрос о пароле — сам пароль. Ключ доступа — то же самое
+const PASSWORD =
+  /парол|(?<![а-яё])пасс(?![а-яё])|секрет|токен|ключ[а-яё]* (доступ|api)|passw|\bpwd\b|secret|token|bearer|(api|access)[ _-]?(key|ключ)/i;
 export const hasPassword = (text: string) => PASSWORD.test(text);
 export const aboutPassword = ({ entries }: Pick<Chat, "entries">) =>
   entries.some((e) => "text" in e && hasPassword(e.text));

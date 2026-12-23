@@ -1,5 +1,6 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
+import { leaveGuards } from "../../core/draft/leave";
 import { isOf } from "../../core/kinds/abilities";
 import type { System } from "../../core/kinds/system";
 import { onUser, readPersonal, writePersonal } from "../../core/personal";
@@ -41,6 +42,8 @@ export const hasServersWork = ({ text, marked }: Draft) => text.trim() !== "" ||
 store.subscribe(({ draft: { of, text } }, { draft: was }) => {
   if (of !== was.of || text !== was.text) writePersonal(KEY, text.trim() ? ({ of, text } satisfies Saved) : null);
 });
+// Закроют вкладку или выйдут — начатое пропадёт
+leaveGuards.add(() => hasServersWork(store.getState().draft));
 
 /** Мастер открыт, свёрнут или о нём спрашивают. */
 export const useServersBegun = () =>

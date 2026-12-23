@@ -103,7 +103,7 @@ test("мастер хранилища: черновик переживает п�
   await wizard.getByRole("button", { name: "Далее" }).click();
   await wizard.getByLabel("Secret access key").fill("тайна");
   await wizard.getByRole("button", { name: "Закрыть" }).click();
-  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain("тайна");
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain("тайна");
   await page.reload();
   await expect(page.getByRole("status").filter({ hasText: "Шаг 3 из 4: Первый том · Черновик" })).toBeVisible();
   await page.getByRole("button", { name: "Продолжить" }).click();

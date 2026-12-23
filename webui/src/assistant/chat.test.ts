@@ -41,8 +41,11 @@ test("разговор с паролем в браузере не остаётс
 });
 
 test("слова о пароле", () => {
-  expect(["смени Пароль", "мой пасс 1", "password"].every(hasPassword)).toBe(true);
-  expect(["пассажир", "компас"].some(hasPassword)).toBe(false);
+  expect(["смени Пароль", "мой пасс 1", "password", "токен Qw7zz9", "ключ доступа 1"].every(hasPassword)).toBe(true);
+  expect(["Authorization: Bearer Qw7zz9", "API key Qw7zz9", "API-ключ Qw7zz9", "access_key=1"].every(hasPassword)).toBe(
+    true,
+  );
+  expect(["пассажир", "компас", "ключ лицензии", "включи камеру"].some(hasPassword)).toBe(false);
 });
 
 test("ход работы и ошибка — не строки ленты", () => {

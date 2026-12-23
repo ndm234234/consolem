@@ -42,6 +42,23 @@ test("принятая, но не применённая правка переж
   expect(keptOf({ kinds }, "u", { ...state, drafts: {} })?.accepted).toEqual({ c: [own("port")] });
 });
 
+test("пароль внутри значения: правка списка или записи в хранилище не попадает", () => {
+  const base = { uid: "c", kind: "camera", name: "К", parentId: null, version: "1", properties: {} } as Unit;
+  const at = (key: string, value: unknown) => ({ path: ["properties", key], value });
+  const list = [{ host: "h", password: "S3CRET" }];
+  const state = {
+    drafts: { c: { base, edits: [at("relays", list), at("smtp", { host: "h", password: "" }), at("port", 2)] } },
+    errors: {},
+    steps: {},
+    sending: [],
+    accepted: { c: [{ path: ["properties", "relays"], from: [], to: list, version: "1", kind: "camera" }] },
+  };
+  const kept = keptOf({ kinds }, "u", state);
+  expect(JSON.stringify(kept)).not.toContain("S3CRET");
+  expect(kept?.drafts["c"]?.edits.map((e) => e.path[1])).toEqual(["smtp", "port"]);
+  expect(kept?.lost).toBe(1);
+});
+
 test("правка, которую сервер уже записал, после перезагрузки черновиком не возвращается", () => {
   const base = { uid: "c", kind: "camera", name: "К", parentId: null, version: "1", properties: { on: true } } as Unit;
   const at = (key: string, value: unknown) => ({ path: ["properties", key], value });

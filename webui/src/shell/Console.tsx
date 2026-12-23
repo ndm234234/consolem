@@ -46,6 +46,7 @@ import { Unavailable } from "./Unavailable";
 import { leaving } from "./login/leaving";
 import { useExit } from "./login/useExit";
 import { useIdleExit } from "./useIdleExit";
+import { useOtherTabs } from "./login/useOtherTabs";
 import { UserMenu } from "./UserMenu";
 import { UnitPage } from "./UnitPage";
 
@@ -66,6 +67,7 @@ export function Console() {
   useLeaveWarning();
   useNoFileOpen();
   useIdleExit();
+  useOtherTabs();
   const exit = useExit();
   useAccepted();
   useKept();

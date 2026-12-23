@@ -1,16 +1,18 @@
 import { beforeEach, expect, test, vi } from "vitest";
+import type { OwnRule } from "./draft";
+import { needsWeb } from "./ownRule";
 import type { Choice } from "./plan";
 
 const store = vi.hoisted(() => {
   const kept = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
+  vi.stubGlobal("sessionStorage", {
     getItem: (key: string) => kept.get(key) ?? null,
     setItem: (key: string, value: string) => kept.set(key, value),
     removeItem: (key: string) => kept.delete(key),
   });
   return kept;
 });
-const { setUser } = await import("../../../core/personal");
+const { dropPersonal, setUser } = await import("../../../core/personal");
 const { closeWizard, dropWizard, editWizard, hasWork, openDetectorWizard, sameStart, wizard } = await import("./draft");
 
 const fight = { key: "a:fight", values: { detectorKind: "other", analyticsKind: "fight" } } as unknown as Choice;
@@ -37,7 +39,7 @@ test("отметили камеру — черновик есть: то же н�
   openDetectorWizard(null, from);
   editWizard(() => ({ cameras: ["c1"] }));
   expect(hasWork(draft())).toBe(true);
-  expect(inBrowser()).toEqual(["cfg.detWizard@u1"]);
+  expect(inBrowser()).toEqual(["cfg.detWizard"]);
   closeWizard();
   openDetectorWizard(null, from);
   expect(wizard.getState()).toMatchObject({ open: true, asked: null });
@@ -56,15 +58,54 @@ test("отметили камеру — черновик есть: то же н�
   expect(wizard.getState().open).toBe(true);
 });
 
-test("пользователь сменился без перезагрузки: черновик у каждого свой; запись другого вида — мастер пуст", () => {
+test("вошёл другой или человек вышел — черновика нет; запись другого вида — мастер пуст", () => {
   openDetectorWizard(null, from);
   editWizard(() => ({ cameras: ["c1"] }));
   setUser("u2");
   expect(wizard.getState()).toEqual({ draft: null, open: false, asked: null });
   setUser("u1");
-  expect(draft().cameras).toEqual(["c1"]);
-  store.set("cfg.detWizard@u3", '{"cameras":1}');
-  setUser("u3");
   expect(wizard.getState().draft).toBeNull();
+  openDetectorWizard(null, from);
+  editWizard(() => ({ cameras: ["c1"] }));
+  dropPersonal();
+  expect(wizard.getState().draft).toBeNull();
+  expect(inBrowser()).toEqual([]);
+  store.set("consolem.personal", "u1 ");
+  store.set("cfg.detWizard", '{"cameras":1}');
   setUser("u1");
+  expect(wizard.getState().draft).toBeNull();
+});
+
+test("веб-запрос правила: адреса, заголовков и тела в браузере нет; после перезагрузки мастер ждёт их на шаге «Правило»", () => {
+  const web = { source: "net", action: "http", method: "POST", url: "https://h/botQw7zz9", headers: "X: Qw7zz9" };
+  const steps = [
+    { ...web, body: "Qw7zz9" },
+    { source: "journal", action: "write", text: "запись" },
+    { control: "check", yes: [web], no: [] },
+  ];
+  openDetectorWizard(null, from);
+  const own = { conditions: [], steps, logOnly: false } as unknown as OwnRule;
+  editWizard(({ rule }) => ({ cameras: ["c1"], step: "end", rule: { ...rule, mode: "custom", own } }));
+  expect(store.get("cfg.detWizard")).not.toContain("Qw7zz9");
+  expect(draft().rule).toMatchObject({ own });
+  expect(draft().rule.lost).toBeUndefined();
+
+  const kept = store.get("cfg.detWizard") ?? "";
+  dropPersonal();
+  store.set("consolem.personal", "u1 ");
+  store.set("cfg.detWizard", kept);
+  setUser("u1");
+  const bare = { source: "net", action: "http", method: "POST" };
+  expect(draft()).toMatchObject({ step: "rule", rule: { lost: true, mode: "custom" } });
+  expect(needsWeb(draft().rule)).toBe(true);
+  expect(draft().rule.own?.steps).toEqual([bare, steps[1], { control: "check", yes: [bare], no: [] }]);
+  // Адрес нужен каждому веб-запросу, и вложенному тоже; решает правило, а не открытый шаг
+  const waits = (first: string, inner: string) => {
+    const check = { control: "check", yes: [{ ...bare, url: inner }], no: [] };
+    const filled = { ...own, steps: [{ ...bare, url: first }, check] } as unknown as OwnRule;
+    return needsWeb({ ...draft().rule, own: filled });
+  };
+  expect(waits("https://example.org/a", "")).toBe(true);
+  expect(waits("https://example.org/a", "https://example.org/b")).toBe(false);
+  expect(needsWeb({ ...draft().rule, mode: "record" })).toBe(false);
 });

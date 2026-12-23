@@ -302,6 +302,12 @@ export function UserWizard() {
                   <PersonPicker catalogId={ldap.catalogId} entry={entry} onChange={pick} />
                 </div>
               )}
+              {/* И после ввода: исчезла бы полоса — поля сдвинулись бы под рукой */}
+              {value.lost && !ldap && (
+                <div className="nt" style={{ marginBlockStart: 12 }}>
+                  {t("access.catalogPassword.again")}
+                </div>
+              )}
               {(!ldap || entry) && (
                 <UserFields
                   limits

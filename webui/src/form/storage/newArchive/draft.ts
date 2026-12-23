@@ -1,5 +1,6 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
+import { leaveGuards } from "../../../core/draft/leave";
 import { onUser, readPersonal, writePersonal } from "../../../core/personal";
 import { NEW_VOLUME, type VolumeDraft } from "../volumeDraft";
 
@@ -39,9 +40,8 @@ interface State {
 }
 
 const KEY = "cfg.archiveWizard";
+/** О ключе тома (encryptionKey) не просят «ввести снова»: том без ключа форма и так не берёт. */
 const SECRET = /pass|secret|accesskey/i;
-/** В браузере ключа тома тоже нет, но его не просят «ввести снова»: том без ключа форма и так не берёт. */
-const UNKEPT = /pass|secret|accesskey|encryptionkey/i;
 const hasSecret = ({ edits }: VolumeDraft) => Object.entries(edits).some(([k, v]) => SECRET.test(k) && Boolean(v));
 export const needsKey = ({ needKey, volume }: ArchiveDraft) => needKey === true && !hasSecret(volume);
 /** Стоит ли хранить. */
@@ -60,7 +60,7 @@ function saved(): ArchiveDraft | null {
     return null;
   }
 }
-/** Черновик живёт в браузере: переживает закрытие окна и перезагрузку. Секреты — только в памяти вкладки. */
+/** Черновик живёт во вкладке: переживает закрытие окна и перезагрузку. Секреты — только в памяти страницы. */
 const start = (): State => ({ draft: saved(), open: false, asked: null, flash: false });
 export const wizard = createStore<State>(start);
 onUser(() => {
@@ -72,8 +72,12 @@ wizard.subscribe(({ draft }, was) => {
     writePersonal(KEY, null);
     return;
   }
-  const kept = { ...draft, needKey: draft.needKey === true || hasSecret(draft.volume) };
-  writePersonal(KEY, kept, (k, v) => (typeof v === "string" && UNKEPT.test(k) ? undefined : v));
+  writePersonal(KEY, { ...draft, needKey: draft.needKey === true || hasSecret(draft.volume) });
+});
+// Закроют вкладку или выйдут — начатое пропадёт
+leaveGuards.add(() => {
+  const { draft } = wizard.getState();
+  return draft !== null && hasWork(draft);
 });
 export const useArchiveWizard = <T>(pick: (s: State) => T): T => useStore(wizard, pick);
 

@@ -3,14 +3,16 @@ import { signOut } from "../../core/api/gen/contract";
 import { loginPage } from "../../core/api/loginPage";
 import { ApiError } from "../../core/api/problem";
 import { apiStatus } from "../../core/api/status";
-import { clearPlan } from "../../core/draft/clear";
+import { dropDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { learning } from "../../core/learn/mode";
+import { dropPersonal, tellLeft } from "../../core/personal";
 import { Confirm } from "../../ui/Confirm";
 import { toast } from "../../ui/toasts";
 import { leaving } from "./leaving";
 import { ENDED, loginUrl } from "./state";
+import { unsavedElsewhere } from "./tabs";
 
 interface Exit {
   /** Человек нажал «Выйти» */
@@ -19,7 +21,9 @@ interface Exit {
   tip?: string;
   /** Сессия кончилась: closed — её закрыл сервер, иначе консоль закрывает её сама */
   expire: (closed: boolean) => void;
-  /** Вопрос о непримененных правках: его рисует тот, у кого кнопка «Выйти» */
+  /** «Выйти» нажали в другой вкладке: сессия у них одна */
+  follow: () => void;
+  /** Вопрос о правках и начатых мастерах: его рисует тот, у кого кнопка «Выйти» */
   question: ReactNode;
 }
 
@@ -30,25 +34,25 @@ interface Exit {
 export function useExit(): Exit | null {
   const t = useT();
   const { can } = useSystem();
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<"here" | "elsewhere" | null>(null);
   if (learning) return null;
-  if (!can("signIn")) {
-    const page = loginPage();
-    if (page === null) return null;
-    const go = () => {
-      location.assign(page);
-    };
-    return { leave: go, expire: go, question: null };
-  }
-  /** reset — человек согласился потерять правки: следующий вход их не вернёт */
-  const go = async (reset = false) => {
+  const own = can("signIn");
+  const page = own ? loginUrl() : loginPage();
+  if (page === null) return null;
+  // Компьютер бывает общим: правок, начатых мастеров и разговоров в браузере не остаётся
+  const erase = () => {
+    dropDrafts();
+    dropPersonal();
+    location.assign(page);
+  };
+  const go = async () => {
     if (leaving.getState().on) return;
     leaving.setState({ on: true });
-    // Ответ на выход потерян, но сервер уже отвечает 401 — сессии тоже нет
-    if ((await closeSession()) || apiStatus.getState().loggedOut) {
+    // Сессию места консоль не трогает. Ответ на выход потерян, но сервер уже отвечает 401 — сессии тоже нет
+    if (!own || (await closeSession()) || apiStatus.getState().loggedOut) {
       // Только теперь: сервер не закрыл сессию — человек остаётся в консоли со своими правками
-      if (reset) clearPlan();
-      location.assign(loginUrl());
+      tellLeft();
+      erase();
       return;
     }
     // Сервер не закрыл сессию — консоль остаётся и говорит об этом. Закроет позже — 401 приведёт в окно входа
@@ -56,37 +60,45 @@ export function useExit(): Exit | null {
     toast(t("rail.signOutFailed"));
   };
   return {
-    tip: t("rail.exitTip"),
+    ...(own && { tip: t("rail.exitTip") }),
     // Вопрос — до выхода: ответ «Остаться» после него оставил бы человека в консоли без сессии
     leave: () => {
-      if (unsaved()) setAsking(true);
-      else void go();
+      if (unsaved()) setAsking("here");
+      else void unsavedElsewhere().then((found) => (found ? setAsking("elsewhere") : go()));
+    },
+    follow: () => {
+      if (leaving.getState().on) return;
+      // О незаконченном в этой вкладке спросила та, где нажали «Выйти»
+      leaving.setState({ on: true });
+      erase();
     },
     expire: (closed) => {
       if (leaving.getState().on) return;
       const open = () => {
-        location.assign(loginUrl(ENDED));
+        location.assign(own ? loginUrl(ENDED) : page);
       };
       if (closed) {
-        // Человек у экрана: браузер спросит о непримененных правках. Ответ «Остаться» — на экране причина
+        // Человек у экрана: браузер спросит о правках и начатых мастерах. Ответ «Остаться» — на экране причина
         if (unsaved()) toast(t("head.loggedOut"));
         open();
         return;
       }
-      // У экрана никого нет: вопрос браузера оставил бы правки и консоль на виду. Правки объектов без секретов вернёт
-      // следующий вход (core/draft/keep.ts), остальные пропадут. Сервер молчит — уходим всё равно
+      // У экрана никого нет: вопрос браузера оставил бы правки и консоль на виду. Правки объектов и мастера без
+      // секретов вернёт следующий вход этого человека (core/draft/keep.ts, core/personal.ts), остальные пропадут.
+      // Сервер молчит — уходим всё равно. Сессию места консоль не трогает
       leaving.setState({ on: true });
-      void closeSession().then(open);
+      if (own) void closeSession().then(open);
+      else open();
     },
     question: asking && (
       <Confirm
         title={t("rail.exitAsk.title")}
         action={t("rail.exitAsk.reset")}
         cancel={t("rules.leave.stay")}
-        onConfirm={() => void go(true)}
-        onClose={() => setAsking(false)}
+        onConfirm={() => void go()}
+        onClose={() => setAsking(null)}
       >
-        {t("rail.exitAsk.text")}
+        {t(asking === "here" ? "rail.exitAsk.text" : "rail.exitAsk.elsewhere")}
       </Confirm>
     ),
   };
@@ -105,4 +117,4 @@ const closeSession = () =>
     }),
   ]);
 /** Спросил бы браузер о правках, если закрыть страницу сейчас: отвечают те же обработчики beforeunload. */
-const unsaved = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+export const unsaved = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));

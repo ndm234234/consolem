@@ -1,6 +1,6 @@
 import { drafts, openDrafts } from "./drafts";
 
-/** Кто держит непримененные правки: true — закрыть вкладку без вопроса нельзя. */
+/** Кто держит непримененные правки или начатый мастер: true — закрыть вкладку и выйти без вопроса нельзя. */
 export const leaveGuards = new Set<() => boolean>([
   () => {
     const all = drafts.getState();

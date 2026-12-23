@@ -1,5 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
+import { useSystem } from "../../core/kinds/SystemProvider";
+import { secretFields } from "../../core/secret";
 import { Button } from "../../ui/Button";
 import { WizWindow } from "../../ui/WizWindow";
 import { closeObject, editObject, type ObjectDraft } from "./wizard";
@@ -68,6 +70,7 @@ export function ObjectWindow(props: Props) {
 
 function KindPick({ groups, kind, valuesOf }: Pick<Props, "groups" | "valuesOf"> & { kind: string }) {
   const t = useT();
+  const { kinds } = useSystem();
   return (
     <>
       <div className="wsec">{t("svc.kindTitle")}</div>
@@ -82,7 +85,9 @@ function KindPick({ groups, kind, valuesOf }: Pick<Props, "groups" | "valuesOf">
                 className={k.kind === kind ? "chc on" : "chc"}
                 aria-pressed={k.kind === kind}
                 onClick={() => {
-                  if (k.kind !== kind) editObject({ kind: k.kind, name: null, values: valuesOf(k.kind) });
+                  if (k.kind === kind) return;
+                  const writeOnly = secretFields(kinds.get(k.kind)?.schema);
+                  editObject({ kind: k.kind, name: null, values: valuesOf(k.kind), writeOnly, lost: false });
                 }}
               >
                 <b>{k.label}</b>

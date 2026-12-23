@@ -155,6 +155,11 @@ view.subscribe(({ newRule }, was) => {
   if (newRule !== was.newRule) writePersonal(NEW_RULE, Object.keys(newRule).length ? newRule : null);
 });
 leaveGuards.add(() => view.getState().draft !== null);
+/** Начато «Новое правило»: обычный запуск выбрала консоль, а не человек. */
+leaveGuards.add(() => {
+  const { seed, step = "start", start = "event", template, q } = view.getState().newRule;
+  return !!seed || step !== "start" || start !== "event" || !!template || !!q;
+});
 // Правили только объект сценария, а его правку применили или сбросили в другом месте: черновика больше нет
 drafts.subscribe(({ drafts: left }) => {
   const { draft, kept } = view.getState();

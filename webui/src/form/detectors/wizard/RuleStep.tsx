@@ -47,6 +47,7 @@ export function RuleStep({ draft, plan }: { draft: WizardDraft; plan: WizardPlan
           <Events rules={rules} />
         )}
         {events.length > 1 && <p className="sub dc-note">{t("det.wz.rulesAbout", { n: events.length })}</p>}
+        {rule.lost && rule.mode === "custom" && <div className="nt">{t("det.wz.webAgain")}</div>}
         {rule.detailed && first ? (
           <>
             <Editor rule={first} onChange={(own) => put({ mode: "custom", own })} onBroken={putBroken} />

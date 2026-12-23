@@ -16,9 +16,11 @@ export interface Props {
   /** Почему ключ не активирован */
   error: string;
   source: Source;
+  /** Серийный номер вводили, а черновик его не хранит */
+  lost: boolean;
   onChange: (values: Partial<Source>) => void;
 }
-export function StepKey({ licenseKey, isNew, domains, words, busy, error, source, onChange }: Props) {
+export function StepKey({ licenseKey, isNew, domains, words, busy, error, source, lost, onChange }: Props) {
   const t = useT();
   const { can } = useSystem();
   const id = useId();
@@ -93,7 +95,7 @@ export function StepKey({ licenseKey, isNew, domains, words, busy, error, source
               onChange({ serial: e.target.value });
             }}
           />
-          <p className="sub">{t("lic.wz.serialHint")}</p>
+          <p className="sub">{t(lost && !source.serial.trim() ? "lic.wz.serialAgain" : "lic.wz.serialHint")}</p>
         </>
       )}
       {source.way === "free" && <p className="sub">{t("lic.wz.freeHint")}</p>}

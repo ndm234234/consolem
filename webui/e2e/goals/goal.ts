@@ -283,6 +283,9 @@ export async function openConsole(page: Page, url: string, hash = "", clean = fa
     await page.goto(`${url}/webui/dist/e2e/config.json`);
     await page.evaluate(() => {
       localStorage.clear();
+      // Начатые мастера и разговоры с Ассистентом (core/personal.ts)
+      for (const key of Object.keys(sessionStorage))
+        if (/^(cfg\.|consolem\.next\.)/.test(key)) sessionStorage.removeItem(key);
     });
   }
   await page.goto("about:blank");

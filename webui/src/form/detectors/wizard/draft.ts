@@ -2,10 +2,12 @@ import type { RuleCreate } from "../../../core/api/gen/contract.schemas";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { isRecord } from "../../../core/draft/draft";
+import { leaveGuards } from "../../../core/draft/leave";
 import { onUser, readPersonal, writePersonal } from "../../../core/personal";
 import type { Values } from "../family";
 import type { Picked } from "./facets";
 import { groupOf, isAlarm, type GroupId } from "./groups";
+import { bareRule, needsWeb } from "./ownRule";
 import type { Choice } from "./plan";
 import { useQueueFree } from "../../useQueueFree";
 
@@ -40,6 +42,8 @@ export interface RuleChoice {
   pick: string | null;
   /** Правило менял человек: смена вида его не трогает */
   touched?: boolean;
+  /** Правило из браузера: адреса, заголовков и текста веб-запроса в нём нет, их надо ввести снова */
+  lost?: boolean;
 }
 /** Зоны одного будущего детектора. */
 export interface Drawn {
@@ -93,16 +97,25 @@ const KEY = "cfg.detWizard";
 function saved(): WizardDraft | null {
   const x = readPersonal(KEY);
   // Запись другого вида: мастер начинают заново
-  return isRecord(x) && Array.isArray(x["cameras"]) && isRecord(x["values"]) ? (x as unknown as WizardDraft) : null;
+  if (!isRecord(x) || !Array.isArray(x["cameras"]) || !isRecord(x["values"])) return null;
+  const draft = x as unknown as WizardDraft;
+  // Мимо шага «Правило» не пройти: веб-запрос ждёт адреса
+  return draft.step === "end" && needsWeb(draft.rule) ? { ...draft, step: "rule" } : draft;
 }
 const start = (): State => ({ draft: saved(), open: false, asked: null });
-/** Черновик живёт в браузере: переживает закрытие окна и перезагрузку, на сервер до «Создать» не уходит ничего. */
+/** Черновик живёт во вкладке: переживает закрытие окна и перезагрузку, на сервер до «Создать» не уходит ничего. */
 export const wizard = createStore<State>(start);
 onUser(() => {
   wizard.setState(start(), true);
 });
 wizard.subscribe(({ draft }, was) => {
-  if (draft !== was.draft) writePersonal(KEY, draft && hasWork(draft) ? draft : null);
+  if (draft !== was.draft)
+    writePersonal(KEY, draft && hasWork(draft) ? { ...draft, rule: bareRule(draft.rule) } : null);
+});
+// Закроют вкладку или выйдут — начатое пропадёт
+leaveGuards.add(() => {
+  const { draft } = wizard.getState();
+  return draft !== null && hasWork(draft);
 });
 export const useWizard = <T>(pick: (s: State) => T): T => useStore(wizard, pick);
 

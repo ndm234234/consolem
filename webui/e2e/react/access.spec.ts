@@ -364,15 +364,18 @@ test("мастер закрыли: введённое ждёт, кроме па�
   await wizard.getByRole("button", { name: "Далее" }).click();
   await wizard.getByRole("button", { name: "Закрыть", exact: true }).click();
   await expect(wizard).toHaveCount(0);
-  // Свёрнутый мастер ждёт внизу экрана в любом разделе, и после перезагрузки
-  await expect(page.locator(".dc-dock")).toContainText("Шаг 3 из 3: Проверка · tester");
+  // Свёрнутый мастер ждёт внизу экрана в любом разделе, и после перезагрузки. Без пароля дальше первого шага не пройти
+  await expect(page.locator(".dc-dock")).toContainText("Шаг 1 из 3: Учётная запись · tester");
   await page.reload();
   await page.getByRole("button", { name: "Продолжить" }).click();
-  await expect(wizard.getByRole("button", { name: "В черновик" })).toBeDisabled();
-  await wizard.getByRole("button", { name: "Учётная запись" }).click();
+  await expect(wizard.getByText("Консоль не хранит введённый пароль. Ввести его ещё раз")).toBeVisible();
+  await expect(wizard.getByRole("button", { name: "Далее" })).toBeDisabled();
   await expect(wizard.getByLabel("Логин")).toHaveValue("tester");
   await expect(wizard.getByLabel("Пароль", { exact: true })).toHaveValue("");
   await expect(wizard.getByLabel("Пароль ещё раз")).toHaveValue("");
+  // Ввели пароль — полоса на месте: поля под рукой не сдвигаются
+  await wizard.getByLabel("Пароль", { exact: true }).fill("Strong12345");
+  await expect(wizard.getByText("Консоль не хранит введённый пароль. Ввести его ещё раз")).toBeVisible();
   await wizard.getByRole("button", { name: "Отмена" }).click();
   await expect(page.getByText("Отменить создание?")).toBeVisible();
   await page.getByRole("button", { name: "Не создавать" }).click();

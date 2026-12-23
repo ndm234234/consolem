@@ -59,6 +59,11 @@ export function RoleWizardWho({ value, base, onChange }: Props) {
       )}
       {value.mode === "new" && (
         <>
+          {value.lost && (
+            <div className="nt" style={{ marginBlockStart: 12 }}>
+              {t("access.catalogPassword.again")}
+            </div>
+          )}
           <UserFields value={value.user} onChange={(patch) => onChange({ user: { ...value.user, ...patch } })} />
           {term(t("access.roleUntil"))}
         </>

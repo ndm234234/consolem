@@ -1,6 +1,7 @@
 import { prepareLearning, type Refusal } from "./core/learn/isolate"; // первым: отделяет учебное хранилище
 import { ConsoleQueryClient } from "./core/api/queryClient";
 import { learning } from "./core/learn/mode";
+import { dropLeft, dropOld } from "./core/personal";
 import { embedded, loadPlace, type PlaceProblem } from "./core/place/place";
 import { loadServer } from "./core/place/server";
 import { StrictMode, type ReactNode } from "react";
@@ -22,6 +23,7 @@ const queryClient = new ConsoleQueryClient({
 });
 window.appReady = true; // assets/load-guard.js: модули загрузились
 theme.restore();
+dropOld();
 const root = document.getElementById("root");
 if (!root) throw new Error("Нет #root в index.html");
 // Учебный режим места не читает: показ идёт на встроенном сервере и к серверу места не обращается.
@@ -30,6 +32,7 @@ async function start(): Promise<{ problem: PlaceProblem | null; refusal: Refusal
   if (learning) return { problem: null, refusal: await prepareLearning() };
   const problem = await loadPlace();
   if (problem) return { problem, refusal: null };
+  dropLeft();
   if (embedded() && !(await loadServer())) return { problem: { why: "server", detail: "" }, refusal: null };
   return { problem: null, refusal: null };
 }

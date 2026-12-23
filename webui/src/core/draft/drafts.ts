@@ -71,6 +71,8 @@ interface Sent {
 }
 /** Один черновик на вкладку браузера: правки всех объектов ждут «Применить». */
 export const drafts = createStore<Drafts>(() => ({ drafts: {}, errors: {}, steps: {}, sending: [], accepted: {} }));
+/** Человек вышел: ни правок, ни принятого сервером во вкладке не остаётся. */
+export const dropDrafts = () => drafts.setState({ drafts: {}, errors: {}, steps: {}, sending: [], accepted: {} });
 export const useDrafts = <T>(pick: (s: Drafts) => T): T => useStore(drafts, pick);
 
 const without = <T>(all: Readonly<Record<string, T>>, uid: string) =>

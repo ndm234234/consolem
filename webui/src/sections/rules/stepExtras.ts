@@ -2,6 +2,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useWord } from "../../core/i18n/useWord";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { isSecretName } from "../../core/secret";
 import type { FieldSchema } from "../../form/schema";
 import { useValueText } from "../../form/useValueText";
 import { declaredFields } from "./limits";
@@ -17,11 +18,9 @@ interface Names {
   valueOf: (s: Action, name: string, v: string) => string;
   endEvents: (v: unknown) => string;
 }
-// Те же имена скрывает журнал сервера (AUDIT_HIDE в api/server.js)
-const SECRET = /pass(word)?|secret|token|apikey|api_key|private|credential|authorization|cookie|headers/i;
 /** В теле веб-запроса тоже бывает ключ доступа, а сводку видно в списке правил */
 const isSecret = (key: string, id: string, schema: FieldSchema | undefined) =>
-  !!schema?.writeOnly || SECRET.test(id) || (key === "net.http" && id === "body");
+  !!schema?.writeOnly || isSecretName(id) || (key === "net.http" && id === "body");
 const UUID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 /** Заполненные параметры действия, для которых нет своих слов: «Кадров в секунду: 12». */

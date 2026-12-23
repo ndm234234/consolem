@@ -125,6 +125,7 @@ export function Wizard({ draft, keys, domains, words, onCancel, onClose }: Props
                 busy={busy}
                 error={addError}
                 source={source}
+                lost={draft.lost === "serial"}
                 onChange={(values: Partial<Source>) => {
                   adding.reset();
                   editWizard({ source: { ...source, ...values } });

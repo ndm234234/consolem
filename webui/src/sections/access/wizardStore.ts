@@ -1,5 +1,6 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
+import { leaveGuards } from "../../core/draft/leave";
 import type { MessageKey } from "../../core/i18n/languages";
 import { onUser, readPersonal, writePersonal } from "../../core/personal";
 import type { Entry } from "./catalogLink";
@@ -34,6 +35,8 @@ export interface Forms {
     copy?: CopySource;
     /** Группы копии, от которых не отказались */
     groupIds?: string[];
+    /** Пароль вводили: сам он свёрнутое окно не переживает */
+    lost?: boolean;
   };
   catalog: {
     step: number;
@@ -162,8 +165,24 @@ export const WIZARDS: { [K in WizardId]: Spec<Forms[K]> } = {
 export const WIZARD_IDS = Object.keys(WIZARDS) as WizardId[];
 
 const KEY = "cfg.wz.access";
-// Пароль помнит только открытое окно
-const noPassword = (key: string, value: unknown) => (key === "password" || key === "again" ? "" : value);
+/** Шаг «Кому» мастера роли: там вводят пароль нового пользователя */
+const WHO = 2;
+const noPassword = <U extends NewUserForm>(user: U): U => ({ ...user, password: "", again: "" });
+function bareRole({ who, ...role }: Forms["role"]): Forms["role"] {
+  const lost = who.lost === true || who.user.password !== "" || who.user.again !== "";
+  const back = lost && who.mode === "new" && role.step > WHO;
+  return { ...role, ...(back && { step: WHO }), who: { ...who, user: noPassword(who.user), ...(lost && { lost }) } };
+}
+/** Пароль помнит только открытое окно: без него мастер возвращается на шаг, где его вводят. */
+function bare({ role, user, catalog, ...kept }: Kept): Kept {
+  const lost = user && !user.ldap && (user.lost === true || user.password !== "" || user.again !== "");
+  return {
+    ...kept,
+    ...(role && { role: bareRole(role) }),
+    ...(user && { user: { ...noPassword(user), ...(lost && { lost, step: 0 }) } }),
+    ...(catalog && { catalog: { ...catalog, password: "" } }),
+  };
+}
 interface Wizards {
   open: WizardId | null;
   kept: Kept;
@@ -186,8 +205,11 @@ onUser(() => {
   wizards.setState(start());
 });
 wizards.subscribe(({ kept }, was) => {
-  if (kept !== was.kept) writePersonal(KEY, kept, noPassword);
+  // В тексте импорта — пароли и адреса людей: в браузере его нет совсем
+  if (kept !== was.kept) writePersonal(KEY, { ...bare(kept), import: undefined });
 });
+// Закроют вкладку или выйдут — начатое пропадёт
+leaveGuards.add(() => WIZARD_IDS.some((id) => begun(id) !== null));
 export const useWizards = () => useStore(wizards);
 /** Мастер открыт, свёрнут или о нём спрашивают; или предлагают синхронизацию */
 export const useAnyWizard = () => {
@@ -228,11 +250,7 @@ export const resumeWizard = (id: WizardId) => wizards.setState({ open: id, flash
 /** Свернуть: начатое ждёт внизу экрана. */
 export function closeWizard(id: WizardId) {
   if (!begun(id)) keep(id, undefined);
-  wizards.setState(({ kept }) => ({
-    open: null,
-    flash: id,
-    kept: JSON.parse(JSON.stringify(kept, noPassword)) as Kept,
-  }));
+  wizards.setState(({ kept }) => ({ open: null, flash: id, kept: bare(kept) }));
 }
 /** Мастер закончен или брошен. */
 export function dropWizard(id: WizardId) {

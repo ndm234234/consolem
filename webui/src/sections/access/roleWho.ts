@@ -9,6 +9,8 @@ export interface Who {
   userIds: readonly string[];
   user: NewUserForm;
   until: string;
+  /** Пароль нового пользователя вводили: сам он свёрнутое окно не переживает */
+  lost?: boolean;
 }
 export const NO_ONE: Who = { mode: "none", groupIds: [], userIds: [], user: NEW_USER, until: "" };
 /** Сколько людей получит роль: лично и через группы, без повторов. */

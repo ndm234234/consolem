@@ -14,7 +14,7 @@ import { isRecognizer, problemsOf, propertiesOf, type Problem } from "./recogniz
 import { RecognizerFields, RecognizerSwitch } from "./RecognizerFields";
 import { asFields } from "../schema";
 import { pointerPath } from "../../core/draft/draft";
-import { dropObject, editObject, type ObjectDraft } from "./wizard";
+import { dropObject, editObject, needsSecret, type ObjectDraft } from "./wizard";
 
 /** Мастер «Добавить службу»: что добавить, затем сервер и параметры. */
 export function AddService({ draft, onCancel }: { draft: ObjectDraft; onCancel: () => void }) {
@@ -91,7 +91,7 @@ export function AddService({ draft, onCancel }: { draft: ObjectDraft; onCancel: 
       }))}
       valuesOf={valuesOf}
       busy={busy}
-      blocked={full ? t("svc.onlyOne") : !at}
+      blocked={full ? t("svc.onlyOne") : needsSecret(draft) ? t("anew.block.key") : !at}
       onAdd={submit}
       onCancel={onCancel}
     >
@@ -108,6 +108,7 @@ export function AddService({ draft, onCancel }: { draft: ObjectDraft; onCancel: 
       )}
       {full && <div className="nt">{t("svc.allTaken")}</div>}
       <div className="wsec">{t("svc.params", { label: label(kind) })}</div>
+      {draft.lost && <div className="nt">{t("anew.block.key")}</div>}
       <div className="g g-form">
         {recognizer && (
           <RecognizerSwitch

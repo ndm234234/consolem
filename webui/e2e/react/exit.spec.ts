@@ -117,6 +117,27 @@ test("Система без входа из консоли: бездействи
   await theirPage(page);
 });
 
+test("Система без входа из консоли, бездействие с правкой: вопрос браузера консоль на экране не держит", async ({
+  page,
+  stand,
+}) => {
+  await withoutSignIn(page, stand.url);
+  await idleExit(page);
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.type());
+    void d.dismiss();
+  });
+  await page.goto(`${stand.url}${HOME}#node=${SENSOR}`);
+  await page
+    .getByRole("main")
+    .getByLabel(/Время сброса тревоги/)
+    .fill("30");
+  await page.clock.runFor(61_000);
+  await theirPage(page);
+  expect(asked).toEqual([]);
+});
+
 test("Нет ни входа из консоли, ни страницы входа места: консоль говорит о конце сессии, при запуске — «Повторить»", async ({
   page,
   stand,
@@ -166,8 +187,8 @@ test("Есть непримененные правки: «Остаться» —
   await field.fill("30");
   await expect(page.getByText("не применено", { exact: true })).toBeVisible();
   await pressExit(page);
-  const question = page.getByRole("dialog", { name: "Выйти без применения правок?" });
-  await expect(question).toContainText("Неприменённые правки пропадут.");
+  const question = page.getByRole("dialog", { name: "Выйти и сбросить незаконченное?" });
+  await expect(question).toContainText("Неприменённые правки и незаконченные мастера пропадут.");
   await expect(question.getByRole("button")).toHaveText(["Остаться", "Сбросить и выйти"]);
   await question.getByRole("button", { name: "Остаться" }).click();
   await expect(question).toHaveCount(0);
@@ -214,13 +235,35 @@ test("Не применена правка правила: вопрос тот �
   expect(was).not.toBe("9");
   await rate.fill("9");
   await pressExit(page);
-  const question = page.getByRole("dialog", { name: "Выйти без применения правок?" });
+  const question = page.getByRole("dialog", { name: "Выйти и сбросить незаконченное?" });
   await expect(question.getByRole("button")).toHaveText(["Остаться", "Сбросить и выйти"]);
   await question.getByRole("button", { name: "Сбросить и выйти" }).click();
   await expect(signInWindow(page)).toBeVisible();
   await enter(page);
   await openRule();
   await expect(rate).toHaveValue(was);
+});
+
+test("Место со своей страницей входа: перед уходом тот же вопрос, во вкладке ничего не остаётся", async ({
+  page,
+  stand,
+}) => {
+  await withoutSignIn(page, stand.url);
+  const asked: string[] = [];
+  page.on("dialog", (d) => {
+    asked.push(d.type());
+    void d.accept();
+  });
+  await page.goto(`${stand.url}${HOME}#node=${SENSOR}`);
+  await page
+    .getByRole("main")
+    .getByLabel(/Время сброса тревоги/)
+    .fill("30");
+  await pressExit(page);
+  await page.getByRole("dialog").getByRole("button", { name: "Сбросить и выйти" }).click();
+  await theirPage(page);
+  expect(asked).toEqual([]);
+  expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain(SENSOR);
 });
 
 test("Бездействие: консоль закрывает сессию и показывает окно входа", async ({ page, stand }) => {

@@ -2,7 +2,9 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { isRecord } from "../../core/draft/draft";
+import { leaveGuards } from "../../core/draft/leave";
 import { onUser, readPersonal, writePersonal } from "../../core/personal";
+import { isSecretName } from "../../core/secret";
 
 interface From {
   /** Что создают: служба сервера, детектор сервера или единица СКУД */
@@ -19,6 +21,10 @@ export interface ObjectDraft extends From {
   /** Своё имя; null — имя по умолчанию */
   name: string | null;
   values: Record<string, unknown>;
+  /** Поля, которые вид объявил секретными */
+  writeOnly?: readonly string[];
+  /** Черновик из браузера: секретов в нём нет, их надо ввести снова */
+  lost?: boolean;
 }
 interface State {
   open: boolean;
@@ -43,9 +49,21 @@ onUser(() => {
   store.setState(start());
 });
 const hasWork = (draft: ObjectDraft | null) => !!draft?.kind;
-store.subscribe(({ draft }, was) => {
-  if (draft !== was.draft) writePersonal(KEY, hasWork(draft) ? draft : null);
+const hasSecret = ({ values, writeOnly = [] }: ObjectDraft) =>
+  Object.entries(values).some(([name, v]) => !!v && (writeOnly.includes(name) || isSecretName(name)));
+/** Секрет вводили, а после перезагрузки его нет: без него объект не создаём. */
+export const needsSecret = (draft: ObjectDraft) => draft.lost === true && !hasSecret(draft);
+/** Каким черновик видит браузер. */
+const bare = (draft: ObjectDraft): ObjectDraft => ({
+  ...draft,
+  values: Object.fromEntries(Object.entries(draft.values).filter(([name]) => !draft.writeOnly?.includes(name))),
+  lost: draft.lost === true || hasSecret(draft),
 });
+store.subscribe(({ draft }, was) => {
+  if (draft !== was.draft) writePersonal(KEY, draft && hasWork(draft) ? bare(draft) : null);
+});
+// Закроют вкладку или выйдут — начатое пропадёт
+leaveGuards.add(() => hasWork(store.getState().draft));
 
 /** Мастер открыт, свёрнут или о нём спрашивают. */
 export const useObjectBegun = () => useStore(store, (s) => s.open || s.asked !== null || hasWork(s.draft));

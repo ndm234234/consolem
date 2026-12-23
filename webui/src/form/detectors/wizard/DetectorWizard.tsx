@@ -23,6 +23,7 @@ import {
   type WizardDraft,
 } from "./draft";
 import { EndStep } from "./EndStep";
+import { needsWeb } from "./ownRule";
 import { RuleStep } from "./RuleStep";
 import { SetupStep } from "./SetupStep";
 import { useCreate } from "./useCreate";
@@ -160,6 +161,7 @@ function Window({ draft, kind, onDrop }: { draft: WizardDraft; kind: UnitKind; o
     setup: true,
     rule:
       !draft.ruleBroken &&
+      !needsWeb(draft.rule) &&
       (draft.rule.mode !== "custom" || !!draft.rule.own?.steps.length) &&
       (draft.rule.mode === "none" || events.length > 0),
     end: true,

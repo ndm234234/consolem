@@ -1,4 +1,4 @@
-// Общее для всех, кто входит из этого браузера. Личное (черновики, разговоры) — core/personal.ts.
+// Общее для всех, кто входит из этого браузера: живёт и после выхода. Личное (черновики, разговоры) — core/personal.ts.
 
 /** Что лежит в хранилище браузера; нет или не читается — null. */
 export function readStored(key: string): unknown {
@@ -10,10 +10,10 @@ export function readStored(key: string): unknown {
 }
 
 /** Положить в хранилище браузера; null — убрать. */
-export function writeStored(key: string, value: unknown, replace?: (key: string, value: unknown) => unknown) {
+export function writeStored(key: string, value: unknown) {
   try {
     if (value === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(value, replace));
+    else localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // Хранилище закрыто или полно: значение доживёт до перезагрузки
   }

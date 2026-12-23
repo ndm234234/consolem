@@ -118,7 +118,7 @@ test("встроенный сервер: отменённое чтение до 
 
 test("пользователь сменился, пока шёл прежний /me: его поздний ответ не возвращает прежнего", async () => {
   const kept = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
+  vi.stubGlobal("sessionStorage", {
     getItem: (key: string) => kept.get(key) ?? null,
     setItem: (key: string, value: string) => kept.set(key, value),
     removeItem: (key: string) => kept.delete(key),
@@ -139,5 +139,8 @@ test("пользователь сменился, пока шёл прежний 
   await settle();
   writePersonal("cfg.detWizard", 1);
   expect(client.getQueryData(meQuery.queryKey)?.userId).toBe("b");
-  expect([...kept.keys()].filter((key) => key.startsWith("cfg."))).toEqual(["cfg.detWizard@b"]);
+  expect([...kept]).toEqual([
+    ["consolem.personal", "b "],
+    ["cfg.detWizard", "1"],
+  ]);
 });

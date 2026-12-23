@@ -1,6 +1,7 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { learning } from "../core/learn/mode";
+import { onUser, readPersonal, writePersonal } from "../core/personal";
 import { embedded, place, type Place } from "../core/place/place";
 import type { Service } from "../core/api/assistTurn";
 import type { Chat } from "./chat";
@@ -21,25 +22,17 @@ interface Code {
   url: string;
   code: string;
 }
-function savedCode(): Code | null {
-  try {
-    return JSON.parse(sessionStorage.getItem(KEY) ?? "null") as Code | null;
-  } catch {
-    return null;
-  }
-}
-/** Код доступа: до конца вкладки и только для своего адреса. */
+const savedCode = () => readPersonal(KEY) as Code | null;
+/** Код доступа: до выхода или конца вкладки и только для своего адреса. */
 const access = createStore<{ saved: Code | null; wanted: boolean }>(() => ({ saved: savedCode(), wanted: false }));
+onUser(() => {
+  access.setState({ saved: savedCode(), wanted: false });
+});
 
 export function setCode(code: string | null) {
   const saved = code === null ? null : { url: address(), code };
   access.setState({ saved });
-  try {
-    if (saved) sessionStorage.setItem(KEY, JSON.stringify(saved));
-    else sessionStorage.removeItem(KEY);
-  } catch {
-    // Хранилище браузера закрыто: код живёт до перезагрузки
-  }
+  writePersonal(KEY, saved);
 }
 /** Служба просит код. */
 export function wantCode() {

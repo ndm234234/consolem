@@ -123,15 +123,18 @@ test("план выгрузки открывает заказ", async ({ page, o
   await expect(button(page, "Открыть выгрузку")).toBeVisible();
 });
 
-test("отказ модели; пароль не остаётся в браузере", async ({ page, openApp }) => {
+test("отказ модели; пароль и токен не остаются в браузере", async ({ page, openApp }) => {
   await openApp();
   await clickAssistant(page);
   await say(page, `${PLAN} сбой`);
   await expect(dock(page).locator(".asst-msg.err")).toBeVisible();
   await say(page, "смени пароль камеры Главный вход на qwerty123");
-  const saved = await page.evaluate(() => JSON.stringify(localStorage));
-  expect(saved).toContain("consolem.next.assist@");
+  await button(page, "Новый разговор").click();
+  await say(page, "проверь камеры, токен Qw7zz9");
+  const saved = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+  expect(saved).toContain("consolem.next.assist");
   expect(saved).not.toContain("qwerty123");
+  expect(saved).not.toContain("Qw7zz9");
 });
 
 test("файл уходит с просьбой", async ({ page, openApp }) => {

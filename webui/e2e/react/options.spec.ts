@@ -636,11 +636,14 @@ test.describe("лицензии", () => {
     await dialog.getByLabel("Серийный номер", { exact: true }).last().fill("FREE-2026-0003");
     await dialog.getByRole("button", { name: "Активировать ключ" }).click();
     await expect(dialog.getByRole("alert")).toContainText("уже есть в списке ключей");
-    // Закрыли — черновик ждёт внизу, и после перезагрузки тоже
+    // Закрыли — черновик ждёт внизу, и после перезагрузки тоже; серийного номера в браузере нет
     await dialog.getByRole("button", { name: /^Закрыть/ }).click();
+    expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain("FREE-2026-0003");
     await page.reload();
     await page.getByRole("button", { name: "Продолжить" }).click();
-    await expect(dialog.getByLabel("Серийный номер", { exact: true }).last()).toHaveValue("FREE-2026-0003");
+    await expect(dialog.getByLabel("Серийный номер", { exact: true }).last()).toHaveValue("");
+    await expect(dialog.getByText("Ввести серийный номер снова. Черновик не хранит его")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Активировать ключ" })).toBeDisabled();
     await dialog.getByRole("button", { name: "Отмена" }).click();
     await page.getByRole("button", { name: "Не добавлять" }).click();
     await expect(dialog).toHaveCount(0);
