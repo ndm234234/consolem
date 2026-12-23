@@ -63,13 +63,30 @@ export function NewWorkPage({ what, from, gone }: { what: NewWorkKind; from: str
     return p.readOnly || p["x-future"] || value === undefined ? [] : [[name, value] as const];
   });
   const name = source?.name ?? flow?.name;
+  const defaultScenarioLaunchSchema = {
+    type: "object",
+    additionalProperties: true,
+    required: ["request"],
+    properties: {
+      request: {
+        type: "string",
+        title: t("agt.work.defaultRequestField"),
+      },
+    },
+  };
   const first: NewWork = {
     option,
     kind: kind.kind,
     domainId: source?.domainId ?? domainId,
     name: name === undefined ? "" : t("rules.copyName", { name }),
     // Код у каждого свой: копия его не берёт
-    properties: { ...defaults(schema), ...Object.fromEntries(copied), code: "", scenarioId: undefined },
+    properties: {
+      ...defaults(schema),
+      ...Object.fromEntries(copied),
+      ...(what === "scenario" && !source && !flow ? { paramsSchema: defaultScenarioLaunchSchema } : {}),
+      code: "",
+      scenarioId: undefined,
+    },
     secrets: Object.keys(source?.secrets ?? {}),
     content:
       what === "task" ? null : { ...(flow ? contentOf(flow) : emptyRule("work", "")), ...INITIAL_STATE, owner: "" },

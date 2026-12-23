@@ -41,6 +41,7 @@ export function WorkDetailView({
   const [msgText, setMsgText] = useState("");
   const [otherQ, setOtherQ] = useState<string | null>(null);
   const [otherText, setOtherText] = useState("");
+  const [freeAnswers, setFreeAnswers] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
@@ -251,49 +252,80 @@ export function WorkDetailView({
         </div>
       </Card>
 
-      {questions.map((q) => (
-        <div key={q.uid} className="agt-card-item ask">
-          <div className="agt-card-title">{q.title}</div>
-          <p>{q.body}</p>
-          {q.recommendation && (
-            <div className="agt-rec">
-              <b>{t("agt.waiting.preliminary")}</b>
-              {q.recommendation}
-            </div>
-          )}
-          <div className="agt-row">
-            <Button small primary onClick={() => void onAnswerQuestion(q.uid, "agree")}>
-              {t("agt.waiting.agree")}
-            </Button>
-            <Button small onClick={() => setOtherQ(otherQ === q.uid ? null : q.uid)}>
-              {t("agt.waiting.other")}
-            </Button>
+      {questions.map((q) => {
+        const freeVal = freeAnswers[q.uid] ?? "";
+        const submitFree = () => {
+          const val = freeVal.trim();
+          if (!val) return;
+          setFreeAnswers((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== q.uid)));
+          void onAnswerQuestion(q.uid, "other", val);
+        };
+        return (
+          <div key={q.uid} className="agt-card-item ask">
+            <div className="agt-card-title">{q.title}</div>
+            <p>{q.body}</p>
+            {q.recommendation ? (
+              <>
+                <div className="agt-rec">
+                  <b>{t("agt.waiting.preliminary")}</b>
+                  {q.recommendation}
+                </div>
+                <div className="agt-row">
+                  <Button small primary onClick={() => void onAnswerQuestion(q.uid, "agree")}>
+                    {t("agt.waiting.agree")}
+                  </Button>
+                  <Button small onClick={() => setOtherQ(otherQ === q.uid ? null : q.uid)}>
+                    {t("agt.waiting.other")}
+                  </Button>
+                </div>
+                {otherQ === q.uid && (
+                  <div className="agt-inline-answer">
+                    <input
+                      type="text"
+                      value={otherText}
+                      placeholder={t("agt.waiting.otherPlaceholder")}
+                      onChange={(e) => setOtherText(e.target.value)}
+                    />
+                    <Button
+                      small
+                      primary
+                      disabled={!otherText.trim()}
+                      onClick={() => {
+                        const val = otherText.trim();
+                        setOtherQ(null);
+                        setOtherText("");
+                        void onAnswerQuestion(q.uid, "other", val);
+                      }}
+                    >
+                      {t("agt.waiting.sendAnswer")}
+                    </Button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="agt-free-answer">
+                <textarea
+                  rows={3}
+                  value={freeVal}
+                  placeholder={t("agt.waiting.inputPlaceholder")}
+                  onChange={(e) => setFreeAnswers((prev) => ({ ...prev, [q.uid]: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                      e.preventDefault();
+                      submitFree();
+                    }
+                  }}
+                />
+                <div className="agt-row">
+                  <Button small primary disabled={!freeVal.trim()} onClick={submitFree}>
+                    {t("agt.waiting.sendAnswer")}
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
-          {otherQ === q.uid && (
-            <div className="agt-inline-answer">
-              <input
-                type="text"
-                value={otherText}
-                placeholder={t("agt.waiting.otherPlaceholder")}
-                onChange={(e) => setOtherText(e.target.value)}
-              />
-              <Button
-                small
-                primary
-                disabled={!otherText.trim()}
-                onClick={() => {
-                  const val = otherText.trim();
-                  setOtherQ(null);
-                  setOtherText("");
-                  void onAnswerQuestion(q.uid, "other", val);
-                }}
-              >
-                {t("agt.waiting.sendAnswer")}
-              </Button>
-            </div>
-          )}
-        </div>
-      ))}
+        );
+      })}
 
       {work.steps.length > 0 && (
         <Card title={t("agt.work.stepsTitle")}>

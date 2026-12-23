@@ -222,7 +222,7 @@ export function LaunchFields({ unit }: { unit: Unit }) {
       locked={useObjectLocked(unit, "paramsSchema")}
       error={error && errorText(error)}
       empty={t("work.launch.empty")}
-      hint={t("work.launch.hint")}
+      hint={t("agt.work.launchHintWaiting")}
       onChange={(next) => editUnit(unit, PATH, next)}
     />
   );

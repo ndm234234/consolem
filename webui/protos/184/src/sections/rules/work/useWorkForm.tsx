@@ -118,11 +118,7 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
   const sent = Object.fromEntries(
     Object.entries(properties).filter(
       ([key, v]) =>
-        has(key) &&
-        key !== "scenarioId" &&
-        !(isScenario && key === "paramsSchema") &&
-        !(key === "entry" && has("packageId") && !hasPackage) &&
-        !isBlank(v),
+        has(key) && key !== "scenarioId" && !(key === "entry" && has("packageId") && !hasPackage) && !isBlank(v),
     ),
   );
   if (code) sent["code"] = code;
@@ -326,28 +322,27 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
       )}
     </div>
   );
-  const launch: Section | null =
-    !isScenario && paramsSchema
-      ? {
-          id: "launch",
-          title: t("work.paramsTitle"),
-          sum: t("work.fields", { n: launchFields(properties["paramsSchema"]).length }),
-          body: (
-            <LaunchEditor
-              value={properties["paramsSchema"]}
-              error={errorAt("paramsSchema")}
-              empty={t("work.paramsEmpty")}
-              hint={t("work.paramsHint")}
-              onChange={(v) =>
-                setValue(
-                  "paramsSchema",
-                  v === undefined ? { type: "object", additionalProperties: true, properties: {} } : v,
-                )
-              }
-            />
-          ),
-        }
-      : null;
+  const launch: Section | null = paramsSchema
+    ? {
+        id: "launch",
+        title: t(isScenario ? "work.launch" : "work.paramsTitle"),
+        sum: t("work.fields", { n: launchFields(properties["paramsSchema"]).length }),
+        body: (
+          <LaunchEditor
+            value={properties["paramsSchema"]}
+            error={errorAt("paramsSchema")}
+            empty={t(isScenario ? "work.launch.empty" : "work.paramsEmpty")}
+            hint={t(isScenario ? "agt.work.launchHintWaiting" : "work.paramsHint")}
+            onChange={(v) =>
+              setValue(
+                "paramsSchema",
+                v === undefined ? { type: "object", additionalProperties: true, properties: {} } : v,
+              )
+            }
+          />
+        ),
+      }
+    : null;
   return {
     fields,
     /** Прочие группы полей вида */
@@ -368,9 +363,7 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
         ...(needPackageOrAi ? [t("agt.work.needPackageOrAi")] : []),
         ...required.map(([key, p]) => t("work.need.field", { name: fieldText.label(key, p) })),
       ],
-      launch: isScenario
-        ? []
-        : emptyChoices(sent["paramsSchema"]).map((f) => t("work.paramNoOptions", { name: f.title || f.code })),
+      launch: emptyChoices(sent["paramsSchema"]).map((f) => t("work.paramNoOptions", { name: f.title || f.code })),
     },
     error,
     clear,

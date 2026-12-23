@@ -375,6 +375,24 @@
   font: inherit;
 }
 
+.agt-free-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-block-start: 6px;
+}
+
+.agt-free-answer textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-control);
+  background: var(--one-control-bg);
+  color: var(--tx);
+  font: inherit;
+  resize: vertical;
+}
+
 .agt-details {
   border: 1px solid var(--ln);
   border-radius: var(--one-radius-container);
