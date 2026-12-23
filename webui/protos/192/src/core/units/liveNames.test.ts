@@ -152,6 +152,14 @@ describe("имена других объектов", () => {
     expect(reads).toEqual([PATH[0]]);
   });
 
+  test("объект правила удалили — читаем снова: правилу нужен другой; удалили чужой — нет", async () => {
+    const { reads, event } = setup(RULES);
+    await event("entity.deleted", { entityId: "other", kind: "camera" });
+    expect(reads).toEqual([]);
+    await event("entity.deleted", { entityId: "c2", kind: "camera" });
+    expect(reads).toEqual([RULES[0]]);
+  });
+
   test("имена с закрытого экрана помечены: прочитаем, когда откроют", async () => {
     const { client, reads, event } = setup();
     client.setQueryData(...NAMES);

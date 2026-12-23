@@ -41,6 +41,8 @@ test("переменные экспорта — только в экспорте
 });
 test("группа — из каталога системы", () => {
   expect(all.map(varGroup)).toEqual(["main", "source", "time", "event", "event", "export", "check"]);
+  // Система не сказала о переменной ничего
+  expect(varGroup(make("site"))).toBe("main");
 });
 test("переменная без значения в этом месте названа один раз, незнакомая — нет", () => {
   expect(misfits("{plate} {plate} {камера} {dateTime@%Y@} {нет}", all, place(["motion"]))).toEqual(["plate"]);

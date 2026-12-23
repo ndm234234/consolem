@@ -79,7 +79,14 @@ function StepRows({ fields, ...props }: Props & { fields: readonly StepField[] }
   const word = useWord();
   const key = stepKey(step);
   const more = fields.filter((f) => f.more);
-  const [open, setOpen] = useState(() => more.some((f) => !isBlank(values[f.id])));
+  const filled = more.some((f) => !isBlank(values[f.id]));
+  const [open, setOpen] = useState(filled);
+  // «Отменить правку» вернула значение — человек его видит
+  const [was, setWas] = useState(filled);
+  if (was !== filled) {
+    setWas(filled);
+    if (filled) setOpen(true);
+  }
   const via = VIA[key];
   const line = via && <MailVia kind={via} notifier={str(values["notifier"])} />;
   const row = (f: StepField) => (
@@ -168,10 +175,10 @@ function StepInput({ field, row = false, step, values, onChange, ...ctx }: Input
       return (
         <UnitPick
           label={name}
-          schema={limits ?? {}}
+          schema={{ ...(field.ref && { "x-ref": field.ref }), ...limits }}
           value={str(value)}
           empty={word(`rules.paramEmpty.${key}.${id}`, word(`rules.paramEmpty.${id}`, "—"))}
-          gone={words.missing.has(str(value))}
+          gone={words.gone(str(value))}
           onChange={set}
         />
       );

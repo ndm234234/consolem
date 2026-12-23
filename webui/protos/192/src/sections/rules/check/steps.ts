@@ -15,7 +15,7 @@ import {
   type UnitStep,
 } from "../model";
 import { declaredFields, limitError, limitValues } from "../limits";
-import { isUntil, STEPS } from "../stepTable";
+import { isUntil, STEPS, unitFields } from "../stepTable";
 import { isJump, isLoop } from "../work/flow";
 import { acsRelayNames } from "../acsRelay";
 import { isEventRef } from "../editor/eventRef";
@@ -190,18 +190,29 @@ function copyProblem({ params, target }: UnitStep, name: string, { t }: Tools): 
   const cameras = params["cameraIds"];
   return Array.isArray(cameras) && !cameras.length ? t("rules.bad.copyCameras", { name }) : "";
 }
-function recordProblem(c: RuleContent, { params: p }: UnitStep, name: string, tools: Tools): string {
-  const { t, text, words } = tools;
-  const { duration, minutes } = p;
+/** События конца у команды камеры: запись, экспорт */
+function endsProblem(p: Values, required: boolean, { t, text, words }: Tools): string {
   const ends = (Array.isArray(p["endEvents"]) ? p["endEvents"] : []) as { event: string; deviceId?: string }[];
-  if (duration === "endEvent" && !ends.length) return t("rules.bad.ends");
-  if (isUntil(duration))
-    for (const e of ends) {
-      const option = eventOf(words.events, e);
-      // Камеры у такого события не бывает: «камера шага» ему не подходит
-      if (option && !e.deviceId && !option.kinds.some((k) => words.noun([k]) === "camera"))
-        return t("rules.bad.endObject", { event: text(option.event.label) });
-    }
+  if (required && !ends.length) return t("rules.bad.ends");
+  return first(ends, (e) => {
+    const option = eventOf(words.events, e);
+    // Камеры у такого события не бывает: «камера шага» ему не подходит
+    return option && !e.deviceId && !option.kinds.some((k) => words.noun([k]) === "camera")
+      ? t("rules.bad.endObject", { event: text(option.event.label) })
+      : "";
+  });
+}
+/** Экспорт до расписания или до события: сервер без них правило не включит */
+function exportProblem({ params: p }: UnitStep, name: string, tools: Tools): string {
+  if (p["until"] === "endEvent") return endsProblem(p, true, tools);
+  const lost = p["until"] === "schedule" && !tools.schedules.some((s) => s.id === p["scheduleId"]);
+  return lost ? tools.t("rules.bad.field", { name, field: tools.t("rules.cond.time") }) : "";
+}
+function recordProblem(c: RuleContent, { params: p }: UnitStep, name: string, tools: Tools): string {
+  const { t } = tools;
+  const { duration, minutes } = p;
+  const ends = isUntil(duration) ? endsProblem(p, duration === "endEvent", tools) : "";
+  if (ends) return ends;
   if ((duration === "min" || duration === "minOrEvent") && !(Number(minutes) > 0))
     return t("rules.bad.minutes", { name });
   return duration === "event" && !hasEnd(c, tools) ? t("rules.bad.recordEnd") : "";
@@ -211,10 +222,10 @@ function goneProblem(s: Action, name: string, { t, text, word, kinds, reference,
   const key = keyOf(s);
   const values = valuesOf(s);
   const fields = declaredFields(kinds, reference, s, isUnitStep(s) ? words.targetKind(s.target) : undefined);
-  return first(fields, ([id, schema]) => {
+  return first(unitFields(key, values), (id) => {
     const value = values[id];
-    if (!schema["x-ref"] || typeof value !== "string" || !words.missing.has(value)) return "";
-    const own = text(schema["x-label"]) || id;
+    if (typeof value !== "string" || !words.gone(value)) return "";
+    const own = text(fields.find(([x]) => x === id)?.[1]["x-label"]) || id;
     return t("rules.bad.fieldGone", { name, field: word(`rules.param.${key}.${id}`, word(`rules.param.${id}`, own)) });
   });
 }
@@ -261,6 +272,7 @@ function unitProblem(c: RuleContent, s: UnitStep, name: string, tools: Tools): s
   if (noSource(c, s.target, own, tools)) return t("rules.bad.source", { name });
   if (s.action === "unit") return unitParamsProblem(c, s, name, tools);
   if (s.action === "record") return recordProblem(c, s, name, tools);
+  if (s.action === "export") return exportProblem(s, name, tools);
   if (s.action === "scan" && !Number(p["beforeSec"] ?? 60) && !Number(p["afterSec"] ?? 60))
     return t("rules.bad.scan", { name });
   return "";

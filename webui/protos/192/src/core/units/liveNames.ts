@@ -62,8 +62,8 @@ export function nameNews(client: QueryClient, batch: readonly StreamMessage[]): 
     if (root === "units" && what === "found") return aboveIn(query.state.data).some(touched) ? "all" : null;
     // Карточку объекта читают по его событию, ref — выбор в поле
     if (root === "unit" || !(isNamed(query) || root === "ref")) return null;
-    // Имя удалённого ещё нужно: им отчёт называет, что удалили
-    const stale = root === "names" ? (uid: string) => edited.has(uid) : touched;
+    // Имя удалённого ещё нужно: им отчёт называет, что удалили. Правилу нужно другое: объекта больше нет, и шаг — с ошибкой
+    const stale = root === "names" && what !== "rules" ? (uid: string) => edited.has(uid) : touched;
     return namedIn(query.state.data).some(([uid]) => stale(uid)) ? "all" : null;
   };
 }

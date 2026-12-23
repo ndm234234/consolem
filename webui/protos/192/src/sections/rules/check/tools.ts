@@ -46,6 +46,7 @@ export interface Tools {
     | "event"
     | "eventKinds"
     | "events"
+    | "gone"
     | "inside"
     | "missing"
     | "noun"

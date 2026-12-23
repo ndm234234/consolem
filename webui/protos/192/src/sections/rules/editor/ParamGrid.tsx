@@ -96,7 +96,7 @@ export function ParamGrid({ fields, required, values, action, onChange, ...ctx }
                   schema={schema}
                   value={text(values[name])}
                   empty={empty}
-                  gone={words.missing.has(text(values[name]))}
+                  gone={words.gone(text(values[name]))}
                   onChange={(v) => set(name, v)}
                 />
               </div>

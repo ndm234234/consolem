@@ -1,3 +1,5 @@
+import type { FieldSchema } from "../../form/schema";
+
 /** Чем задаётся поле шага. */
 type FieldType =
   | "enum"
@@ -26,6 +28,8 @@ export interface StepField {
   on?: (values: Values) => boolean;
   /** Редкое поле: стоит под «Ещё параметры» */
   more?: true;
+  /** Какие объекты выбирают, если система этого не назвала: до 0.108.0 у полей письма описания нет */
+  ref?: NonNullable<FieldSchema["x-ref"]>;
 }
 interface StepDesc {
   group: StepGroup;
@@ -48,7 +52,12 @@ const text = field("text");
 const pick = field("enum");
 const template = field("template");
 const role = field("role")("roleId");
-const unit = field("unit");
+const unit = (id: string, ref: NonNullable<StepField["ref"]>, more: More = {}): StepField =>
+  field("unit")(id, { ref, ...more });
+const CAMERA = { implements: ["vms.camera/1"] };
+const ARCHIVE = { implements: ["vms.archive/1"] };
+const AGENT = { kinds: ["export"] };
+const SPEAKER = { implements: ["vms.talk/1"] };
 const optional = { optional: true };
 const event = { optional: true, on: (v: Values) => v["period"] === "event" };
 const list = (...options: string[]): More => ({ optional: true, options });
@@ -58,11 +67,11 @@ const hasVideo = (v: Values) => v["attach"] === "video";
 /** Вложение письма и push: одни и те же поля. Частые — сразу, редкие — под «Ещё параметры» */
 const ATTACH: readonly StepField[] = [
   pick("attach", list("none", "snapshot", "video")),
-  unit("attachCameraId", { optional: true, on: hasAttach }),
+  unit("attachCameraId", CAMERA, { optional: true, on: hasAttach }),
   text("videoSec", { optional: true, on: hasVideo }),
   text("videoOffsetSec", { optional: true, on: hasVideo, more: true }),
-  unit("attachArchive", { optional: true, on: hasVideo, more: true }),
-  unit("exportAgent", { optional: true, on: hasAttach, more: true }),
+  unit("attachArchive", ARCHIVE, { optional: true, on: hasVideo, more: true }),
+  unit("exportAgent", AGENT, { optional: true, on: hasAttach, more: true }),
   field("flag")("oneLetter", { optional: true, on: hasAttach, more: true }),
 ];
 
@@ -126,12 +135,18 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
   "ntf.email": {
     group: "notify",
     rows: true,
-    fields: [unit("notifier", optional), text("to"), template("subject"), template("body", optional), ...ATTACH],
+    fields: [
+      unit("notifier", { kinds: ["email"] }, optional),
+      text("to"),
+      template("subject"),
+      template("body", optional),
+      ...ATTACH,
+    ],
   },
   "ntf.sms": {
     group: "notify",
     rows: true,
-    fields: [unit("notifier", optional), text("to"), template("text")],
+    fields: [unit("notifier", { kinds: ["sms"] }, optional), text("to"), template("text")],
   },
   "ntf.push": {
     group: "notify",
@@ -156,7 +171,7 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
     ],
   },
   "client.sound": { group: "notify", fields: [text("file"), role] },
-  "client.voice": { group: "notify", rows: true, fields: [role, unit("speakerId", optional)] },
+  "client.voice": { group: "notify", rows: true, fields: [role, unit("speakerId", SPEAKER, optional)] },
   "client.view": {
     group: "operator",
     start: { view: "select" },
@@ -167,7 +182,7 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
   "client.sound.stop": { group: "notify", fields: [role] },
   // Запись в журнал: текст с подстановками и важность из схемы (прототип 177)
   "journal.write": { group: "notify", fields: [template("text"), pick("level", optional)] },
-  "client.voice.stop": { group: "notify", rows: true, fields: [role, unit("speakerId", optional)] },
+  "client.voice.stop": { group: "notify", rows: true, fields: [role, unit("speakerId", SPEAKER, optional)] },
   // Команда единицы СКУД, охраны или АСУ ТП — своя группа (прототип 177)
   unit: { group: "access", fields: [field("operation")("operation")] },
   output: {
@@ -234,6 +249,11 @@ export function dropHidden(key: string, values: Values): Record<string, unknown>
   const hidden = new Set((STEPS[key]?.fields ?? []).filter((f) => f.on && !f.on(values)).map((f) => f.id));
   return Object.fromEntries(Object.entries(values).filter(([id]) => !hidden.has(id)));
 }
+/** Видимые поля шага, где выбирают объект: оповещатель, агент экспорта, камера или архив вложения, динамик */
+export const unitFields = (key: string, values: Values): string[] =>
+  key === "export"
+    ? ["exportAgent", "archive"]
+    : (STEPS[key]?.fields ?? []).filter((f) => f.type === "unit" && (f.on?.(values) ?? true)).map((f) => f.id);
 export const isUntil = (duration: unknown) => duration === "endEvent" || duration === "minOrEvent";
 /** Поля, где набирают число */
 export const NUMBERS = new Set([

@@ -22,11 +22,13 @@ export const varGroup = (v: Var): VarGroup => {
   if (v.checks) return "check";
   if (v.actions) return "export";
   if (v.events) return "event";
-  return v.kinds ? "source" : "time";
+  if (v.kinds) return "source";
+  return v.format ? "time" : "main";
 };
 
 /** Есть ли у переменной значение в этом месте. Событий несколько — хватает одного подходящего. */
 export function varFits(v: Var, { content, words, action, checks }: VarPlace): boolean {
+  // Есть и у правила без события: его запускает другое правило, и событие тогда — от того правила
   if (MAIN_VARS.test(v.name)) return true;
   if (v.checks) return v.checks.some((c) => checks.includes(c));
   if (v.actions) return action !== undefined && v.actions.includes(action);

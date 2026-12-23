@@ -26,8 +26,10 @@ export function useFill(fire: RuleFire | undefined, ruleName: string, words: Rul
   const t = useT();
   const intl = useIntl();
   const { kinds } = useSystem();
-  const [event] = fire?.events ?? [];
-  const device = useUnits(event?.deviceId ? [event.deviceId] : []).get(event?.deviceId ?? "");
+  // Событий несколько — сервер берёт код последнего, а объект первого
+  const event = fire?.events.at(-1);
+  const source = fire?.sourceDeviceIds[0] ?? "";
+  const device = useUnits(source ? [source] : []).get(source);
   const parent = useUnits(device?.parentId ? [device.parentId] : []).get(device?.parentId ?? "");
   const isCamera = (kind: string | undefined) =>
     kind !== undefined && !!kinds.get(kind)?.implements?.includes("vms.camera/1");
@@ -36,7 +38,7 @@ export function useFill(fire: RuleFire | undefined, ruleName: string, words: Rul
   const values = fire
     ? [
         camera ?? t("rules.noCamera"),
-        event?.deviceId ?? "",
+        source,
         // У события СКУД (unit) слово называет его шаблон
         event?.event === "unit"
           ? words.event({ ...event, ...(device && { kinds: [device.kind] }) })
