@@ -38,10 +38,11 @@ export function formatNumber(n: number, maxFrac = 1): string {
 }
 
 export function formatCompactNumber(n: number): string {
-  const abs = Math.abs(n);
-  if (abs >= 1_000_000) return `${formatNumber(n / 1_000_000, 1)}M`;
-  if (abs >= 1_000) return `${formatNumber(n / 1_000, 1)}k`;
-  return formatNumber(n, 1);
+  const clean = Math.abs(n) < 1e-9 ? 0 : n;
+  const abs = Math.abs(clean);
+  if (abs >= 1_000_000) return `${formatNumber(clean / 1_000_000, 1)}M`;
+  if (abs >= 1_000) return `${formatNumber(clean / 1_000, 1)}k`;
+  return formatNumber(clean, 1);
 }
 
 export function formatCellValue(
@@ -222,23 +223,32 @@ function BarChartView({
     return <p className="sub">{t("agt.doc.noData")}</p>;
   }
 
+  let minVal = 0;
+  let maxVal = 0;
+  for (const row of rows) {
+    for (const col of yCols) {
+      const n = asNumeric(row.values[col.key]) ?? 0;
+      if (n < minVal) minVal = n;
+      if (n > maxVal) maxVal = n;
+    }
+  }
+  const rawRange = maxVal - minVal;
+  const pad = rawRange > 0 ? rawRange * 0.12 : 1;
+  const low = minVal < 0 ? minVal - pad : 0;
+  const high = maxVal > 0 ? maxVal + pad : minVal < 0 ? 0 : 1;
+  const span = high - low || 1;
+
   const width = 640;
   const height = 230;
-  const padStart = 58;
+  const padStart = low < 0 ? 64 : 58;
   const padEnd = 16;
   const padTop = 14;
   const padBottom = 34;
   const plotW = width - padStart - padEnd;
   const plotH = height - padTop - padBottom;
+  const yAt = (v: number) => padTop + plotH - ((v - low) / span) * plotH;
+  const zeroY = yAt(0);
 
-  let maxVal = 0;
-  for (const row of rows) {
-    for (const col of yCols) {
-      const n = asNumeric(row.values[col.key]) ?? 0;
-      if (n > maxVal) maxVal = n;
-    }
-  }
-  const ceiling = maxVal > 0 ? maxVal * 1.12 : 1;
   const ticks = [0, 0.25, 0.5, 0.75, 1];
   const groupW = plotW / rows.length;
   const innerPad = Math.min(18, groupW * 0.16);
@@ -257,23 +267,27 @@ function BarChartView({
       >
         {ticks.map((frac) => {
           const y = padTop + plotH * (1 - frac);
-          const val = ceiling * frac;
+          const val = low + span * frac;
           return (
             <g key={frac}>
-              <line
-                x1={padStart}
-                x2={width - padEnd}
-                y1={y}
-                y2={y}
-                stroke="var(--ln)"
-                strokeDasharray={frac === 0 ? undefined : "3 3"}
-              />
+              <line x1={padStart} x2={width - padEnd} y1={y} y2={y} stroke="var(--ln)" strokeDasharray="3 3" />
               <text x={padStart - 8} y={y + 4} textAnchor="end" className="dash-svg-label">
                 {formatCompactNumber(val)}
               </text>
             </g>
           );
         })}
+
+        <line
+          x1={padStart}
+          x2={width - padEnd}
+          y1={zeroY}
+          y2={zeroY}
+          stroke="var(--mu)"
+          opacity={0.55}
+          strokeWidth={1.2}
+          data-zero-line="true"
+        />
 
         {rows.map((row, ri) => {
           const xLabel = String(row.values[xCol.key] ?? ri + 1);
@@ -282,10 +296,12 @@ function BarChartView({
           return (
             <g key={row.id}>
               {yCols.map((col, si) => {
-                const num = Math.max(0, asNumeric(row.values[col.key]) ?? 0);
-                const h = (num / ceiling) * plotH;
+                const num = asNumeric(row.values[col.key]) ?? 0;
+                if (num === 0) return null;
+                const rawY = yAt(num);
+                const y = num > 0 ? rawY : zeroY;
+                const h = Math.max(1, num > 0 ? zeroY - rawY : rawY - zeroY);
                 const x = groupX + si * (barW + barGap);
-                const y = padTop + plotH - h;
                 const color = SERIES_COLORS[si % SERIES_COLORS.length];
                 const formatted = formatCellValue(
                   row.values[col.key],
@@ -295,16 +311,7 @@ function BarChartView({
                   t("agt.common.none"),
                 );
                 return (
-                  <rect
-                    key={col.key}
-                    x={x}
-                    y={y}
-                    width={barW}
-                    height={Math.max(1, h)}
-                    rx={3}
-                    fill={color}
-                    opacity={0.9}
-                  >
+                  <rect key={col.key} x={x} y={y} width={barW} height={h} rx={3} fill={color} opacity={0.9}>
                     <title>{`${xLabel} · ${col.label}: ${formatted}`}</title>
                   </rect>
                 );
@@ -344,15 +351,6 @@ function LineChartView({
     return <p className="sub">{t("agt.doc.noData")}</p>;
   }
 
-  const width = 640;
-  const height = 220;
-  const padStart = 54;
-  const padEnd = 20;
-  const padTop = 16;
-  const padBottom = 34;
-  const plotW = width - padStart - padEnd;
-  const plotH = height - padTop - padBottom;
-
   let minVal = Number.POSITIVE_INFINITY;
   let maxVal = Number.NEGATIVE_INFINITY;
   for (const row of rows) {
@@ -368,13 +366,27 @@ function LineChartView({
     minVal = 0;
     maxVal = 1;
   }
-  const low = Math.min(0, minVal);
-  const high = maxVal === low ? low + 1 : maxVal + (maxVal - low) * 0.12;
-  const span = high - low;
+  const baseLow = Math.min(0, minVal);
+  const baseHigh = Math.max(0, maxVal);
+  const rawRange = baseHigh - baseLow;
+  const pad = rawRange > 0 ? rawRange * 0.12 : 1;
+  const low = minVal < 0 ? minVal - pad : 0;
+  const high = maxVal > 0 ? maxVal + pad : minVal < 0 ? 0 : 1;
+  const span = high - low || 1;
+
+  const width = 640;
+  const height = 220;
+  const padStart = low < 0 ? 64 : 54;
+  const padEnd = 20;
+  const padTop = 16;
+  const padBottom = 34;
+  const plotW = width - padStart - padEnd;
+  const plotH = height - padTop - padBottom;
   const ticks = [0, 0.25, 0.5, 0.75, 1];
   const xAt = (idx: number) =>
     rows.length === 1 ? padStart + plotW / 2 : padStart + (idx / (rows.length - 1)) * plotW;
   const yAt = (v: number) => padTop + plotH - ((v - low) / span) * plotH;
+  const zeroY = yAt(0);
 
   return (
     <div className="dash-chart-wrap">
@@ -396,7 +408,7 @@ function LineChartView({
                 y1={y}
                 y2={y}
                 stroke="var(--ln)"
-                strokeDasharray={frac === 0 ? undefined : "3 3"}
+                strokeDasharray={low < 0 || frac !== 0 ? "3 3" : undefined}
               />
               <text x={padStart - 8} y={y + 4} textAnchor="end" className="dash-svg-label">
                 {formatCompactNumber(val)}
@@ -404,6 +416,19 @@ function LineChartView({
             </g>
           );
         })}
+
+        {low < 0 && high > 0 && (
+          <line
+            x1={padStart}
+            x2={width - padEnd}
+            y1={zeroY}
+            y2={zeroY}
+            stroke="var(--mu)"
+            opacity={0.55}
+            strokeWidth={1.2}
+            data-zero-line="true"
+          />
+        )}
 
         {yCols.map((col, si) => {
           const color = SERIES_COLORS[si % SERIES_COLORS.length];

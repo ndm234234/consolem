@@ -14,7 +14,8 @@ import {
   resetDocumentDemoStore,
 } from "./api";
 import { DocumentMarkdown, splitDocumentMarkdown } from "./DocumentMarkdown";
-import type { Document } from "./types";
+import { DocumentViewBlock, formatCompactNumber } from "./DocumentViews";
+import type { Document, DocumentTable } from "./types";
 
 const MESSAGES = agtRu as Record<string, string>;
 
@@ -178,5 +179,94 @@ describe("Documents demo store CRUD", () => {
     expect(deleted).toEqual({ deleted: true, id: created.id });
     const remaining = await listDocuments();
     expect(remaining.some((d) => d.id === created.id)).toBe(false);
+  });
+});
+
+describe("DocumentViews negative and mixed +/- charts", () => {
+  const cashflowTable: DocumentTable = {
+    id: "cashflow",
+    name: "Денежный поток",
+    columns: [
+      { key: "period", label: "Период", type: "text" },
+      { key: "net", label: "Чистый поток", type: "currency", unit: "₽" },
+    ],
+    rows: [
+      { id: "r1", created_at: 1, values: { period: "W1", net: 300_000 } },
+      { id: "r2", created_at: 2, values: { period: "W2", net: -150_000 } },
+      { id: "r3", created_at: 3, values: { period: "W3", net: 0 } },
+    ],
+  };
+
+  test("formatCompactNumber компактно форматирует отрицательные числа и не выводит -0", () => {
+    expect(formatCompactNumber(-150_000)).toMatch(/^[-−]150k$/);
+    expect(formatCompactNumber(-1_486_150)).toMatch(/^[-−]1[.,]5M$/);
+    expect(formatCompactNumber(-0)).toBe("0");
+  });
+
+  test("BarChartView строит отрицательные столбцы вниз от нулевой линии и пропускает 0", () => {
+    const html = renderToStaticMarkup(
+      <IntlProvider locale="ru" messages={MESSAGES}>
+        <DocumentViewBlock
+          table={cashflowTable}
+          view={{
+            id: "cf-bar",
+            title: "Поток по неделям",
+            table_id: "cashflow",
+            kind: "bar",
+            x_column: "period",
+            y_columns: ["net"],
+          }}
+        />
+      </IntlProvider>,
+    );
+    const zeroMatch = /y1="([0-9.]+)"[^>]*data-zero-line="true"/.exec(html);
+    expect(zeroMatch).not.toBeNull();
+    const zeroY = Number(zeroMatch?.[1]);
+
+    const rects = [...html.matchAll(/<rect[^>]*y="([0-9.]+)"[^>]*height="([0-9.]+)"[^>]*><title>([^<]+)<\/title>/g)];
+    // r3 === 0 пропускается -> ровно 2 столбца
+    expect(rects).toHaveLength(2);
+    const posBar = rects[0];
+    const negBar = rects[1];
+    expect(Number(posBar?.[1])).toBeLessThan(zeroY);
+    expect(Number(posBar?.[2])).toBeGreaterThan(10);
+    expect(posBar?.[3]).toContain("W1");
+
+    expect(Number(negBar?.[1])).toBeCloseTo(zeroY, 2);
+    expect(Number(negBar?.[2])).toBeGreaterThan(10);
+    expect(negBar?.[3]).toContain("W2");
+    expect(negBar?.[3]).toMatch(/[-−]150/);
+  });
+
+  test("LineChartView рисует нулевую линию и оставляет запас снизу для отрицательных точек", () => {
+    const html = renderToStaticMarkup(
+      <IntlProvider locale="ru" messages={MESSAGES}>
+        <DocumentViewBlock
+          table={cashflowTable}
+          view={{
+            id: "cf-line",
+            title: "Тренд потока",
+            table_id: "cashflow",
+            kind: "line",
+            x_column: "period",
+            y_columns: ["net"],
+          }}
+        />
+      </IntlProvider>,
+    );
+    const zeroMatch = /y1="([0-9.]+)"[^>]*data-zero-line="true"/.exec(html);
+    expect(zeroMatch).not.toBeNull();
+    const zeroY = Number(zeroMatch?.[1]);
+
+    const circles = [...html.matchAll(/<circle[^>]*cy="([0-9.]+)"[^>]*><title>([^<]+)<\/title>/g)];
+    expect(circles).toHaveLength(3);
+    const posCy = Number(circles[0]?.[1]);
+    const negCy = Number(circles[1]?.[1]);
+    const zeroCy = Number(circles[2]?.[1]);
+    expect(posCy).toBeLessThan(zeroY);
+    expect(negCy).toBeGreaterThan(zeroY);
+    // plot bottom = 220 - 34 = 186; точка имеет запас снизу
+    expect(negCy).toBeLessThan(180);
+    expect(zeroCy).toBeCloseTo(zeroY, 2);
   });
 });
