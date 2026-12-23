@@ -35,6 +35,9 @@ import { pageOption, pagePlace, parseSeed, type NewStart } from "../../core/nav/
 import { useRuleActions } from "./useRuleActions";
 import { dropDraft, view } from "./view";
 import { useRuleWords } from "./words";
+import { UndoContext } from "./Undo";
+import type { Moment } from "./history";
+import { useSteps } from "./useSteps";
 import { FAILED } from "./editor/FailRule";
 import { unitQuery } from "../../core/units/queries";
 
@@ -128,10 +131,19 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
   const { save, error, clearError } = useSave();
   const act = useAct();
   const { undoCreate } = useRuleActions();
+  const back = (moment: Moment) => {
+    clearError();
+    setAuto(moment.auto ?? auto);
+    setEdited(moment.content);
+  };
+  const steps = useSteps(option, { content: edited, auto }, back, tab === "cfg" || tab === "pass");
   const edit = (next: RuleContent) => {
     clearError();
-    if (next.name !== content.name) setAuto(false);
-    setEdited(next.serverId === content.serverId ? { ...next, serverId: edited.serverId } : next);
+    const named = next.name !== content.name;
+    const made = next.serverId === content.serverId ? { ...next, serverId: edited.serverId } : next;
+    steps.note({ content: made, auto: auto && !named });
+    if (named) setAuto(false);
+    setEdited(made);
   };
   // Расписания «только здесь» завели раньше правила: теперь у них есть владелец
   const ownSchedules = async ({ id, conditions }: Rule) => {
@@ -177,7 +189,7 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
     else dropDraft();
   };
   return (
-    <>
+    <UndoContext value={steps}>
       <PageHead
         title={
           <span className="rl-h1" title={content.name}>
@@ -245,7 +257,7 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
         creating
       />
       {testing && <TestDialog ruleId={null} content={content} drafted fires={[]} onClose={() => setTesting(false)} />}
-    </>
+    </UndoContext>
   );
 }
 

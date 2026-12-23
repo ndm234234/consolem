@@ -3,7 +3,9 @@ import { useT } from "../../../core/i18n/I18n";
 import { useNav } from "../../../core/nav/nav";
 import { scrollPage } from "../../../ui/arrive";
 import { Segment } from "../parts";
+import { UndoButtons } from "../Undo";
 import { useView, view, type Look } from "../view";
+import "./edit.css";
 
 function LookSegment(props: { label: string; value: Look; onChange: (look: Look) => void }) {
   const t = useT();
@@ -35,13 +37,17 @@ export function RuleLook() {
   return (
     <div className="rch-bar" ref={useLinked()}>
       <span className="rch-bar-t">{t("rules.flow")}</span>
-      <FlowSegment />
+      <span className="rch-tools">
+        <UndoButtons />
+        <FlowSegment />
+      </span>
     </div>
   );
 }
 /** Переключатель в заголовке секции «Ход сценария». */
 export const FlowLook = () => (
-  <div ref={useLinked()}>
+  <div className="rch-tools" ref={useLinked()}>
+    <UndoButtons />
     <FlowSegment />
   </div>
 );

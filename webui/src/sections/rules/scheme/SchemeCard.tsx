@@ -2,12 +2,14 @@ import type { Rule, RuleContent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { systemKey } from "../catalog";
 import { allSteps, contentOf, isScenario, isSystemStep } from "../model";
-import { useLists } from "../queries";
+import { useLists, useReference } from "../queries";
 import { useProblems } from "../ruleIssue";
 import { useTimeCondition } from "../useTimeCondition";
 import type { RuleWords } from "../words";
 import { ruleScheme } from "./fromRule";
 import { Scheme } from "./Scheme";
+import { SchemeEditor } from "./SchemeEditor";
+import type { StepContext } from "../editor/context";
 
 interface Props {
   content: RuleContent;
@@ -16,8 +18,10 @@ interface Props {
   words: RuleWords;
   /** Отказы сервера о событиях, условиях и действиях: их карточек на экране нет */
   errors: readonly string[];
+  /** Ход правят на схеме. Нет — она только показывает */
+  edit?: (StepContext & { onChange: (content: RuleContent) => void }) | undefined;
 }
-/** Схема вместо карточек «Если», «При условии» и «То». Только показывает: правят список. */
+/** Схема вместо карточек «Если», «При условии» и «То». */
 export function SchemeCard(props: Props) {
   const t = useT();
   return (
@@ -28,11 +32,12 @@ export function SchemeCard(props: Props) {
     </section>
   );
 }
-export function SchemeBody({ content, rule, words, errors }: Props) {
+export function SchemeBody({ content, rule, words, errors, edit }: Props) {
   const t = useT();
   const { rules, modes } = useLists();
   const check = useProblems(words, [content]);
   const time = useTimeCondition(words);
+  const condAny = useReference()?.ruleFeatures?.includes("condAny") ?? false;
   const id = rule?.id;
   const runs = (r: Rule) =>
     allSteps(r.steps).some((s) => isSystemStep(s) && systemKey(s) === "rule.runrule" && s.ruleId === id);
@@ -44,6 +49,7 @@ export function SchemeBody({ content, rule, words, errors }: Props) {
     problems: check.items(content, id ?? null),
     callers: id === undefined ? [] : rules.filter((r) => r.id !== id && runs(r)),
     modes: id === undefined ? [] : modes.filter((m) => !m.off?.all && m.off?.ruleIds.includes(id)),
+    edit: edit && { condAny },
   });
   return (
     <>
@@ -52,11 +58,23 @@ export function SchemeBody({ content, rule, words, errors }: Props) {
           {text}
         </div>
       ))}
-      <div className="rch">
-        <Scheme items={items} />
-      </div>
+      {edit ? (
+        <SchemeEditor {...edit} rule={rule}>
+          <div className="rch">
+            <Scheme items={items} />
+          </div>
+        </SchemeEditor>
+      ) : (
+        <div className="rch">
+          <Scheme items={items} />
+        </div>
+      )}
       {isScenario(content) && <p className="sub rch-note">{t("rules.work.hint")}</p>}
-      <p className="sub rch-note">{t(isScenario(content) ? "rules.work.note" : "rules.flow.note")}</p>
+      {!(edit && isScenario(content)) && (
+        <p className="sub rch-note">
+          {t(edit ? "rules.flow.editNote" : isScenario(content) ? "rules.work.note" : "rules.flow.note")}
+        </p>
+      )}
     </>
   );
 }

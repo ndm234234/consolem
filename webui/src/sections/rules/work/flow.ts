@@ -67,7 +67,7 @@ export const isEndless = (s: RuleStep): boolean =>
   !allSteps(s.steps).some((x) => isControl(x) && (x.control === "break" || x.control === "abort"));
 
 /** Вне повтора раундов нет. Ветка из одного перехода пропадает: у исхода снова то, что без ветки */
-function withoutRounds(s: RuleStep): RuleStep {
+export function withoutRounds(s: RuleStep): RuleStep {
   const clean = (list: readonly RuleStep[]) => list.filter((x) => !isJump(x)).map(withoutRounds);
   if (hasBranches(s)) return { ...s, yes: clean(s.yes), no: clean(s.no) };
   if (!isTask(s) || !s.on) return s;
@@ -109,7 +109,7 @@ export function withOutcome(s: RuleRunWork, outcome: Outcome, list: RuleStep[] |
   });
 }
 /** Другое задание на том же месте: ветки остаются у исходов, которые у него есть. Параметры у каждого задания свои */
-export function changeTask(s: RuleRunWork, next: RuleRunWork, outcomes: readonly Outcome[]) {
+export function changeTask(s: RuleRunWork, next: RuleRunWork, outcomes: readonly Outcome[] = OUTCOMES) {
   // Срок от полей задания не зависит
   const kept = s.timeoutSec === undefined ? next : { ...next, timeoutSec: s.timeoutSec };
   if (!s.on) return { step: kept, lost: 0 };

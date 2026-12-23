@@ -8,6 +8,11 @@ import { collect } from "./requests.ts";
 export interface Options {
   /** Какой интерфейс открываем: сборку React или старую консоль (old/, только с OLD=1). */
   ui: "old" | "new";
+  /**
+   * Ход правила. list — открылся схемой, и сценарий сам переключает его на «Список», как человек: сценарии о полях
+   * правила написаны под список. asIs — остаётся вид по умолчанию: сценарии о схеме и «Обучение».
+   */
+  look: "list" | "asIs";
 }
 interface Stand {
   url: string;
@@ -81,8 +86,16 @@ function settleReloads(page: Page) {
     return answer;
   };
 }
+/** Первая же схема на странице — щелчок по «Список»: вид действует, пока страницу не загрузили снова. */
+const OPEN_LIST = `new MutationObserver((_, seen) => {
+  const list = document.querySelector('.rch-tools [role="radio"]:first-child');
+  if (!list) return;
+  seen.disconnect();
+  if (list.getAttribute("aria-checked") === "false") list.click();
+}).observe(document, { childList: true, subtree: true });`;
 export const test = base.extend<TestFixtures, { stand: Stand }>({
   ui: ["new", { option: true }],
+  look: ["list", { option: true }],
   // У каждого параллельного процесса свой стенд
   stand: [
     async ({}, use) => {
@@ -100,7 +113,8 @@ export const test = base.extend<TestFixtures, { stand: Stand }>({
   },
   // Карта тестов (tools/test-map.mjs, docs/tests-reorg.md, 4.2): при COV=1 в Chromium записать, какие функции сборки
   // выполнил тест. В карту идут только прошедшие тесты
-  page: async ({ page, browserName, ui, stand }, use, testInfo) => {
+  page: async ({ page, browserName, ui, look, stand }, use, testInfo) => {
+    if (ui === "new" && look === "list") await page.context().addInitScript(OPEN_LIST);
     const on = !!process.env["COV"] && browserName === "chromium" && ui === "new";
     if (on) await page.coverage.startJSCoverage({ resetOnNavigation: false });
     // Журнал записей (e2e/journal.ts) — в сценариях e2e/app; упавший тест и notYet на new не сверяем

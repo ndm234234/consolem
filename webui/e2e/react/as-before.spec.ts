@@ -187,7 +187,8 @@ test("число вне предела системы: поле и предел�
     const refusal = `«Проверить архив»: значение поля «${name}» может быть от 0 до 3600.`;
     await field.fill("3601");
     await expect(step.getByRole("alert")).toHaveText("Введите число от 0 до 3600.");
-    await expect(main.getByText(refusal)).toBeVisible();
+    // Причина — над карточкой и у самого шага
+    await expect(main.getByText(refusal)).toHaveCount(2);
     await showPlan.click();
     await expect(plan.getByText(refusal)).toBeVisible();
     await expect(plan).not.toContainText("не заполнено");
@@ -208,16 +209,16 @@ test("число вне предела системы: поле и предел�
   await minutes.fill("1441");
   await expect(
     main.getByText("«Включить детектор на время»: значение поля «Минут» может быть от 1 до 1440."),
-  ).toBeVisible();
+  ).toHaveCount(2);
   await minutes.fill("");
-  await expect(main.getByText("«Включить детектор на время»: не заполнено поле «Минут»")).toBeVisible();
+  await expect(main.getByText("«Включить детектор на время»: не заполнено поле «Минут»")).toHaveCount(2);
   await expect(step.getByRole("alert")).toHaveCount(0);
   // Предел только снизу: у записи на время — одна минута
   await step.getByLabel("Вид пункта 1").selectOption("Записывать");
   await step.getByLabel(/^Сколько/).selectOption("min");
   await step.getByLabel("Минут", { exact: true }).fill("0");
   await expect(step.getByRole("alert")).toHaveText("Введите число не меньше 1.");
-  await expect(main.getByText("«Записывать»: значение поля «Минут» может быть не меньше 1.")).toBeVisible();
+  await expect(main.getByText("«Записывать»: значение поля «Минут» может быть не меньше 1.")).toHaveCount(2);
   // 3600 принимает и сервер
   await step.getByLabel("Вид пункта 1").selectOption("Проверить архив");
   await step.getByLabel("Вид детектора").selectOption("Движение");

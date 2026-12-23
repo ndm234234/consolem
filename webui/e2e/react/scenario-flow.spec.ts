@@ -132,27 +132,6 @@ test("другое задание: исход, которого у него не
   await expect(outcome(page, "2.1", "отклонено")).toHaveCount(0);
 });
 
-test("схема показывает тот же ход, щелчок открывает пункт в списке", async ({ page, openApp }) => {
-  await open(page, openApp);
-  await page.getByRole("button", { name: "Ниже пункт 1", exact: true }).click();
-  await page.getByRole("radio", { name: "Схема" }).click();
-  await expect(scheme(page).getByRole("combobox")).toHaveCount(0);
-  // Неприменённая правка на схеме уже есть: повтор встал первым
-  await expect(scheme(page)).toContainText("1 Повторять не больше 3 раундов");
-  await expect(scheme(page)).toContainText("если раунды кончились");
-  await expect(scheme(page)).toContainText("Начать следующий раунд");
-  // Схему вправо не прокручивают
-  const spare = await page.evaluate<number>(
-    `(() => { const x = document.querySelector(".rch"); return x.scrollWidth - x.clientWidth; })()`,
-  );
-  expect(spare).toBe(0);
-  // Номера — те же, что в списке
-  await scheme(page).getByRole("button", { name: "1.1б.1 Задание «Написать код»" }).click();
-  await expect(what(page, "1.1б.1")).toBeFocused();
-  await item(page, "1.1").getByRole("link", { name: "Открыть задание" }).click();
-  await expect(page.getByRole("textbox", { name: "Имя", exact: true })).toHaveValue("Проверить правку");
-});
-
 test("значение вернули — применять нечего", async ({ page, openApp }) => {
   await open(page, openApp);
   const plan = page.getByRole("button", { name: /^Показать план/ });
@@ -217,23 +196,6 @@ test("вопрос оператору в сценарии: без {камера}
   });
 });
 
-test("без права править: схема и переход к заданию работают", async ({ page, openApp }) => {
-  await page.route("**/reference", async (route) => {
-    const res = await route.fetch();
-    const body = (await res.json()) as { capabilities: { operations: string[] } };
-    body.capabilities.operations = body.capabilities.operations.filter((op) => op !== "putRule");
-    await route.fulfill({ response: res, json: body });
-  });
-  await openApp(OPEN, "agents");
-  await page.getByRole("tab", { name: "Автоматизация" }).click();
-  await page.getByRole("treeitem", { name: /Код по спецификации/ }).click();
-  await expect(what(page, "1")).toBeDisabled();
-  await page.getByRole("radio", { name: "Схема" }).click();
-  await scheme(page).getByRole("button", { name: "2.1 Задание «Проверить правку»" }).click();
-  await item(page, "2.1").getByRole("link", { name: "Открыть задание" }).click();
-  await expect(page.getByRole("textbox", { name: "Имя", exact: true })).toHaveValue("Проверить правку");
-});
-
 test("из повтора нет выхода: предупреждение в ходе и в плане, пока не выбрали «Закончить повтор»", async ({
   page,
   openApp,
@@ -256,4 +218,50 @@ test("из повтора нет выхода: предупреждение в �
   await dialog.getByRole("button", { name: "Назад" }).click();
   await outcome(page, "2.1", "успех").selectOption({ label: "Закончить повтор" });
   await expect(warning).toHaveCount(0);
+});
+
+test.describe("схема — вид по умолчанию", () => {
+  test.use({ look: "asIs" });
+
+  test("схема показывает тот же ход и ту же неприменённую правку", async ({ page, openApp }) => {
+    await openApp(OPEN, "agents");
+    await page.getByRole("tab", { name: "Автоматизация" }).click();
+    await page.getByRole("treeitem", { name: /Код по спецификации/ }).click();
+    await page.getByRole("radio", { name: "Список" }).click();
+    await page.getByRole("button", { name: "Ниже пункт 1", exact: true }).click();
+    await page.getByRole("radio", { name: "Схема" }).click();
+    // Повтор встал первым
+    await expect(scheme(page)).toContainText("1 Повторять не больше 3 раундов");
+    await expect(scheme(page)).toContainText("если раунды кончились");
+    await expect(scheme(page)).toContainText("Начать следующий раунд");
+    // Схему вправо не прокручивают
+    const spare = await page.evaluate<number>(
+      `(() => { const x = document.querySelector(".rch"); return x.scrollWidth - x.clientWidth; })()`,
+    );
+    expect(spare).toBe(0);
+    // Номера — те же, что в списке
+    await scheme(page).getByRole("button", { name: "1.1б.1 Задание «Написать код»" }).click();
+    await expect(page.getByRole("dialog", { name: "Пункт 1.1б.1" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await scheme(page).getByRole("button", { name: "Действия с пунктом 1.1", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Открыть задание" }).click();
+    await expect(page.getByRole("textbox", { name: "Имя", exact: true })).toHaveValue("Проверить правку");
+  });
+
+  test("без права править: схема и переход к заданию работают", async ({ page, openApp }) => {
+    await page.route("**/reference", async (route) => {
+      const res = await route.fetch();
+      const body = (await res.json()) as { capabilities: { operations: string[] } };
+      body.capabilities.operations = body.capabilities.operations.filter((op) => op !== "putRule");
+      await route.fulfill({ response: res, json: body });
+    });
+    await openApp(OPEN, "agents");
+    await page.getByRole("tab", { name: "Автоматизация" }).click();
+    await page.getByRole("treeitem", { name: /Код по спецификации/ }).click();
+    await expect(scheme(page).getByRole("combobox")).toHaveCount(0);
+    await scheme(page).getByRole("button", { name: "2.1 Задание «Проверить правку»" }).click();
+    await expect(what(page, "2.1")).toBeDisabled();
+    await item(page, "2.1").getByRole("link", { name: "Открыть задание" }).click();
+    await expect(page.getByRole("textbox", { name: "Имя", exact: true })).toHaveValue("Проверить правку");
+  });
 });

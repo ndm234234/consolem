@@ -1,23 +1,17 @@
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import type { RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
-import { useSystem } from "../../../core/kinds/SystemProvider";
-import { Confirm } from "../../../ui/Confirm";
-import { DEPTH_MAX, FROM_EVENT, hasBranches, isControl, isUnitStep, nestedCount, sourceFits } from "../model";
+import { hasBranches, isControl, nestedCount } from "../model";
 import { IconButton } from "../parts";
-import { useReference } from "../queries";
 import { Row } from "../scheme/Row";
 import type { StepContext } from "./context";
 import { StepFields } from "./StepFields";
 import { GroupedSelect } from "./GroupedSelect";
-import { StepKind, useStepOptions } from "./StepKind";
-import { creatable } from "../work/create";
-import { NewTaskDialog } from "../work/NewTaskDialog";
-import { runsTasks } from "../work/runs";
-import { runTask } from "../work/tasks";
+import { InsertSelect } from "./PlusSelect";
+import { StepKind } from "./StepKind";
+import { useDropQuestion } from "./useDropQuestion";
 import { useMoves } from "./useMoves";
-
-const NEW_TASK = "new:task";
+import { useNewStep } from "./useNewStep";
 
 interface Props extends StepContext {
   steps: RuleStep[];
@@ -26,58 +20,18 @@ interface Props extends StepContext {
   depth?: number;
   onChange: (steps: RuleStep[]) => void;
 }
-interface Asking {
-  what: "dropBranches" | "dropStep";
-  n: number;
-  run: () => void;
-}
 /** Шаги правила или ветки, по порядку. */
 export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Props) {
   const t = useT();
-  const reference = useReference();
-  const depthMax = reference?.limits.ruleDepth ?? DEPTH_MAX;
-  const options = useStepOptions(ctx.content, depth);
-  // Нужного задания ещё нет: его создают отсюда же, и оно сразу встаёт в правило
-  const system = useSystem();
-  const canCreate = runsTasks(reference, ctx.content.start) && creatable(system, "task").length > 0;
-  const [creating, setCreating] = useState(false);
-  const toAdd = canCreate
-    ? options.toSpliced(options.findLastIndex((o) => o.id.startsWith("w:")) + 1 || options.length, 0, {
-        id: NEW_TASK,
-        label: `${t("work.new.task")}…`,
-        group: t("rules.work.tasks"),
-        make: () => null,
-      })
-    : options;
+  const { kinds, options, deepest, pick, dialog } = useNewStep(ctx, depth);
   const { said, move, focusOn, taker } = useMoves(steps, prefix, onChange);
-  // Пункт выбирают из списка «Добавить действие…», а не ставят запись наугад, как в старой
-  const append = (made: RuleStep) => {
-    focusOn(steps.length, "kind");
-    onChange([...steps, made]);
-  };
-  const addStep = (id: string) => {
-    if (id === NEW_TASK) {
-      setCreating(true);
-      return;
-    }
-    const option = options.find((o) => o.id === id);
-    const made = option?.make();
-    if (!made) return;
-    // Устройство из события — у любого действия, которому оно подходит
-    const fromEvent =
-      isUnitStep(made) &&
-      made.target === null &&
-      !!option?.kinds &&
-      sourceFits(ctx.content, option.kinds, ctx.words.eventKinds);
-    append(fromEvent ? { ...made, target: FROM_EVENT } : made);
-  };
-  // Шаг с ветками убирают или меняют с вопросом: вместе с ним пропадёт вложенное
-  const [asking, setAsking] = useState<Asking | null>(null);
-  const withQuestion = (what: Asking["what"], step: RuleStep, run: () => void) => {
-    const n = nestedCount(step);
-    if (n) setAsking({ what, n, run });
-    else run();
-  };
+  const { ask, question } = useDropQuestion();
+  // Пункт выбирают из списка, а не ставят запись наугад, как в старой
+  const add = (at: number, id: string) =>
+    pick(id, (made) => {
+      focusOn(at, "kind");
+      onChange(steps.toSpliced(at, 0, made));
+    });
   return (
     <>
       <div className="rl-sr" role="status" aria-live="polite">
@@ -89,6 +43,11 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
         const checks = isControl(step) && step.control === "check" ? [...ctx.checks, step.what] : ctx.checks;
         return (
           <Fragment key={i}>
+            <InsertSelect
+              label={t("rules.insert.before", { n: num })}
+              options={options}
+              onChange={(id) => add(i, id)}
+            />
             <Row at={`then:${num}`} className="rl-row" role="group" aria-label={t("rules.stepN", { n: num })}>
               <div className="rl-n">{num}</div>
               <div className="rl-f">
@@ -96,11 +55,11 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
                   label={t("rules.aria.stepKind", { n: num })}
                   step={step}
                   words={ctx.words}
-                  options={options}
+                  options={kinds}
                   ref={taker(i, "kind")}
                   onChange={(next, keeps) => {
                     if (keeps) set(next);
-                    else withQuestion("dropBranches", step, () => set(next));
+                    else ask("dropBranches", nestedCount(step), () => set(next));
                   }}
                 />
               </div>
@@ -134,7 +93,7 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
                 <IconButton
                   icon="x"
                   label={t("rules.stepRemove", { n: num, k: nestedCount(step) })}
-                  onClick={() => withQuestion("dropStep", step, () => onChange(steps.toSpliced(i, 1)))}
+                  onClick={() => ask("dropStep", nestedCount(step), () => onChange(steps.toSpliced(i, 1)))}
                 />
               </div>
             </Row>
@@ -143,7 +102,7 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
                 <div className="rl-br" key={b} role="group" aria-label={t(`rules.branch.${step.control}.${b}`)}>
                   <div className="rl-brh">{t(`rules.branch.${step.control}.${b}`)}</div>
                   {!step[b].length && <p className="sub rl-nothing">{t("rules.doNothing")}</p>}
-                  {depth < depthMax && (
+                  {depth < deepest && (
                     <StepList
                       {...ctx}
                       checks={checks}
@@ -159,32 +118,21 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
         );
       })}
       <div className="rl-foot">
-        {toAdd[0] && (
+        {options[0] && (
           <div className="rl-addev">
             <GroupedSelect
               label={t("rules.then.add")}
               value=""
               first={`${t("rules.then.add")}…`}
               unknown=""
-              options={toAdd}
-              onChange={addStep}
+              options={options}
+              onChange={(id) => add(steps.length, id)}
             />
           </div>
         )}
       </div>
-      {creating && <NewTaskDialog onCreated={(task) => append(runTask(task))} onClose={() => setCreating(false)} />}
-      {asking && (
-        <Confirm
-          title={t(`rules.${asking.what}`)}
-          action={t("rules.remove")}
-          cancel={t("common.cancel")}
-          onConfirm={asking.run}
-          onClose={() => setAsking(null)}
-        >
-          <p>{t(`rules.${asking.what}.text`, { n: asking.n })}</p>
-          <p className="sub">{t("rules.canReset")}</p>
-        </Confirm>
-      )}
+      {dialog}
+      {question}
     </>
   );
 }

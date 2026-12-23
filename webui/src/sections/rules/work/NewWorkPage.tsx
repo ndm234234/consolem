@@ -20,6 +20,8 @@ import { Problems } from "../Problems";
 import { useLists } from "../queries";
 import { useProblems } from "../ruleIssue";
 import { useRuleActions } from "../useRuleActions";
+import { UndoContext } from "../Undo";
+import { useSteps } from "../useSteps";
 import { dropDraft, useView, view, type NewWork } from "../view";
 import { useRuleWords } from "../words";
 import { InstallButton } from "./InstallButton";
@@ -123,9 +125,15 @@ function Form({ what, first: given, kinds, units }: Props) {
   const bare = !content.steps.length;
   const problems = isScenario && !bare ? check.of(content, null) : [];
   const rule = draftRule(content, me, at);
-  const setContent = (next: RuleContent) => {
+  const putContent = (next: RuleContent) => {
     form.clear();
-    view.setState({ newWork: { ...work, content: { ...next, serverId: edited.serverId } } });
+    view.setState({ newWork: { ...work, content: next } });
+  };
+  const steps = useSteps(first.option, { content: edited }, (moment) => putContent(moment.content));
+  const setContent = (next: RuleContent) => {
+    const own = { ...next, serverId: edited.serverId };
+    steps.note({ content: own });
+    putContent(own);
   };
 
   const { undoCreate } = useRuleActions();
@@ -175,7 +183,7 @@ function Form({ what, first: given, kinds, units }: Props) {
     onChange: setContent,
   });
   return (
-    <>
+    <UndoContext value={steps}>
       <PageHead
         under={t(isScenario ? "rules.group.work" : "rules.work.tasks")}
         title={
@@ -239,6 +247,6 @@ function Form({ what, first: given, kinds, units }: Props) {
           ].join(" "),
         }}
       />
-    </>
+    </UndoContext>
   );
 }

@@ -58,7 +58,8 @@ test("правило из шаблона: с ошибкой включённым
   await page.getByRole("button", { name: "Создать правило" }).click();
   await page.getByLabel("Название").fill("Въезд");
   await expect(page.getByRole("radio", { name: "Работает" })).toBeChecked();
-  await expect(page.getByText("«Управлять реле»: не выбрано устройство")).toBeVisible();
+  // Причина — над карточкой и у самого шага
+  await expect(page.getByText("«Управлять реле»: не выбрано устройство")).toHaveCount(2);
   const plan = page.getByRole("button", { name: /^Показать план/ });
   const apply = page.getByRole("dialog").getByRole("button", { name: /^Применить/ });
   await plan.click();

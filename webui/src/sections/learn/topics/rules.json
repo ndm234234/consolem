@@ -37,6 +37,12 @@
         "do": "click"
       },
       {
+        "ru": "Переключаем ход правила на «Список»: в нём видны все поля сразу.",
+        "en": "Switch the rule flow to “List”: it shows all the fields at once.",
+        "at": "css:#main > radio Список",
+        "do": "click"
+      },
+      {
         "ru": "Блок «Если» говорит, что случилось. В списке «Добавить событие…» выбираем движение.",
         "en": "The “If” block tells what happened. In the “Add an event…” list we select motion.",
         "at": "css:#main > select Добавить событие",
@@ -257,6 +263,12 @@
         "do": "click"
       },
       {
+        "ru": "Переключаем ход правила на «Список»: в нём видны все поля сразу.",
+        "en": "Switch the rule flow to “List”: it shows all the fields at once.",
+        "at": "css:#main > radio Список",
+        "do": "click"
+      },
+      {
         "ru": "Шаблон заполнил блоки «Если» и «То». Устройства он оставил пустыми: их выбираете вы.",
         "en": "The template filled in the “If” and “Then” blocks. It left the devices empty: you choose them.",
         "at": "css:#main > select Вид события 1"
@@ -300,6 +312,12 @@
         "do": "click"
       },
       {
+        "ru": "Переключаем ход правила на «Список»: в нём видны все поля сразу.",
+        "en": "Switch the rule flow to “List”: it shows all the fields at once.",
+        "at": "css:#main > radio Список",
+        "do": "click"
+      },
+      {
         "ru": "Осталось выбрать камеру. Откроем список устройств.",
         "en": "Now choose the camera. Open the device list.",
         "at": "css:#main > button Выбрать ",
@@ -325,6 +343,12 @@
       "option": "new|event|mrec"
     },
     "steps": [
+      {
+        "ru": "Переключаем ход правила на «Список»: в нём видны все поля сразу.",
+        "en": "Switch the rule flow to “List”: it shows all the fields at once.",
+        "at": "css:#main > radio Список",
+        "do": "click"
+      },
       {
         "ru": "Начинаем с шаблона «Движение — запись». Добавляем второе событие в блок «Если»: в списке «Добавить событие…» выбираем «Детектор: дым».",
         "en": "We start with the “Motion — record” template. We add a second event to the “If” block: in the “Add an event…” list we select “Detector: smoke”.",
@@ -396,6 +420,12 @@
       "option": "new|event|mrec"
     },
     "steps": [
+      {
+        "ru": "Переключаем ход правила на «Список»: в нём видны все поля сразу.",
+        "en": "Switch the rule flow to “List”: it shows all the fields at once.",
+        "at": "css:#main > radio Список",
+        "do": "click"
+      },
       {
         "ru": "События выбирают в первой строке блока «Если».",
         "en": "Choose an event in the first row of the “If” block.",
@@ -570,6 +600,12 @@
     },
     "steps": [
       {
+        "ru": "Переключаем ход правила на «Список»: в нём видны все поля сразу.",
+        "en": "Switch the rule flow to “List”: it shows all the fields at once.",
+        "at": "css:#main > radio Список",
+        "do": "click"
+      },
+      {
         "ru": "Шаблон «Нет записи: письмо» запускается по расписанию и повторяется с интервалом. Галочка «Повторять с интервалом» включает повтор.",
         "en": "The template “No recording: email” runs by schedule and repeats at an interval. The check box “Repeat at an interval” turns the repetition on.",
         "at": "css:#main > text Повторять"
@@ -635,6 +671,12 @@
       "option": "new|event|mrec"
     },
     "steps": [
+      {
+        "ru": "Переключаем ход правила на «Список»: в нём видны все поля сразу.",
+        "en": "Switch the rule flow to “List”: it shows all the fields at once.",
+        "at": "css:#main > radio Список",
+        "do": "click"
+      },
       {
         "ru": "Список действий общий для действий и шагов хода выполнения. Посмотрим действия по очереди.",
         "en": "One list has both the actions and the flow steps. Let us look at the actions one by one.",
@@ -1043,6 +1085,12 @@
         "ru": "Тот же выбор есть в карточке правила. Откроем правило «Охрана входа ночью».",
         "en": "The rule card has the same choice. Open the rule “Охрана входа ночью”.",
         "at": "tree > treeitem Охрана входа ночью",
+        "do": "click"
+      },
+      {
+        "ru": "Переключаем ход правила на «Список»: в нём видны все поля сразу.",
+        "en": "Switch the rule flow to “List”: it shows all the fields at once.",
+        "at": "css:#main > radio Список",
         "do": "click"
       },
       {

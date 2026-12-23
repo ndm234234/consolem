@@ -198,6 +198,12 @@
         "do": "click"
       },
       {
+        "ru": "Переключаем ход правила на «Список»: в нём видны все поля сразу.",
+        "en": "Switch the rule flow to “List”: it shows all the fields at once.",
+        "at": "css:#main > radio Список",
+        "do": "click"
+      },
+      {
         "ru": "Правило ждёт событие «Камера: связь восстановлена». Осталось выбрать камеру, у которой ждать возврата связи.",
         "en": "The rule waits for the event “Camera: link restored”. Now select the camera to wait for the link on.",
         "at": "css:#main > button Выбрать ",

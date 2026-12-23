@@ -9,6 +9,7 @@ import { nav, useNav } from "../../core/nav/nav";
 import type { RuleSeed } from "../../core/nav/newRule";
 import type { LeftRule } from "../../core/ops/ruleCreator";
 import type { Change } from "./changes";
+import type { History } from "./history";
 import type { RuleFilter } from "./model";
 import type { Place } from "../../core/nav/link";
 import { pagePlace, parsePage, type NewStart, type NewWorkKind, type Page } from "../../core/nav/rulesPage";
@@ -56,6 +57,8 @@ interface View {
   } | null;
   /** Сама правка: ждёт и тогда, когда со страницы правила ушли */
   kept: Kept | null;
+  /** Шаги назад и вперёд у этой правки */
+  history: History | null;
   /** Новый сценарий или новое задание: на сервере его ещё нет */
   newWork: NewWork | null;
   /** Правило черновика, создание которого оборвалось */
@@ -76,7 +79,7 @@ interface View {
   schedule: string | null;
   /** Несохранённое новое расписание */
   newSchedule: ScheduleWrite | null;
-  /** Ход правила — списком или схемой: один вид на все правила, пока открыта консоль */
+  /** Ход правила — схемой или списком: один вид на все правила, пока открыта консоль */
   look: Look;
   /** То же у разбора запуска */
   traceLook: Look;
@@ -128,6 +131,7 @@ export const view = createStore<View>(() => ({
   openFires: new Set(),
   draft: null,
   kept: null,
+  history: null,
   newWork: null,
   left: null,
   asked: null,
@@ -138,7 +142,7 @@ export const view = createStore<View>(() => ({
   dayGroup: null,
   schedule: null,
   newSchedule: null,
-  look: "list",
+  look: "scheme",
   traceLook: "list",
   goTo: null,
   ownSchedules: [],
@@ -152,10 +156,18 @@ drafts.subscribe(({ drafts: left }) => {
   const { draft, kept } = view.getState();
   if (draft?.unit !== undefined && !kept && !(draft.unit in left)) view.setState({ draft: null });
 });
-export function dropDraft() {
+/** keepHistory — правку отменили по шагам: вернуть её ещё можно */
+export function dropDraft(keepHistory = false) {
   const unit = view.getState().draft?.unit;
   if (unit !== undefined) dropEdits(unit);
-  view.setState({ draft: null, kept: null, newWork: null, left: null, ownSchedules: [] });
+  view.setState({
+    draft: null,
+    kept: null,
+    newWork: null,
+    left: null,
+    ownSchedules: [],
+    ...(!keepHistory && { history: null }),
+  });
 }
 /** Действие бросит черновик правила: сначала спросить. */
 export function askDraft(run: () => void) {
