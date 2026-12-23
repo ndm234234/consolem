@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Конфигуратор</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- Видна, пока #root пуст: код, config.json, сервер и словарь ещё грузятся (css/app.css, .boot).
+         Каркас консоли с бликом — только CSS: он идёт до кода, CSP не даёт встроенных стилей.
+         Надпись появляется через 4 с, экранный диктор читает её сразу -->
+    <div class="boot" role="status">
+      <div class="bt-frame" aria-hidden="true">
+        <div class="bf">
+          <div class="bf-rail"><b></b><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="bf-aside">
+            <div class="bf-tabs"><i></i><i></i><i></i></div>
+            <div class="bf-bar"><i></i><i></i><i></i><i></i></div>
+            <div class="bf-tree">
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            </div>
+          </div>
+          <div class="bf-main">
+            <div class="bf-head"><b></b><i></i><i></i></div>
+            <div class="bf-tabsrow"><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="bf-info"></div>
+            <div class="bf-cards"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          </div>
+        </div>
+      </div>
+      <p class="bt-t"><span lang="ru">Консоль загружается…</span><span lang="en">The console is loading…</span></p>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
