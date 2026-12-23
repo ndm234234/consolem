@@ -185,7 +185,7 @@ export function treeShape(
             (k) =>
               k.parents.includes("server") &&
               !SERVER_DETECTORS.has(k.kind) &&
-              !["vms.archive/1", "vms.server/1", "vms.volume/1"].some((p) => k.implements?.includes(p)),
+              !["vms.archive/1", "vms.server/1", "vms.volume/1", "vms.script/1"].some((p) => k.implements?.includes(p)),
           )
           .map((k) => k.kind);
         return [

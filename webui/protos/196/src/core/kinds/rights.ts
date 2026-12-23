@@ -60,7 +60,7 @@ export function kindFor(rights: MyRights | undefined, kind: UnitKind): UnitKind 
         ? "DETECTORS_SETUP"
         : is("core.domain/1")
           ? "SETTINGS_SETUP"
-          : is("core.task/1") || is("core.step/1")
+          : is("core.task/1") || is("core.step/1") || is("vms.script/1")
             ? "PROGRAMMING_SETUP"
             : "DEVICES_SETUP";
   const structure = is("vms.server/1") || is("core.domain/1") ? "DOMAIN_MANAGING_OPS" : own;

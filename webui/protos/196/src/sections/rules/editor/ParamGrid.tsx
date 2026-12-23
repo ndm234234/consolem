@@ -4,10 +4,14 @@ import { useText } from "../../../core/i18n/useText";
 import { useWord } from "../../../core/i18n/useWord";
 import { Field } from "../../../form/Field";
 import { BrowseAnyServer } from "../../../form/files/AskServer";
+import { BrowseButton } from "../../../form/files/BrowseButton";
 import type { Entry, FieldSchema } from "../../../form/schema";
 import { isNumeric, limitError, limitValues } from "../limits";
 import { useNamed } from "../words";
 import { ScheduleSelect } from "../schedule/ScheduleSelect";
+import type { RuleTarget } from "../../../core/api/gen/contract.schemas";
+import { ScriptField } from "../scripts/ScriptField";
+import { targetServers } from "../scripts/targetServers";
 import type { StepContext } from "./context";
 import { EndEvents } from "./EndEvents";
 import { TemplateField } from "./TemplateField";
@@ -19,6 +23,8 @@ interface GridProps extends Omit<StepContext, "selfId"> {
   fields: readonly Entry[];
   required: readonly string[];
   values: Readonly<Record<string, unknown>>;
+  /** Цель действия: «Обзор…» и список скриптов берут сервер из неё */
+  target?: RuleTarget | null;
   onChange: (values: Record<string, unknown>) => void;
 }
 /** Поле экспорта, которое нужно только при своём значении «До какого момента» */
@@ -31,13 +37,14 @@ const EXPORT_UNTIL: Readonly<Record<string, string>> = {
 const isShown = (action: string, name: string, values: Readonly<Record<string, unknown>>) =>
   action !== "export" || !EXPORT_UNTIL[name] || EXPORT_UNTIL[name] === (values["until"] ?? "time");
 /** Параметры команды, которую консоль не знает: форма по её описанию. */
-export function ParamGrid({ fields, required, values, action, onChange, ...ctx }: GridProps) {
+export function ParamGrid({ fields, required, values, action, target = null, onChange, ...ctx }: GridProps) {
   const { words } = ctx;
   const id = useId();
   const word = useWord();
   const label = useText();
   const named = useNamed();
   const t = useT();
+  const servers = targetServers(target, words);
   if (!fields.length) return null;
   // Поля, которые новый выбор убрал с формы, уходят и из шага
   const set = (name: string, value: unknown) => {
@@ -68,8 +75,26 @@ export function ParamGrid({ fields, required, values, action, onChange, ...ctx }
             );
           if (name === "endEvents")
             return <EndEvents key={name} value={values[name]} words={words} until onChange={(v) => set(name, v)} />;
+          if (action === "script" && name === "script")
+            return (
+              <ScriptField
+                key={name}
+                servers={servers}
+                schema={schema}
+                value={text(values[name])}
+                onChange={(v) => set(name, v)}
+              />
+            );
           if (schema.format === "server-file" || schema.format === "server-folder")
-            return <PathField key={name} schema={schema} value={text(values[name])} onChange={(v) => set(name, v)} />;
+            return (
+              <PathField
+                key={name}
+                schema={schema}
+                server={servers?.length === 1 ? servers[0] : undefined}
+                value={text(values[name])}
+                onChange={(v) => set(name, v)}
+              />
+            );
           if (schema["x-template"])
             return (
               <div key={name} className="st-wide">
@@ -128,21 +153,31 @@ export function ParamGrid({ fields, required, values, action, onChange, ...ctx }
     </div>
   );
 }
-/** Путь на сервере: чьи папки показать, спрашивает само окно. */
-function PathField(props: { schema: FieldSchema; value: string; onChange: (v: string | undefined) => void }) {
+/** Путь на сервере. Сервер в действии один — «Обзор…» открывает его; нет или их несколько — сервер спросит окно. */
+function PathField(props: {
+  schema: FieldSchema;
+  server: string | undefined;
+  value: string;
+  onChange: (v: string | undefined) => void;
+}) {
   const id = useId();
   const text = useText();
-  const { schema, value, onChange } = props;
+  const { schema, server, value, onChange } = props;
+  const files = {
+    mode: schema.format === "server-file" ? ("file" as const) : ("folder" as const),
+    start: value,
+    onPick: (picked: string) => onChange(picked),
+  };
   return (
     <div>
       <label htmlFor={id}>{text(schema["x-label"])}</label>
       <div className="gb-in">
         <input id={id} value={value} onChange={(e) => onChange(e.target.value || undefined)} />
-        <BrowseAnyServer
-          mode={schema.format === "server-file" ? "file" : "folder"}
-          start={value}
-          onPick={(picked) => onChange(picked)}
-        />
+        {server === undefined ? (
+          <BrowseAnyServer {...files} />
+        ) : (
+          <BrowseButton {...files} source={{ serverId: server }} />
+        )}
       </div>
     </div>
   );

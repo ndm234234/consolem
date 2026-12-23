@@ -134,6 +134,7 @@ function UnitFields({ step, onChange, onSwap, ...ctx }: UnitProps) {
           required={required}
           values={step.params}
           action={step.action}
+          target={step.target}
           onChange={set}
           {...ctx}
         />

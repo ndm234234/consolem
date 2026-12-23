@@ -7,7 +7,9 @@ import { useT } from "../../core/i18n/I18n";
 import { isOf } from "../../core/kinds/abilities";
 import { hasProfile } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { keep } from "../../core/kept";
 import { nav, useNav } from "../../core/nav/nav";
+import { pagePlace, SCRIPTS_LIST } from "../../core/nav/rulesPage";
 import { unitsQuery } from "../../core/units/lists";
 import { useZoneName } from "../../core/units/timezones";
 import { Chips } from "../../form/Chips";
@@ -187,6 +189,15 @@ function Places({ unit }: { unit: Unit }) {
     ...unitsQuery({ implements: "vms.camera/1", serverId: unit.uid }),
     enabled: hasProfile(system.kinds, "vms.camera/1"),
   }).data;
+  const scripts = useQuery({
+    ...unitsQuery({ implements: "vms.script/1", parentId: unit.uid }),
+    enabled: hasProfile(system.kinds, "vms.script/1"),
+  }).data;
+  const openScripts = () => {
+    keep(`${SCRIPTS_LIST}.f`, { server: unit.uid });
+    keep(`${SCRIPTS_LIST}.q`, "");
+    go(pagePlace({ type: "scripts" }), { link: true });
+  };
   const tab = (id: string) => () => go({ ...place, app: "hw", node: unit.uid, tab: id });
   const gpu = unit.status?.observed?.["gpu"] as { model?: string } | null | undefined;
   const openGpu = () => go({ app: "hw", node: gpuId(unit.uid) }, { link: true });
@@ -197,6 +208,9 @@ function Places({ unit }: { unit: Unit }) {
     { id: "rec", label: t("server.recording"), value: cameras?.filter(records).length ?? "…", onOpen: tab("disk") },
     { id: "gpu", label: t("server.gpu"), value: gpu?.model ?? t("common.no"), ...(gpu && { onOpen: openGpu }) },
   ];
+  // Скрипты ведут в «Автоматизации»: здесь — сколько их на сервере и переход к ним
+  if (hasProfile(system.kinds, "vms.script/1") && system.apps.some((a) => a.id === "rules"))
+    tiles.push({ id: "scripts", label: t("script.title"), value: scripts?.length ?? "…", onOpen: openScripts });
   if (isOf(system, unit.kind, "vms.webserver/1"))
     tiles.push({ id: "web", label: t("web.title"), value: web.tile, onOpen: tab("web") });
   return <Tiles gap items={tiles} />;

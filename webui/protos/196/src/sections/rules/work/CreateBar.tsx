@@ -30,12 +30,18 @@ export function CreateBar({ create }: { create: Creates }) {
         button={
           <Button small title={t("work.create.hint")}>
             <Icon name="plus" />
-            {t(create.scenario.can ? "work.create.more" : "work.create.moreTask")}
+            {t(
+              create.scenario.can
+                ? "work.create.more"
+                : create.task.can
+                  ? "work.create.moreTask"
+                  : "script.create.more",
+            )}
             <ButtonChevron />
           </Button>
         }
         items={[
-          ...part("runs", t("work.create.runs"), ["scenario", "task", "pack", "between"]),
+          ...part("runs", t("work.create.runs"), ["scenario", "task", "pack", "script", "between"]),
           ...part("when", t("work.create.when"), ["schedule", "mode"]),
         ]}
       />

@@ -6,6 +6,7 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import { pageOption, type NewStart, type NewWorkKind, type Page } from "../../../core/nav/rulesPage";
 import { menuGroups, menuItem } from "../../../tree/menuItems";
 import type { MenuEntry } from "../../../ui/Menu";
+import { scriptKind } from "../scripts/scripts";
 import { editNewRule, openDialog, usePage, view } from "../view";
 import { askPage } from "./asked";
 import { PROFILE, useTaskUses } from "./objects";
@@ -23,7 +24,8 @@ export function creatable(system: Can, what: NewWorkKind) {
   );
 }
 
-type Kind = "rule" | `rule.${NewStart}` | NewWorkKind | "pack" | "between" | "schedule" | "dayGroup" | "mode";
+type Kind =
+  "rule" | `rule.${NewStart}` | NewWorkKind | "script" | "pack" | "between" | "schedule" | "dayGroup" | "mode";
 interface Create {
   /** Имя объекта: в меню «Сценарий и другое» */
   label: string;
@@ -40,7 +42,7 @@ function newRule(start: NewStart) {
   openDialog({ type: "new" });
 }
 
-/** Всё, что создают в разделе. null — сценариев и заданий система не создаёт: меню остаются прежними. */
+/** Всё, что создают в разделе. null — сценариев, заданий и скриптов система не создаёт: меню остаются прежними. */
 export function useCreate(): Record<Kind, Create> | null {
   const t = useT();
   const system = useSystem();
@@ -48,7 +50,8 @@ export function useCreate(): Record<Kind, Create> | null {
   const { open } = usePage();
   const scenario = creatable(system, "scenario").length > 0;
   const task = creatable(system, "task").length > 0;
-  if (!scenario && !task) return null;
+  const script = scriptKind(system) !== undefined;
+  if (!scenario && !task && !script) return null;
   const rule = (action: string, run: () => void) => ({ label: t("rules.add"), action, can: can("createRule"), run });
   return {
     rule: rule(t("rules.new"), () => openDialog({ type: "new" })),
@@ -71,6 +74,12 @@ export function useCreate(): Record<Kind, Create> | null {
         if (draft && draft.task === undefined) openDialog({ type: "newTask" });
         else open({ type: "newWork", what: "task", from: "" });
       },
+    },
+    script: {
+      label: t("script.one"),
+      action: t("script.new"),
+      can: script,
+      run: () => openDialog({ type: "newScript" }),
     },
     pack: {
       label: t("work.pack"),
@@ -114,6 +123,8 @@ const OF_PAGE: Partial<Record<Page["type"], Kind>> = {
   newSchedule: "schedule",
   tasks: "task",
   task: "task",
+  scripts: "script",
+  script: "script",
   scenario: "scenario",
 };
 /** Меню правой кнопки строки: создать такой же объект. own — меню самого объекта, у него ещё «Открыть». */
@@ -137,7 +148,7 @@ export function useRowMenu(page: Page, own?: readonly MenuEntry[]): MenuEntry[] 
   );
 }
 
-const PLACE = ["rule", "scenario", "task", "pack", "between", "schedule", "mode"] as const;
+const PLACE = ["rule", "scenario", "task", "pack", "script", "between", "schedule", "mode"] as const;
 /** Меню пустого места списка: всё, что здесь создают. */
 export function usePlaceMenu(): MenuEntry[] {
   const t = useT();

@@ -14,6 +14,7 @@ import { canDelete, isDriverOwned, isOf } from "../core/kinds/abilities";
 import { denialOf } from "../core/kinds/rights";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { nav } from "../core/nav/nav";
+import { pageOption, pagePlace } from "../core/nav/rulesPage";
 import { dismiss, NO_OPERATION, queue, updateJob, type JobRow } from "../core/ops/queue";
 import { unitsByIds } from "../core/units/lists";
 import { presentUnits } from "../core/units/present";
@@ -136,6 +137,9 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
       const volume = opened !== undefined && isOf(system, opened.kind, "vms.volume/1");
       if (opened)
         go({ app: "hw", ...(opened.parentId !== null && { node: opened.parentId }), ...(volume && { tab: "arch" }) });
+      // Удалили открытый скрипт: его страница — в «Автоматизации»
+      if (place.app === "rules" && gone.some((u) => place.option === pageOption({ type: "script", id: u.uid })))
+        go(pagePlace({ type: "scripts" }));
       void client.invalidateQueries({ queryKey: ["tree"] });
       void client.invalidateQueries({ queryKey: ["units"] });
     };

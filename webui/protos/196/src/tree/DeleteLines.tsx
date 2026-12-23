@@ -8,6 +8,7 @@ import { useSystem } from "../core/kinds/SystemProvider";
 import { rulesQuery, useNamedRules } from "../core/rules";
 import { findUnits, unitsQuery } from "../core/units/lists";
 import { isDetRule } from "../form/detectors/detRule";
+import { useNames } from "../form/RefField";
 
 /** Регистратор: его камеры при удалении остаются, без родителя */
 const RECORDER = "ipsrv";
@@ -25,6 +26,17 @@ function sendsWithout(rule: unknown, kinds: readonly string[]): boolean {
   if (step["source"] === "ntf" && kinds.includes(String(step["action"])) && !step["notifier"]) return true;
   return Object.values(step).some((x) => sendsWithout(x, kinds));
 }
+
+/** Правило запускает этот файл на этом сервере */
+const runsFile = (rule: unknown, server: string | null | undefined, path: string): boolean => {
+  if (Array.isArray(rule)) return rule.some((x) => runsFile(x, server, path));
+  if (typeof rule !== "object" || rule === null) return false;
+  const step = rule as Record<string, unknown>;
+  const params = step["params"] as Record<string, unknown> | undefined;
+  if (step["action"] === "program" && params?.["path"] === path && server)
+    return JSON.stringify(step["target"]).includes(server);
+  return Object.values(step).some((x) => runsFile(x, server, path));
+};
 
 /** Что уходит вместе с объектами: их потомки, кроме камер регистратора. Камер регистратора — сколько остаётся. */
 async function goneWith(units: readonly Unit[], isCamera: (kind: string) => boolean, signal: AbortSignal) {
@@ -124,6 +136,11 @@ export function DeleteLines({ units, lost, skipped, kept }: Props) {
       return [...uids, ...inside, ...kids].some((uid) => said.includes(uid));
     })
     .map((r) => `«${r.name}»`);
+  // Скрипт из файла: файл остаётся, и правило «Запустить программу на сервере» запускает его дальше
+  const script = one && isOf(system, one.kind, "vms.script/1") ? one : undefined;
+  const file = script?.properties["path"];
+  const running = typeof file === "string" && file ? rules.filter((r) => runsFile(r, script.parentId, file)) : [];
+  const home = useNames(script?.parentId ? [script.parentId] : []).get(script?.parentId ?? "");
   const folders = new Set(units.flatMap((u) => u.folders ?? [])).size;
   const count = {
     detectors: cameras.length ? inside.length : 0,
@@ -153,6 +170,10 @@ export function DeleteLines({ units, lost, skipped, kept }: Props) {
           .join(", "),
         more: Math.max(0, detRules.cascade.length - 3),
       }),
+    script?.properties["enabled"] === true && home !== undefined && t("script.delete.stop", { server: home }),
+    typeof file === "string" && file !== "" && t("script.delete.file", { path: file }),
+    running.length > 0 &&
+      t("script.delete.rules", { n: running.length, names: running.map((r) => `«${r.name}»`).join(", ") }),
     broken.length > 0 &&
       t("delete.rules", {
         n: broken.length,

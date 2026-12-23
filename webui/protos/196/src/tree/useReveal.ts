@@ -197,7 +197,7 @@ const isServerService = ({ kinds }: System, kind: string) => {
   return (
     k?.parents.includes("server") === true &&
     !["recognizer.ext", "tracker.global"].includes(kind) &&
-    !["vms.archive/1", "vms.server/1", "vms.volume/1"].some((p) => k.implements?.includes(p))
+    !["vms.archive/1", "vms.server/1", "vms.volume/1", "vms.script/1"].some((p) => k.implements?.includes(p))
   );
 };
 

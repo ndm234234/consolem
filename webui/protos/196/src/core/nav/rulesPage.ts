@@ -9,10 +9,10 @@ export type NewWorkKind = "scenario" | "task";
 
 /** Страница раздела «Автоматизация»: правило, новое правило, обзор, режимы, расписание… */
 export type Page =
-  | { type: "overview" | "modes" | "days" | "between" | "newSchedule" | "tasks" }
+  | { type: "overview" | "modes" | "days" | "between" | "newSchedule" | "tasks" | "scripts" }
   | { type: "rule" | "schedule"; id: string }
-  /** id — uid объекта: задание; сценарий, у которого нет хода (с ходом он — страница своего правила) */
-  | { type: "task" | "scenario"; id: string }
+  /** id — uid объекта: задание, скрипт; сценарий, у которого нет хода (с ходом он — страница своего правила) */
+  | { type: "task" | "script" | "scenario"; id: string }
   /**
    * from — шаблон или копируемое правило, unit — объект, который сразу встаёт в правило,
    * seed — его событие или действие (motion, io.input, output, record, unit), когда выбран шаблон
@@ -20,8 +20,8 @@ export type Page =
   | { type: "newWork"; what: NewWorkKind; from: string }
   | { type: "new"; start: NewStart; from: string; unit?: string; seed?: string };
 
-const SIMPLE = ["overview", "modes", "days", "between", "newSchedule", "tasks"] as const;
-const WITH_ID = ["rule", "schedule", "task", "scenario"] as const;
+const SIMPLE = ["overview", "modes", "days", "between", "newSchedule", "tasks", "scripts"] as const;
+const WITH_ID = ["rule", "schedule", "task", "script", "scenario"] as const;
 
 /** Страница — в поле option места: история «Назад» и «Вперёд» ходит по страницам раздела. */
 export function parsePage(option: string | undefined): Page {
@@ -40,6 +40,7 @@ export function pageOption(p: Page): string {
     case "rule":
     case "schedule":
     case "task":
+    case "script":
     case "scenario":
       return `${p.type}|${p.id}`;
     case "newWork":
@@ -55,6 +56,9 @@ export const pagePlace = (p: Page, tab?: string): Place => ({
   option: pageOption(p),
   ...(tab !== undefined && { tab }),
 });
+
+/** Список скриптов: его поиск и фильтр помнят по этому имени. Карточка сервера ставит фильтр сама. */
+export const SCRIPTS_LIST = "rules:scripts";
 
 /** Событие объекта строкой страницы: «other:detectorKind=fire». */
 export const seedOf = ({ from = "", match = {} }: { from?: string; match?: Record<string, string> }) => {

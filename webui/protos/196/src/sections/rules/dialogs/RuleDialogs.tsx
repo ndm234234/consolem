@@ -2,7 +2,9 @@ import { useEffect, useEffectEvent } from "react";
 import { useStore } from "zustand";
 import { useT } from "../../../core/i18n/I18n";
 import { newRule, type RuleSeed } from "../../../core/nav/newRule";
+import { DeleteDialog as DeleteUnits } from "../../../tree/DeleteDialog";
 import { Confirm } from "../../../ui/Confirm";
+import { NewScriptDialog } from "../scripts/NewScriptDialog";
 import { openDialog, useView, view } from "../view";
 import { DeletePackDialog } from "../work/DeletePackDialog";
 import { DeleteUnitDialog } from "../work/DeleteUnitDialog";
@@ -76,6 +78,10 @@ function Opened() {
       return <NewTaskDialog onClose={close} />;
     case "deleteUnit":
       return <DeleteUnitDialog what={dialog.what} uid={dialog.uid} onClose={close} />;
+    case "newScript":
+      return <NewScriptDialog server={dialog.server} onClose={close} />;
+    case "deleteScript":
+      return <DeleteUnits ids={[dialog.uid]} onClose={close} />;
     case "install":
       return <InstallDialog onClose={close} />;
     case "deletePack":

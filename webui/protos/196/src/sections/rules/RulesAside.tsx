@@ -26,6 +26,7 @@ import { CreateBar } from "./work/CreateBar";
 import { Group } from "./work/Group";
 import { useScenarios } from "./work/objects";
 import { TaskRows, useFoundTasks } from "./work/TaskRows";
+import { ScriptRows, useFoundScripts } from "./scripts/ScriptRows";
 
 const STARTS = ["event", "schedule", "manual", "work"] as const;
 const ICONS = { event: "zap", schedule: "calendar-days", manual: "play", work: "list-tree" } as const;
@@ -67,9 +68,11 @@ export function RulesAside() {
   );
   const special = useSpecial(q);
   const tasks = useFoundTasks(q);
+  const scripts = useFoundScripts(q);
   const places = [
     ...special.places,
     ...tasks.places,
+    ...scripts.places,
     ...shown.map(({ id }) => pageOption({ type: "rule", id })),
     ...alone.map(({ uid }) => pageOption({ type: "scenario", id: uid })),
   ];
@@ -85,6 +88,7 @@ export function RulesAside() {
         <div className="tree" id="tree" role="tree" aria-label={t("rail.automation")}>
           <SpecialRows found={special} q={q} />
           <TaskRows found={tasks} q={q} />
+          <ScriptRows found={scripts} q={q} />
           {STARTS.map((start) => {
             const list = shown.filter((r) => r.start === start);
             const added = fresh?.start === start ? fresh : undefined;
@@ -135,7 +139,7 @@ export function RulesAside() {
               </Group>
             );
           })}
-          {!shown.length && !fresh && !alone.length && !(q && tasks.row) && (
+          {!shown.length && !fresh && !alone.length && !(q && (tasks.row || scripts.row)) && (
             <div className="sub rl-none">{t(rules.length ? "common.nothing" : "rules.empty")}</div>
           )}
         </div>

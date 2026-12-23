@@ -12,6 +12,9 @@ import { RulePage } from "./RulePage";
 import { DaysPage } from "./schedule/DaysPage";
 import { SchedulePage } from "./schedule/SchedulePage";
 import { pageOption, type Page } from "../../core/nav/rulesPage";
+import { ScriptPage } from "./scripts/ScriptPage";
+import { hasScripts, useScripts } from "./scripts/scripts";
+import { ScriptsPage } from "./scripts/ScriptsPage";
 import { usePage, useView, view } from "./view";
 import { useScenarios, useTaskUnits } from "./work/objects";
 import { NewWorkPage } from "./work/NewWorkPage";
@@ -42,7 +45,8 @@ export function RulesMain() {
 
 function PageBody({ page }: { page: Page }) {
   const t = useT();
-  const { can } = useSystem();
+  const system = useSystem();
+  const { can } = system;
   const problemText = useProblemText();
   const { rules, schedules, loading, failed } = useLists();
   if (loading) return <div className="sc" aria-busy="true" />;
@@ -88,6 +92,10 @@ function PageBody({ page }: { page: Page }) {
       return <TasksPage />;
     case "task":
       return <TaskObject id={page.id} gone={gone} />;
+    case "scripts":
+      return hasScripts(system) ? <ScriptsPage /> : <Overview />;
+    case "script":
+      return <ScriptObject id={page.id} gone={gone} />;
     case "scenario":
       return <ScenarioObject id={page.id} gone={gone} />;
     case "newSchedule":
@@ -113,6 +121,10 @@ const Reading = () => <div className="sc" aria-busy="true" />;
 function TaskObject({ id, gone }: ObjectProps) {
   const unit = useObject(id, useTaskUnits().units);
   return unit ? <TaskPage unit={unit} /> : unit === null ? gone : <Reading />;
+}
+function ScriptObject({ id, gone }: ObjectProps) {
+  const unit = useObject(id, useScripts().units);
+  return unit ? <ScriptPage unit={unit} /> : unit === null ? gone : <Reading />;
 }
 function ScenarioObject({ id, gone }: ObjectProps) {
   const { units, of, flow } = useScenarios();
