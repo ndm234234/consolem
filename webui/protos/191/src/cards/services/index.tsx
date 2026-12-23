@@ -7,10 +7,12 @@ import type { MessageKey } from "../../core/i18n/languages";
 import type { ProfileCard } from "../../core/kinds/card";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Switch } from "../../form/Field";
+import { useMailWarning } from "../../form/cloud/useMailWarning";
 import { FolderField } from "../../form/storage/FolderField";
 import { UnitCard, UnitFields } from "../../form/UnitCard";
 import { useUnitSchema } from "../../form/useUnitSchema";
 import { Card } from "../../ui/Card";
+import { Grow } from "../../ui/Grow";
 
 /** Почта: вкладки «SMTP» и «Получатели». */
 function EmailCard({ unit, tab }: { unit: Unit; tab: string }) {
@@ -27,7 +29,29 @@ function EmailCard({ unit, tab }: { unit: Unit; tab: string }) {
   return (
     <UnitCard {...common} title={t("svc.email.smtp")} fields={["name", "mode", "smtp", "port"]}>
       <Ssl unit={unit} />
+      <MailWarning unit={unit} />
     </UnitCard>
+  );
+}
+
+/** Режим облака, а домен не подключён или без связи: письма не уйдут. */
+function MailWarning({ unit }: { unit: Unit }) {
+  const t = useT();
+  const mode = useDrafts((s) => shown(unit, s.drafts[unit.uid], ["properties", "mode"]));
+  const warning = useMailWarning(unit.domainId, mode);
+  return (
+    <Grow>
+      {warning && (
+        <div className="nt bk-warn" role="status">
+          {warning.text}{" "}
+          {warning.open && (
+            <button type="button" className="lk" onClick={warning.open}>
+              {t("cloud.mail.open")}
+            </button>
+          )}
+        </div>
+      )}
+    </Grow>
   );
 }
 

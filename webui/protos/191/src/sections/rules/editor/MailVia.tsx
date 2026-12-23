@@ -1,8 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { listUnits } from "../../../core/api/gen/contract";
+import { shown } from "../../../core/draft/draft";
+import { useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { useNav } from "../../../core/nav/nav";
+import { useMailWarning } from "../../../form/cloud/useMailWarning";
 
 /**
  * Через какой оповещатель уходит письмо и уйдёт ли оно: режим («облачный AxxonNet» или SMTP-сервер), «не задан
@@ -24,6 +27,9 @@ export function MailVia() {
     },
     staleTime: 60_000,
   });
+  // С черновиком: режим, который человек уже сменил, но ещё не применил
+  const drafted = useDrafts((s) => data && shown(data.via, s.drafts[data.via.uid], ["properties", "mode"]));
+  const warning = useMailWarning(data?.via.domainId, drafted);
   if (!data) return null;
   const { via, host } = data;
   const name = via.name;
@@ -38,18 +44,29 @@ export function MailVia() {
           ? t("rules.via.down", { name, why: "off" })
           : "";
   const noSmtp = mode === "smtp" && !smtp;
+  // Нет связи, выключен, нет SMTP — причины важнее облака
+  const cloud = down || noSmtp ? null : warning;
   const text = down
     ? down
     : noSmtp
       ? t("rules.via.noSmtp", { name })
-      : mode === "smtp"
-        ? t("rules.via.smtp", { name, smtp })
-        : mode === "axxonnet"
-          ? t("rules.via.cloud", { name })
-          : t("rules.via.plain", { name });
+      : cloud
+        ? cloud.text
+        : mode === "smtp"
+          ? t("rules.via.smtp", { name, smtp })
+          : mode === "axxonnet"
+            ? t("rules.via.cloud", { name })
+            : t("rules.via.plain", { name });
   return (
-    <div className={`rl-f sub rl-via${down || noSmtp ? " bad" : ""}`}>
+    <div className={`rl-f sub rl-via${down || noSmtp || cloud ? " bad" : ""}`}>
       {text}{" "}
+      {cloud?.open && (
+        <>
+          <button type="button" className="lk" onClick={cloud.open}>
+            {t("cloud.mail.open")}
+          </button>{" "}
+        </>
+      )}
       <button type="button" className="lk" onClick={() => go({ app: "hw", node: via.uid, tab: "gen" }, { link: true })}>
         {t("rules.via.open")}
       </button>

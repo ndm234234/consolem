@@ -1,10 +1,24 @@
+import type { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
 import { hasProfile, type System } from "../../core/kinds/system";
+import { CLOUD_PROFILE, cloudName } from "../../form/cloud/model";
 import { asFields } from "../../form/schema";
 import type { IconName } from "../../ui/Icon";
 
 export type PageId =
-  "region" | "session" | "audio" | "keep" | "alarm" | "ptz" | "sec" | "ntp" | "export" | "mail" | "maps" | "lic";
+  | "region"
+  | "session"
+  | "audio"
+  | "keep"
+  | "alarm"
+  | "ptz"
+  | "sec"
+  | "ntp"
+  | "export"
+  | "mail"
+  | "maps"
+  | "cloud"
+  | "lic";
 export interface Page {
   id: PageId;
   group: "place" | "domain" | "license";
@@ -44,10 +58,14 @@ const PAGES: readonly Page[] = [
   },
   { id: "mail", group: "domain", icon: "mail", on: ({ kinds }) => kinds.has("email") },
   { id: "maps", group: "domain", icon: "layout-grid", needs: ["vms.camera/1", "vms.domain.maps/1"] },
+  { id: "cloud", group: "domain", icon: "network", words: "opt.words.cloud", needs: [CLOUD_PROFILE] },
   { id: "lic", group: "license", icon: "id-card", operations: ["listLicenses"] },
 ];
 
 export const pageLabel = (id: PageId): MessageKey => `opt.page.${id}`;
+/** Название страницы. У страницы облака это имя облака от сервера. */
+export const pageName = (id: PageId, t: ReturnType<typeof useT>, kinds: System["kinds"]) =>
+  (id === "cloud" && cloudName(kinds)) || t(pageLabel(id));
 
 export const pagesOf = ({
   kinds,
