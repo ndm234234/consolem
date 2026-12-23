@@ -69,7 +69,17 @@ export function AgtSettingsPage() {
   });
 
   const assistantConfig = demo ? demoSnap.assistantConfig : assistantQ.data;
-  const inferModels = demo ? demoSnap.inferModels : (inferQ.data ?? []);
+  const fetchedInferModels = demo ? demoSnap.inferModels : (inferQ.data ?? []);
+  const availableInferModels = (() => {
+    const seen = new Set<string>();
+    const out = [];
+    for (const m of [...(assistantConfig?.available_infer_models ?? []), ...fetchedInferModels]) {
+      if (!m.id || seen.has(m.id)) continue;
+      seen.add(m.id);
+      out.push(m);
+    }
+    return out;
+  })();
   const aiAccounts = demo ? demoSnap.aiAccounts : (aiQ.data ?? []);
   const gitAccounts = demo ? demoSnap.gitAccounts : (gitQ.data ?? []);
   const skillFiles = demo ? demoSnap.skillFiles : (skillsQ.data ?? []);
@@ -181,13 +191,14 @@ export function AgtSettingsPage() {
             <AssistantSection
               config={assistantConfig}
               aiAccounts={aiAccounts}
-              inferModels={inferModels}
+              inferModels={availableInferModels}
               onSave={handleSaveAssistant}
             />
           )}
 
           <AiAccountsSection
             accounts={aiAccounts}
+            availableInferModels={availableInferModels}
             onCreate={handleCreateAi}
             onUpdate={handleUpdateAi}
             onDelete={handleDeleteAi}

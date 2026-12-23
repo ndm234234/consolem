@@ -1,17 +1,10 @@
 import { useEffect, useId, useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { Button } from "../../../ui/Button";
-import { Card, Segment } from "../parts";
+import { Card } from "../parts";
 import { fetchAiAccountModels } from "./api";
 import { catalogModelsFor, mergeUniqueModels, modelDisplayLabel, OTHER_MODEL_VALUE } from "./modelCatalog";
-import type {
-  AiAccount,
-  AssistantConfig,
-  AssistantConfigInput,
-  AssistantSourceKind,
-  InferModelOption,
-  PlanConfirmMode,
-} from "./types";
+import type { AiAccount, AssistantConfig, AssistantConfigInput, InferModelOption } from "./types";
 
 interface Props {
   config: AssistantConfig;
@@ -20,37 +13,43 @@ interface Props {
   onSave: (input: AssistantConfigInput, version?: string) => Promise<void>;
 }
 
+function resolveInitialAccountId(config: AssistantConfig, enabledAccounts: readonly AiAccount[]): string {
+  if (config.account_id) return config.account_id;
+  if (config.source_kind === "infer") {
+    if (config.model_id) {
+      const exact = enabledAccounts.find((a) => a.kind === "infer" && a.infer_model_id === config.model_id);
+      if (exact) return exact.name;
+    }
+    const anyInfer = enabledAccounts.find((a) => a.kind === "infer");
+    if (anyInfer) return anyInfer.name;
+  }
+  return enabledAccounts[0]?.name ?? "";
+}
+
 export function AssistantSection({ config, aiAccounts, inferModels, onSave }: Props) {
   const t = useT();
   const idPrefix = useId();
-  const [sourceKind, setSourceKind] = useState<AssistantSourceKind>(config.source_kind);
-  const [accountId, setAccountId] = useState<string>(config.account_id ?? "");
-  const [modelId, setModelId] = useState<string>(config.model_id ?? "");
+  const enabledAccounts = aiAccounts.filter((a) => a.enabled && !a.drain);
+
+  const [accountId, setAccountId] = useState<string>(() => resolveInitialAccountId(config, enabledAccounts));
   const [defaultModel, setDefaultModel] = useState<string>(config.default_model);
   const [customModelMode, setCustomModelMode] = useState<boolean>(false);
   const [liveModelsState, setLiveModelsState] = useState<{ account: string; models: string[] }>({
     account: "",
     models: [],
   });
-  const [workspaceRoot, setWorkspaceRoot] = useState<string>(config.workspace_root);
-  const [idleTimeout, setIdleTimeout] = useState<string>(String(config.idle_timeout_sec));
-  const [confirmMode, setConfirmMode] = useState<PlanConfirmMode>(config.plan_confirm_mode);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [savedAt, setSavedAt] = useState<string>("");
 
-  const enabledAccounts = aiAccounts.filter((a) => a.enabled && !a.drain);
-  const chatModels = inferModels.filter((m) => m.enabled && m.chat_enabled);
-
   const selectedAccount = enabledAccounts.find((a) => a.name === accountId);
-  const selectedInfer = chatModels.find((m) => m.id === modelId);
-
   const selectedAccName = selectedAccount?.name ?? "";
   const selectedAccVendor = selectedAccount?.vendor ?? "custom";
   const selectedAccEngine = selectedAccount?.engine ?? "claude";
+  const selectedAccKind = selectedAccount?.kind ?? "oauth_cli";
 
   useEffect(() => {
-    if (sourceKind !== "account" || !selectedAccName) return;
+    if (!selectedAccName || selectedAccKind === "infer") return;
     let cancelled = false;
     void fetchAiAccountModels(selectedAccName, selectedAccVendor, selectedAccEngine).then((res) => {
       if (!cancelled) setLiveModelsState({ account: selectedAccName, models: res.models });
@@ -58,49 +57,29 @@ export function AssistantSection({ config, aiAccounts, inferModels, onSave }: Pr
     return () => {
       cancelled = true;
     };
-  }, [sourceKind, selectedAccName, selectedAccVendor, selectedAccEngine]);
+  }, [selectedAccName, selectedAccKind, selectedAccVendor, selectedAccEngine]);
 
   const liveAccountModels =
-    sourceKind === "account" && liveModelsState.account === selectedAccName ? liveModelsState.models : [];
+    selectedAccKind !== "infer" && liveModelsState.account === selectedAccName ? liveModelsState.models : [];
 
-  const staleSource =
-    (sourceKind === "account" && accountId !== "" && !selectedAccount) ||
-    (sourceKind === "infer" && modelId !== "" && !selectedInfer);
+  const matchedInfer =
+    selectedAccount?.kind === "infer" && selectedAccount.infer_model_id
+      ? inferModels.find((m) => m.id === selectedAccount.infer_model_id)
+      : undefined;
 
-  const handleSourceSwitch = (next: AssistantSourceKind) => {
-    setSourceKind(next);
-    setError("");
-    setCustomModelMode(false);
-    if (next === "account" && (!accountId || !enabledAccounts.some((a) => a.name === accountId))) {
-      const first = enabledAccounts[0];
-      setAccountId(first?.name ?? "");
-      setDefaultModel("");
-    }
-    if (next === "infer" && (!modelId || !chatModels.some((m) => m.id === modelId))) {
-      const first = chatModels[0];
-      setModelId(first?.id ?? "");
-      setDefaultModel("");
-    }
-  };
+  const legacyInferConfig = config.source_kind === "infer" && !config.account_id;
+  const staleSource = accountId !== "" && !selectedAccount;
 
   const handleAccountChange = (name: string) => {
     setAccountId(name);
     setDefaultModel("");
     setCustomModelMode(false);
+    setError("");
   };
 
   const handleSave = async () => {
     setError("");
-    const timeoutNum = Number(idleTimeout);
-    if (!Number.isInteger(timeoutNum) || timeoutNum < 60 || timeoutNum > 3600) {
-      setError(t("agt.assistant.errTimeout"));
-      return;
-    }
-    if (sourceKind === "account" && !selectedAccount) {
-      setError(t("agt.assistant.errNoSource"));
-      return;
-    }
-    if (sourceKind === "infer" && !selectedInfer) {
+    if (!selectedAccount) {
       setError(t("agt.assistant.errNoSource"));
       return;
     }
@@ -108,13 +87,13 @@ export function AssistantSection({ config, aiAccounts, inferModels, onSave }: Pr
     try {
       await onSave(
         {
-          source_kind: sourceKind,
-          account_id: sourceKind === "account" ? accountId : null,
-          model_id: sourceKind === "infer" ? modelId : null,
+          source_kind: "account",
+          account_id: selectedAccount.name,
+          model_id: null,
           default_model: defaultModel.trim(),
-          workspace_root: workspaceRoot.trim(),
-          idle_timeout_sec: timeoutNum,
-          plan_confirm_mode: confirmMode,
+          workspace_root: config.workspace_root || "",
+          idle_timeout_sec: 600,
+          plan_confirm_mode: "draft_confirm",
         },
         config.version,
       );
@@ -129,6 +108,9 @@ export function AssistantSection({ config, aiAccounts, inferModels, onSave }: Pr
   const accountModelChoices = selectedAccount
     ? mergeUniqueModels(
         selectedAccount.allowed_models,
+        selectedAccount.default_model ? [selectedAccount.default_model] : [],
+        matchedInfer?.models,
+        matchedInfer?.model ? [matchedInfer.model] : [],
         liveAccountModels,
         selectedAccount.available_models,
         catalogModelsFor(selectedAccount.vendor, selectedAccount.engine),
@@ -138,18 +120,26 @@ export function AssistantSection({ config, aiAccounts, inferModels, onSave }: Pr
       ? [defaultModel]
       : [];
 
-  const inferModelChoices = selectedInfer?.models ?? [];
-
   const accountDefaultOptionLabel = selectedAccount?.default_model
     ? t("agt.assistant.accountDefaultModel", { model: modelDisplayLabel(selectedAccount.default_model) })
     : t("agt.assistant.accountDefaultEmpty");
+
+  const accountOptionLabel = (acc: AiAccount): string => {
+    if (acc.kind === "infer") {
+      return acc.infer_model_id
+        ? `${acc.name} · ${t("agt.ai.badgeInfer")} (${acc.infer_model_id})`
+        : `${acc.name} · ${t("agt.ai.badgeInfer")}`;
+    }
+    return `${acc.name} · ${t(`agt.ai.vendor.${acc.vendor}`)}`;
+  };
 
   return (
     <Card title={t("agt.assistant.cardTitle")}>
       <div className="agt-stack">
         <p className="sub">{t("agt.assistant.cardSub")}</p>
 
-        {staleSource && <div className="nt warn">{t("agt.assistant.warnDisabled")}</div>}
+        {legacyInferConfig && <div className="nt warn">{t("agt.assistant.warnLegacyInfer")}</div>}
+        {!legacyInferConfig && staleSource && <div className="nt warn">{t("agt.assistant.warnDisabled")}</div>}
         {error && (
           <div className="nt err" role="alert">
             {error}
@@ -157,150 +147,57 @@ export function AssistantSection({ config, aiAccounts, inferModels, onSave }: Pr
         )}
 
         <div className="agt-form-grid">
-          <div className="agt-field wide">
-            <label>{t("agt.assistant.sourceKind")}</label>
-            <Segment<AssistantSourceKind>
-              label={t("agt.assistant.sourceKind")}
-              value={sourceKind}
-              onChange={handleSourceSwitch}
-              options={[
-                { id: "account", label: t("agt.assistant.sourceAccount") },
-                { id: "infer", label: t("agt.assistant.sourceInfer") },
-              ]}
-            />
-          </div>
-
-          {sourceKind === "account" ? (
-            <div className="agt-field">
-              <label htmlFor={`${idPrefix}-account`}>{t("agt.assistant.accountLabel")}</label>
-              <select
-                id={`${idPrefix}-account`}
-                value={accountId}
-                onChange={(e) => handleAccountChange(e.target.value)}
-              >
-                {enabledAccounts.length === 0 ? (
-                  <option value="">{t("agt.assistant.accountEmpty")}</option>
-                ) : (
-                  enabledAccounts.map((acc) => (
+          <div className="agt-field">
+            <label htmlFor={`${idPrefix}-account`}>{t("agt.assistant.accountLabel")}</label>
+            <select id={`${idPrefix}-account`} value={accountId} onChange={(e) => handleAccountChange(e.target.value)}>
+              {enabledAccounts.length === 0 ? (
+                <option value="">{t("agt.assistant.accountEmpty")}</option>
+              ) : (
+                <>
+                  {!selectedAccount && <option value="">{t("agt.common.none")}</option>}
+                  {enabledAccounts.map((acc) => (
                     <option key={acc.name} value={acc.name}>
-                      {`${acc.name} · ${acc.vendor}`}
+                      {accountOptionLabel(acc)}
                     </option>
-                  ))
-                )}
-              </select>
-            </div>
-          ) : (
-            <div className="agt-field">
-              <label htmlFor={`${idPrefix}-infer`}>{t("agt.assistant.inferLabel")}</label>
-              <select
-                id={`${idPrefix}-infer`}
-                value={modelId}
-                onChange={(e) => {
-                  setModelId(e.target.value);
-                  setDefaultModel("");
-                  setCustomModelMode(false);
-                }}
-              >
-                {chatModels.length === 0 ? (
-                  <option value="">{t("agt.assistant.inferEmpty")}</option>
-                ) : (
-                  chatModels.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {`${m.name} (${m.mode} · ${m.model})`}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-          )}
+                  ))}
+                </>
+              )}
+            </select>
+          </div>
 
           <div className="agt-field">
             <label htmlFor={`${idPrefix}-model`}>{t("agt.assistant.defaultModel")}</label>
-            {sourceKind === "account" ? (
-              <>
-                <select
-                  id={`${idPrefix}-model`}
-                  value={customModelMode ? OTHER_MODEL_VALUE : defaultModel}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val === OTHER_MODEL_VALUE) {
-                      setCustomModelMode(true);
-                    } else {
-                      setCustomModelMode(false);
-                      setDefaultModel(val);
-                    }
-                  }}
-                >
-                  <option value="">{accountDefaultOptionLabel}</option>
-                  {accountModelChoices.map((m) => (
-                    <option key={m} value={m}>
-                      {modelDisplayLabel(m)}
-                    </option>
-                  ))}
-                  <option value={OTHER_MODEL_VALUE}>{t("agt.ai.modelOther")}</option>
-                </select>
-                {customModelMode && (
-                  <input
-                    className="agt-custom-input"
-                    type="text"
-                    placeholder={t("agt.ai.modelCustomPlaceholder")}
-                    value={defaultModel}
-                    onChange={(e) => setDefaultModel(e.target.value)}
-                  />
-                )}
-              </>
-            ) : inferModelChoices.length > 0 ? (
-              <select id={`${idPrefix}-model`} value={defaultModel} onChange={(e) => setDefaultModel(e.target.value)}>
-                <option value="">{t("agt.common.none")}</option>
-                {inferModelChoices.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            ) : (
+            <select
+              id={`${idPrefix}-model`}
+              value={customModelMode ? OTHER_MODEL_VALUE : defaultModel}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === OTHER_MODEL_VALUE) {
+                  setCustomModelMode(true);
+                } else {
+                  setCustomModelMode(false);
+                  setDefaultModel(val);
+                }
+              }}
+            >
+              <option value="">{accountDefaultOptionLabel}</option>
+              {accountModelChoices.map((m) => (
+                <option key={m} value={m}>
+                  {modelDisplayLabel(m)}
+                </option>
+              ))}
+              <option value={OTHER_MODEL_VALUE}>{t("agt.ai.modelOther")}</option>
+            </select>
+            {customModelMode && (
               <input
-                id={`${idPrefix}-model`}
+                className="agt-custom-input"
                 type="text"
+                placeholder={t("agt.ai.modelCustomPlaceholder")}
                 value={defaultModel}
                 onChange={(e) => setDefaultModel(e.target.value)}
               />
             )}
             <span className="agt-meta">{t("agt.assistant.defaultModelHint")}</span>
-          </div>
-
-          <div className="agt-field">
-            <label htmlFor={`${idPrefix}-ws`}>{t("agt.assistant.workspaceRoot")}</label>
-            <input
-              id={`${idPrefix}-ws`}
-              type="text"
-              value={workspaceRoot}
-              onChange={(e) => setWorkspaceRoot(e.target.value)}
-            />
-          </div>
-
-          <div className="agt-field">
-            <label htmlFor={`${idPrefix}-idle`}>{t("agt.assistant.idleTimeout")}</label>
-            <input
-              id={`${idPrefix}-idle`}
-              type="number"
-              min={60}
-              max={3600}
-              value={idleTimeout}
-              onChange={(e) => setIdleTimeout(e.target.value)}
-            />
-          </div>
-
-          <div className="agt-field wide">
-            <label htmlFor={`${idPrefix}-mode`}>{t("agt.assistant.planConfirmMode")}</label>
-            <select
-              id={`${idPrefix}-mode`}
-              value={confirmMode}
-              onChange={(e) => setConfirmMode(e.target.value as PlanConfirmMode)}
-            >
-              <option value="draft_confirm">{t("agt.assistant.modeDraftConfirm")}</option>
-              <option value="read_only">{t("agt.assistant.modeReadOnly")}</option>
-            </select>
           </div>
         </div>
 

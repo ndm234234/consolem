@@ -150,10 +150,10 @@ export interface AgtOverviewData {
   closed_window_hours: number;
 }
 
-export type AiVendor = "anthropic" | "openai" | "google" | "minimax" | "openrouter" | "custom";
-export type AiAccountKind = "oauth_cli" | "api_key";
-export type AiAuthMethod = "profile" | "key";
-export type AiEngine = "api" | "claude" | "codex" | "agy" | "gemini" | "custom";
+export type AiVendor = "anthropic" | "openai" | "google" | "minimax" | "openrouter" | "infer" | "custom";
+export type AiAccountKind = "oauth_cli" | "api_key" | "infer";
+export type AiAuthMethod = "profile" | "key" | "infer";
+export type AiEngine = "api" | "claude" | "codex" | "agy" | "gemini" | "infer" | "custom";
 export type AiAccountState = "ready" | "busy" | "cooldown" | "drain" | "disabled";
 export type AiQuotaSource = "provider" | "daily_limit" | "monthly_limit" | "";
 
@@ -182,6 +182,7 @@ export interface AiAccount {
   holder: string;
   plan: string;
   auth_method: AiAuthMethod;
+  infer_model_id?: string;
   auth_username: string;
   has_secret: boolean;
   has_password: boolean;
@@ -231,6 +232,7 @@ export interface AiAccountInput {
   holder: string;
   plan: string;
   auth_method: AiAuthMethod;
+  infer_model_id?: string;
   auth_username?: string;
   auth_secret?: string;
   auth_password_secret?: string;
@@ -370,11 +372,12 @@ export interface AssistantConfig {
   workspace_root: string;
   idle_timeout_sec: number;
   plan_confirm_mode: PlanConfirmMode;
+  available_infer_models?: InferModelOption[];
   version?: string;
   updated_at?: number;
 }
 
-export type AssistantConfigInput = Omit<AssistantConfig, "version" | "updated_at">;
+export type AssistantConfigInput = Omit<AssistantConfig, "version" | "updated_at" | "available_infer_models">;
 
 export type MailProvider = "microsoft" | "yandex" | "gmail" | "imap";
 export type MailAuthMode = "login" | "xoauth2";

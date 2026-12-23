@@ -64,9 +64,9 @@ import type {
 
 const STORAGE_KEY = "consolem.proto184.agt.v1";
 
-const VALID_VENDORS = new Set<AiVendor>(["anthropic", "openai", "google", "minimax", "openrouter", "custom"]);
-const VALID_AI_KINDS = new Set<AiAccountKind>(["oauth_cli", "api_key"]);
-const VALID_ENGINES = new Set<AiEngine>(["api", "claude", "codex", "agy", "gemini", "custom"]);
+const VALID_VENDORS = new Set<AiVendor>(["anthropic", "openai", "google", "minimax", "openrouter", "infer", "custom"]);
+const VALID_AI_KINDS = new Set<AiAccountKind>(["oauth_cli", "api_key", "infer"]);
+const VALID_ENGINES = new Set<AiEngine>(["api", "claude", "codex", "agy", "gemini", "infer", "custom"]);
 const VALID_AI_STATES = new Set<AiAccountState>(["ready", "busy", "cooldown", "drain", "disabled"]);
 const VALID_QUOTA_SOURCES = new Set<AiQuotaSource>(["provider", "daily_limit", "monthly_limit", ""]);
 const VALID_GIT_ACCESS = new Set<GitAccessLevel>(["read", "write_branch", "push_main"]);
@@ -576,19 +576,29 @@ function normalizeAiAccount(raw: unknown): AiAccount {
               ? (rawState as AiAccountState)
               : computeAccountState({ enabled, drain, in_flight: inFlight, last_error: lastError });
   const rawVendor = (asStr(o.vendor) || asStr(o.provider)).trim().toLowerCase();
-  const vendor: AiVendor = VALID_VENDORS.has(rawVendor as AiVendor) ? (rawVendor as AiVendor) : "custom";
-  const rawKind = asStr(o.kind).trim();
-  const kind: AiAccountKind = VALID_AI_KINDS.has(rawKind as AiAccountKind)
-    ? normalizeKindFor(vendor, rawKind as AiAccountKind)
-    : (allowedKindsFor(vendor)[0] ?? "oauth_cli");
+  const rawKind = asStr(o.kind).trim().toLowerCase();
+  const rawAuthMethod = asStr(o.auth_method).trim().toLowerCase();
+  const inferModelId = asStr(o.infer_model_id).trim();
+  const isInferAcc = rawKind === "infer" || rawAuthMethod === "infer" || rawVendor === "infer";
+  const vendor: AiVendor = isInferAcc
+    ? "infer"
+    : VALID_VENDORS.has(rawVendor as AiVendor)
+      ? (rawVendor as AiVendor)
+      : "custom";
+  const kind: AiAccountKind = isInferAcc
+    ? "infer"
+    : VALID_AI_KINDS.has(rawKind as AiAccountKind)
+      ? normalizeKindFor(vendor, rawKind as AiAccountKind)
+      : (allowedKindsFor(vendor)[0] ?? "oauth_cli");
   const rawEngine = asStr(o.engine).trim().toLowerCase();
-  const candidateEngine: AiEngine =
-    rawEngine === "infer" || (rawEngine === "" && kind === "api_key")
+  const candidateEngine: AiEngine = isInferAcc
+    ? "infer"
+    : rawEngine === "infer" || (rawEngine === "" && kind === "api_key")
       ? "api"
       : VALID_ENGINES.has(rawEngine as AiEngine)
         ? (rawEngine as AiEngine)
         : defaultEngineFor(vendor, kind);
-  const engine: AiEngine = normalizeEngineFor(vendor, kind, candidateEngine);
+  const engine: AiEngine = isInferAcc ? "infer" : normalizeEngineFor(vendor, kind, candidateEngine);
   const rawQuotaSource = asStr(o.quota_source).trim();
   const quotaSource: AiQuotaSource = VALID_QUOTA_SOURCES.has(rawQuotaSource as AiQuotaSource)
     ? (rawQuotaSource as AiQuotaSource)
@@ -597,9 +607,9 @@ function normalizeAiAccount(raw: unknown): AiAccount {
   const cooldownUntil = Math.max(0, asNum(o.cooldown_until));
   const usage = normalizeAiUsage(o.usage);
   const availableModels = asStrList(o.available_models);
-  const rawAuthMethod = asStr(o.auth_method).trim().toLowerCase();
-  const authMethod: AiAuthMethod =
-    rawAuthMethod === "key" || rawAuthMethod === "api_key" || rawAuthMethod === "token"
+  const authMethod: AiAuthMethod = isInferAcc
+    ? "infer"
+    : rawAuthMethod === "key" || rawAuthMethod === "api_key" || rawAuthMethod === "token"
       ? "key"
       : rawAuthMethod === "profile" || rawAuthMethod === "local_profile"
         ? kind === "api_key"
@@ -628,6 +638,7 @@ function normalizeAiAccount(raw: unknown): AiAccount {
     holder: asStr(o.holder),
     plan: asStr(o.plan),
     auth_method: authMethod,
+    ...(inferModelId ? { infer_model_id: inferModelId } : {}),
     auth_username: asStr(o.auth_username),
     has_secret: Boolean(o.has_secret),
     has_password: Boolean(o.has_password),
@@ -705,11 +716,41 @@ function normalizeGitAccount(raw: unknown): GitAccount {
   };
 }
 
+function normalizeInferModelOption(raw: unknown): InferModelOption | null {
+  if (!isObj(raw)) return null;
+  const id = (asStr(raw.id) || asStr(raw.name)).trim();
+  if (!id) return null;
+  const mode = asStr(raw.mode).trim() === "cloud_api" ? "cloud_api" : "local";
+  const modelsDir = asStr(raw.models_dir).trim();
+  const models = asStrList(raw.models);
+  return {
+    id,
+    name: asStr(raw.name).trim() || id,
+    mode,
+    model: asStr(raw.model).trim(),
+    enabled: raw.enabled === undefined ? true : Boolean(raw.enabled),
+    chat_enabled: raw.chat_enabled === undefined ? true : Boolean(raw.chat_enabled),
+    ...(modelsDir ? { models_dir: modelsDir } : {}),
+    ...(models.length > 0 ? { models } : {}),
+  };
+}
+
+function normalizeInferModelsList(raw: unknown): InferModelOption[] {
+  if (!Array.isArray(raw)) return [];
+  const out: InferModelOption[] = [];
+  for (const item of raw) {
+    const m = normalizeInferModelOption(item);
+    if (m) out.push(m);
+  }
+  return out;
+}
+
 function normalizeAssistantConfig(raw: unknown): AssistantConfig {
   const o = isObj(raw) ? raw : {};
   const sourceKind = asStr(o.source_kind) === "account" ? "account" : "infer";
   const accountId = asStr(o.account_id).trim();
   const modelId = asStr(o.model_id).trim();
+  const availableInferModels = normalizeInferModelsList(o.available_infer_models);
   const version = asStr(o.version);
   return {
     source_kind: sourceKind,
@@ -719,6 +760,7 @@ function normalizeAssistantConfig(raw: unknown): AssistantConfig {
     workspace_root: asStr(o.workspace_root),
     idle_timeout_sec: asNum(o.idle_timeout_sec, 600),
     plan_confirm_mode: asStr(o.plan_confirm_mode) === "read_only" ? "read_only" : "draft_confirm",
+    ...(availableInferModels.length > 0 ? { available_infer_models: availableInferModels } : {}),
     ...(version ? { version } : {}),
     ...(o.updated_at !== undefined ? { updated_at: asNum(o.updated_at) } : {}),
   };
@@ -1406,6 +1448,7 @@ export async function createAiAccount(input: AiAccountInput): Promise<AiAccount>
       holder: input.holder,
       plan: input.plan,
       auth_method: input.auth_method,
+      ...(input.infer_model_id?.trim() ? { infer_model_id: input.infer_model_id.trim() } : {}),
       auth_username: input.auth_username?.trim() ?? "",
       has_secret: Boolean(input.auth_secret?.trim()),
       has_password: Boolean(input.auth_password_secret?.trim()),
@@ -1501,9 +1544,11 @@ export async function probeAiAccount(name: string): Promise<AiAccountProbeResult
     const now = Math.floor(Date.now() / 1000);
     if (!acc) return { ok: false, latency_ms: 12, message: "not_found", checked_at: now };
     const hasCreds =
-      acc.auth_method === "profile"
-        ? Boolean(acc.has_profile_bundle || acc.profile_dir || acc.has_secret)
-        : acc.has_secret;
+      acc.auth_method === "infer" || acc.kind === "infer"
+        ? Boolean(acc.infer_model_id?.trim())
+        : acc.auth_method === "profile"
+          ? Boolean(acc.has_profile_bundle || acc.profile_dir || acc.has_secret)
+          : acc.has_secret;
     const ok = acc.enabled && hasCreds;
     const message = ok
       ? `${acc.vendor}/${acc.kind} OK (${acc.default_model || acc.engine})`

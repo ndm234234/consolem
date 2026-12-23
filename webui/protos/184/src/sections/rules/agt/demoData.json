@@ -694,6 +694,44 @@
         "HOME": "{profile_dir}"
       },
       "cli_login_args": ["login"]
+    },
+    {
+      "name": "local-infer-main",
+      "vendor": "infer",
+      "kind": "infer",
+      "engine": "infer",
+      "holder": "local",
+      "plan": "local",
+      "auth_method": "infer",
+      "infer_model_id": "main",
+      "has_secret": false,
+      "enabled": true,
+      "drain": false,
+      "max_concurrent": 2,
+      "priority": 50,
+      "cooldown_sec": 60,
+      "default_model": "gemma-4-26b-a4b-iq4",
+      "allowed_models": ["gemma-4-26b-a4b-iq4"],
+      "available_models": ["gemma-4-26b-a4b-iq4"],
+      "base_url": "",
+      "proxy_url": "",
+      "server": "",
+      "profile_dir": "",
+      "worker_labels": [],
+      "daily_token_limit": 0,
+      "monthly_token_limit": 0,
+      "monthly_budget_usd": 0,
+      "state": "ready",
+      "in_flight": 0,
+      "quota_remaining": -1,
+      "quota_source": "",
+      "usage": {
+        "tokens": 18400,
+        "turns": 12,
+        "observed_at": 1797683000
+      },
+      "last_error": "",
+      "version": "1"
     }
   ],
   "gitAccounts": [

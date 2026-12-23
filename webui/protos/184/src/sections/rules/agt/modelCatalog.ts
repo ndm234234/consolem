@@ -138,6 +138,7 @@ const VENDOR_KINDS: Readonly<Record<AiVendor, readonly AiAccountKind[]>> = {
   google: ["oauth_cli", "api_key"],
   openrouter: ["api_key"],
   minimax: ["api_key"],
+  infer: ["infer"],
   custom: ["api_key", "oauth_cli"],
 };
 
@@ -159,6 +160,9 @@ const VENDOR_KIND_ENGINES: Readonly<Record<AiVendor, Readonly<Partial<Record<AiA
   },
   minimax: {
     api_key: ["api", "custom"],
+  },
+  infer: {
+    infer: ["infer"],
   },
   custom: {
     oauth_cli: ["custom", "claude", "codex", "agy", "gemini"],
@@ -208,6 +212,7 @@ export function catalogModelsFor(vendor: string, engine?: string): string[] {
   const v = (vendor || "").trim().toLowerCase();
   const e = (engine || "").trim().toLowerCase();
 
+  if (v === "infer" || e === "infer") return [];
   if (v === "minimax") return [...MINIMAX_MODELS];
   if (v === "openrouter") return [...OPENROUTER_MODELS];
 

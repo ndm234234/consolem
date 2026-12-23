@@ -7,10 +7,11 @@ import { Icon } from "../../../ui/Icon";
 import { Card } from "../parts";
 import { AiAccountDialog } from "./AiAccountDialog";
 import { formatTimeHHMM, formatTokensShort } from "./format";
-import type { AiAccount, AiAccountInput, AiAccountProbeResult, AiAccountState } from "./types";
+import type { AiAccount, AiAccountInput, AiAccountProbeResult, AiAccountState, InferModelOption } from "./types";
 
 interface Props {
   accounts: readonly AiAccount[];
+  availableInferModels?: readonly InferModelOption[];
   onCreate: (input: AiAccountInput) => Promise<AiAccount>;
   onUpdate: (name: string, patch: Partial<AiAccountInput>, version?: string) => Promise<AiAccount>;
   onDelete: (name: string) => Promise<void>;
@@ -45,7 +46,15 @@ function activeTokenLimit(acc: AiAccount): number {
   return 0;
 }
 
-export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onProbe, onRefresh }: Props) {
+export function AiAccountsSection({
+  accounts,
+  availableInferModels = [],
+  onCreate,
+  onUpdate,
+  onDelete,
+  onProbe,
+  onRefresh,
+}: Props) {
   const t = useT();
   const [dialog, setDialog] = useState<{ open: boolean; editing: AiAccount | null }>({ open: false, editing: null });
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -127,7 +136,11 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onPr
                   const cooldownUntil = acc.cooldown_until ?? 0;
                   const cooldownActive = acc.state === "cooldown" && cooldownUntil > nowSec;
                   const fallbackLabel =
-                    acc.kind === "oauth_cli" ? t("agt.ai.quotaSubscription") : t("agt.ai.quotaUnlimited");
+                    acc.kind === "infer"
+                      ? t("agt.ai.quotaLocal")
+                      : acc.kind === "oauth_cli"
+                        ? t("agt.ai.quotaSubscription")
+                        : t("agt.ai.quotaUnlimited");
 
                   let quotaPrimary: string;
                   const quotaMeta: string[] = [];
@@ -168,28 +181,49 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onPr
                       </td>
                       <td>{t(`agt.ai.vendor.${acc.vendor}`)}</td>
                       <td>
-                        <div>{t(`agt.ai.kind.${acc.kind}`)}</div>
-                        <div className="agt-row agt-account-meta">
-                          {acc.auth_method === "key" ? (
-                            <span className="agt-meta">
-                              {acc.has_secret ? t("agt.ai.authBadge.keySet") : t("agt.ai.authBadge.keyEmpty")}
-                            </span>
-                          ) : (
-                            <span className={`agt-badge${acc.has_profile_bundle ? " ok" : ""}`}>
-                              {acc.has_profile_bundle
-                                ? t("agt.ai.authBadge.profileSaved")
-                                : t("agt.ai.authBadge.profileMissing")}
-                            </span>
-                          )}
-                          <span className="agt-meta" title={t("agt.ai.fieldServer")}>
-                            {acc.server || t("agt.ai.serverAnyShort")}
-                          </span>
-                          {acc.worker_labels.length > 0 && (
-                            <span className="agt-meta" title={t("agt.ai.fieldWorkerLabels")}>
-                              · {acc.worker_labels.join(", ")}
-                            </span>
-                          )}
-                        </div>
+                        {acc.kind === "infer" ? (
+                          <>
+                            <div>
+                              <span className="agt-badge accent">{t("agt.ai.badgeInfer")}</span>
+                            </div>
+                            <div className="agt-row agt-account-meta">
+                              {acc.infer_model_id && (
+                                <span className="agt-meta agt-mono" title={t("agt.ai.fieldInferModel")}>
+                                  {acc.infer_model_id}
+                                </span>
+                              )}
+                              <span className="agt-meta" title={t("agt.ai.fieldServer")}>
+                                {acc.infer_model_id ? "· " : ""}
+                                {acc.server || t("agt.ai.serverAnyShort")}
+                              </span>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div>{t(`agt.ai.kind.${acc.kind}`)}</div>
+                            <div className="agt-row agt-account-meta">
+                              {acc.auth_method === "key" ? (
+                                <span className="agt-meta">
+                                  {acc.has_secret ? t("agt.ai.authBadge.keySet") : t("agt.ai.authBadge.keyEmpty")}
+                                </span>
+                              ) : (
+                                <span className={`agt-badge${acc.has_profile_bundle ? " ok" : ""}`}>
+                                  {acc.has_profile_bundle
+                                    ? t("agt.ai.authBadge.profileSaved")
+                                    : t("agt.ai.authBadge.profileMissing")}
+                                </span>
+                              )}
+                              <span className="agt-meta" title={t("agt.ai.fieldServer")}>
+                                {acc.server || t("agt.ai.serverAnyShort")}
+                              </span>
+                              {acc.worker_labels.length > 0 && (
+                                <span className="agt-meta" title={t("agt.ai.fieldWorkerLabels")}>
+                                  · {acc.worker_labels.join(", ")}
+                                </span>
+                              )}
+                            </div>
+                          </>
+                        )}
                       </td>
                       <td>
                         <span className={`agt-badge ${stateTone(acc.state)}`.trim()}>{t(stateKeyOf(acc.state))}</span>
@@ -232,6 +266,7 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onPr
       {dialog.open && (
         <AiAccountDialog
           editing={dialog.editing}
+          availableInferModels={availableInferModels}
           onClose={() => setDialog({ open: false, editing: null })}
           onSubmit={async (input, isNew, version) => {
             if (isNew) return onCreate(input);

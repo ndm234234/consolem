@@ -34,10 +34,12 @@ import type {
   AiEngine,
   AiVendor,
   ClusterServerOption,
+  InferModelOption,
 } from "./types";
 
 interface Props {
   editing: AiAccount | null;
+  availableInferModels?: readonly InferModelOption[];
   onClose: () => void;
   onSubmit: (input: AiAccountInput, isNew: boolean, version?: string) => Promise<AiAccount>;
   onCliLoginDone?: () => void;
@@ -125,9 +127,15 @@ function cliPresetFor(engine: AiEngine): CliPreset | null {
 }
 
 function normalizeAuthMethodFor(k: AiAccountKind, m?: string): AiAuthMethod {
+  if (k === "infer") return "infer";
   if (k === "api_key") return "key";
   if (m === "key") return "key";
   return "profile";
+}
+
+function formatInferOptionLabel(m: InferModelOption): string {
+  const tag = m.chat_enabled ? "chat" : m.mode;
+  return m.model ? `${m.name} (${tag} · ${m.model})` : `${m.name} (${tag})`;
 }
 
 function splitList(raw: string): string[] {
@@ -203,28 +211,35 @@ function formatError(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: Props) {
+export function AiAccountDialog({ editing, availableInferModels = [], onClose, onSubmit, onCliLoginDone }: Props) {
   const t = useT();
   const id = useId();
   const [savedAccount, setSavedAccount] = useState<AiAccount | null>(editing);
   const isNew = savedAccount === null;
 
-  const initialVendor: AiVendor = editing?.vendor ?? "anthropic";
-  const initialKind: AiAccountKind = normalizeKindFor(initialVendor, editing?.kind ?? "oauth_cli");
-  const initialEngine: AiEngine = normalizeEngineFor(
-    initialVendor,
-    initialKind,
-    editing?.engine ?? defaultEngineFor(initialVendor, initialKind),
-  );
+  const initialIsInfer = editing?.kind === "infer" || editing?.vendor === "infer" || editing?.auth_method === "infer";
+  const initialVendor: AiVendor = initialIsInfer ? "infer" : (editing?.vendor ?? "anthropic");
+  const initialKind: AiAccountKind = initialIsInfer
+    ? "infer"
+    : normalizeKindFor(initialVendor, editing?.kind ?? "oauth_cli");
+  const initialEngine: AiEngine = initialIsInfer
+    ? "infer"
+    : normalizeEngineFor(initialVendor, initialKind, editing?.engine ?? defaultEngineFor(initialVendor, initialKind));
   const initialAuthMethod: AiAuthMethod = normalizeAuthMethodFor(initialKind, editing?.auth_method);
-  const initialCliPreset = editing === null ? cliPresetFor(initialEngine) : null;
-  const fallbackLoginPreset = editing?.cli_login_args === undefined ? cliPresetFor(initialEngine) : null;
+  const initialCliPreset = editing === null && !initialIsInfer ? cliPresetFor(initialEngine) : null;
+  const fallbackLoginPreset =
+    !initialIsInfer && editing?.cli_login_args === undefined ? cliPresetFor(initialEngine) : null;
 
   const [name, setName] = useState(editing?.name ?? "");
   const [vendor, setVendor] = useState<AiVendor>(initialVendor);
+  const [lastCloudVendor, setLastCloudVendor] = useState<AiVendor>(
+    initialVendor !== "infer" ? initialVendor : "anthropic",
+  );
   const [kind, setKind] = useState<AiAccountKind>(initialKind);
   const [engine, setEngine] = useState<AiEngine>(initialEngine);
   const [authMethod, setAuthMethod] = useState<AiAuthMethod>(initialAuthMethod);
+  const [inferModelId, setInferModelId] = useState(editing?.infer_model_id ?? "");
+  const [customInferModelMode, setCustomInferModelMode] = useState(false);
   const [secret, setSecret] = useState("");
   const [enabled, setEnabled] = useState(editing?.enabled ?? true);
   const [maxConcurrent, setMaxConcurrent] = useState(String(editing?.max_concurrent ?? 1));
@@ -290,14 +305,16 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
   };
 
   const editName = savedAccount?.name ?? "";
+  const isInfer = kind === "infer";
   const isApiKey = kind === "api_key";
   const isOauthCli = kind === "oauth_cli";
-  const allowedKinds = allowedKindsFor(vendor);
+  const allKinds: readonly AiAccountKind[] = ["oauth_cli", "api_key", "infer"];
   const allowedEngines = allowedEnginesFor(vendor, kind);
-  const allowedAuthMethods: readonly AiAuthMethod[] = isApiKey ? ["key"] : ["profile", "key"];
-  const showEngineField = !(allowedEngines.length === 1 && allowedEngines[0] === "api");
+  const allowedAuthMethods: readonly AiAuthMethod[] = isInfer ? ["infer"] : isApiKey ? ["key"] : ["profile", "key"];
+  const showEngineField = !isInfer && !(allowedEngines.length === 1 && allowedEngines[0] === "api");
   const isDirectApi = isApiKey && engine === "api";
-  const matchesEditingCombo = savedAccount !== null && savedAccount.vendor === vendor && savedAccount.engine === engine;
+  const matchesEditingCombo =
+    !isInfer && savedAccount !== null && savedAccount.vendor === vendor && savedAccount.engine === engine;
   const hasExistingCliConfig = Boolean(
     savedAccount?.cli_command ||
     savedAccount?.cli_args?.length ||
@@ -306,7 +323,9 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
     savedAccount?.cli_profile_env ||
     (savedAccount?.cli_env && Object.keys(savedAccount.cli_env).length > 0),
   );
-  const showCliConfig = isOauthCli || engine !== "api" || cliCommand.trim() !== "" || hasExistingCliConfig;
+  const showCliConfig =
+    !isInfer && (isOauthCli || engine !== "api" || cliCommand.trim() !== "" || hasExistingCliConfig);
+  const matchedInferModel = availableInferModels.find((m) => m.id === inferModelId.trim());
 
   const envParsed = parseEnvMap(cliEnvText);
   const cliEnvError = !envParsed.ok ? t("agt.ai.errCliEnvLine", { line: envParsed.badLine }) : "";
@@ -454,7 +473,23 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
     }
   };
 
+  const pickDefaultInferModel = (): InferModelOption | undefined =>
+    availableInferModels.find((m) => m.enabled && m.chat_enabled) ??
+    availableInferModels.find((m) => m.enabled) ??
+    availableInferModels[0];
+
+  const handleInferModelChange = (nextId: string) => {
+    const prevModel = matchedInferModel?.model ?? "";
+    setInferModelId(nextId);
+    const nextOption = availableInferModels.find((m) => m.id === nextId);
+    if (nextOption?.model && (!defaultModel.trim() || defaultModel.trim() === prevModel)) {
+      setDefaultModel(nextOption.model);
+      setCustomDefaultMode(false);
+    }
+  };
+
   const handleVendorChange = (nextVendor: AiVendor) => {
+    if (nextVendor !== "infer") setLastCloudVendor(nextVendor);
     const nextKind = normalizeKindFor(nextVendor, kind);
     const nextEngine = defaultEngineFor(nextVendor, nextKind);
     setVendor(nextVendor);
@@ -470,8 +505,33 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
   };
 
   const handleKindChange = (nextKindRaw: AiAccountKind) => {
-    const nextKind = normalizeKindFor(vendor, nextKindRaw);
-    const nextEngine = defaultEngineFor(vendor, nextKind);
+    if (nextKindRaw === "infer") {
+      if (vendor !== "infer") setLastCloudVendor(vendor);
+      setVendor("infer");
+      setKind("infer");
+      setEngine("infer");
+      setAuthMethod("infer");
+      resetCliLoginUi();
+      syncDefaultWorkerLabels(kind, "infer");
+      setLiveModels([]);
+      if (!inferModelId.trim()) {
+        const def = pickDefaultInferModel();
+        if (def) {
+          setInferModelId(def.id);
+          if (def.model && !defaultModel.trim()) {
+            setDefaultModel(def.model);
+            setCustomDefaultMode(false);
+          }
+        }
+      }
+      return;
+    }
+    const candidateVendor: AiVendor = vendor === "infer" ? lastCloudVendor : vendor;
+    const nextVendor: AiVendor = allowedKindsFor(candidateVendor).includes(nextKindRaw) ? candidateVendor : "anthropic";
+    setLastCloudVendor(nextVendor);
+    const nextKind = normalizeKindFor(nextVendor, nextKindRaw);
+    const nextEngine = defaultEngineFor(nextVendor, nextKind);
+    setVendor(nextVendor);
     setKind(nextKind);
     setEngine(nextEngine);
     const nextAuth: AiAuthMethod = nextKind === "api_key" ? "key" : "profile";
@@ -480,7 +540,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
     if (nextKind === "oauth_cli") setMaxConcurrent("1");
     syncDefaultWorkerLabels(kind, nextKind);
     syncCliPreset(engine, nextEngine);
-    syncLiveModels(vendor, nextEngine);
+    syncLiveModels(nextVendor, nextEngine);
   };
 
   const handleEngineChange = (nextEngineRaw: AiEngine) => {
@@ -503,7 +563,10 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
     return eng;
   };
 
-  const catalogModels = catalogModelsFor(vendor, engine);
+  const inferOptionModels = isInfer
+    ? mergeUniqueModels(matchedInferModel?.models, matchedInferModel?.model ? [matchedInferModel.model] : [])
+    : [];
+  const catalogModels = isInfer ? inferOptionModels : catalogModelsFor(vendor, engine);
   const availableModels = mergeUniqueModels(liveModels, catalogModels);
   const defaultSelectModels = mergeUniqueModels(
     availableModels,
@@ -534,24 +597,30 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
       setError(t("agt.ai.errName"));
       return null;
     }
+    if (isInfer && !inferModelId.trim()) {
+      setError(t("agt.ai.errInferModelId"));
+      return null;
+    }
     if (showCliConfig && !envParsed.ok) {
       setCliDetailsOpen(true);
       setError(cliEnvError);
       return null;
     }
-    const normalizedKind = normalizeKindFor(vendor, kind);
-    const normalizedEngine = normalizeEngineFor(vendor, normalizedKind, engine);
-    const normalizedAuthMethod = normalizeAuthMethodFor(normalizedKind, authMethod);
+    const normalizedVendor: AiVendor = isInfer ? "infer" : vendor;
+    const normalizedKind: AiAccountKind = isInfer ? "infer" : normalizeKindFor(normalizedVendor, kind);
+    const normalizedEngine: AiEngine = isInfer ? "infer" : normalizeEngineFor(normalizedVendor, normalizedKind, engine);
+    const normalizedAuthMethod: AiAuthMethod = isInfer ? "infer" : normalizeAuthMethodFor(normalizedKind, authMethod);
     const directApi = normalizedKind === "api_key" && normalizedEngine === "api";
-    const includeCliValues = showCliConfig && (!directApi || cliCommand.trim() !== "");
+    const includeCliValues = !isInfer && showCliConfig && (!directApi || cliCommand.trim() !== "");
     return {
       name: cleanName,
-      vendor,
+      vendor: normalizedVendor,
       kind: normalizedKind,
       engine: normalizedEngine,
       holder: savedAccount?.holder ?? "",
       plan: savedAccount?.plan ?? "",
       auth_method: normalizedAuthMethod,
+      infer_model_id: isInfer ? inferModelId.trim() : "",
       ...(normalizedAuthMethod === "key" && secret.trim() ? { auth_secret: secret.trim() } : {}),
       enabled,
       drain: savedAccount?.drain ?? false,
@@ -560,11 +629,11 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
       cooldown_sec: Math.max(30, Math.min(86400, Number(cooldownSec) || 300)),
       default_model: defaultModel.trim(),
       allowed_models: mergeUniqueModels(allowedModels, splitList(customAllowedInput)),
-      base_url: baseUrl.trim(),
-      proxy_url: proxyUrl.trim(),
+      base_url: isInfer ? "" : baseUrl.trim(),
+      proxy_url: isInfer ? "" : proxyUrl.trim(),
       server: server.trim(),
       profile_dir: "",
-      worker_labels: parseWorkerLabels(workerLabelsText),
+      worker_labels: isInfer ? [] : parseWorkerLabels(workerLabelsText),
       daily_token_limit: Math.max(0, Number(dailyTokens) || 0),
       monthly_token_limit: Math.max(0, Number(monthlyTokens) || 0),
       monthly_budget_usd: 0,
@@ -732,67 +801,123 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
           </div>
 
           <div className="agt-field">
-            <label htmlFor={`${id}-vendor`}>{t("agt.ai.fieldVendor")}</label>
-            <select id={`${id}-vendor`} value={vendor} onChange={(e) => handleVendorChange(e.target.value as AiVendor)}>
-              <option value="anthropic">{t("agt.ai.vendor.anthropic")}</option>
-              <option value="openai">{t("agt.ai.vendor.openai")}</option>
-              <option value="google">{t("agt.ai.vendor.google")}</option>
-              <option value="minimax">{t("agt.ai.vendor.minimax")}</option>
-              <option value="openrouter">{t("agt.ai.vendor.openrouter")}</option>
-              <option value="custom">{t("agt.ai.vendor.custom")}</option>
-            </select>
-          </div>
-
-          <div className="agt-field">
             <label htmlFor={`${id}-kind`}>{t("agt.ai.fieldKind")}</label>
-            <select
-              id={`${id}-kind`}
-              disabled={allowedKinds.length <= 1}
-              value={kind}
-              onChange={(e) => handleKindChange(e.target.value as AiAccountKind)}
-            >
-              {allowedKinds.map((k) => (
+            <select id={`${id}-kind`} value={kind} onChange={(e) => handleKindChange(e.target.value as AiAccountKind)}>
+              {allKinds.map((k) => (
                 <option key={k} value={k}>
                   {t(`agt.ai.kind.${k}`)}
                 </option>
               ))}
             </select>
-            {!showEngineField && <span className="agt-meta">{t("agt.ai.engine.api")}</span>}
+            {!isInfer && !showEngineField && <span className="agt-meta">{t("agt.ai.engine.api")}</span>}
           </div>
 
-          {showEngineField && (
-            <div className="agt-field">
-              <label htmlFor={`${id}-engine`}>{t("agt.ai.fieldEngine")}</label>
-              <select
-                id={`${id}-engine`}
-                value={engine}
-                onChange={(e) => handleEngineChange(e.target.value as AiEngine)}
-              >
-                {allowedEngines.map((eng) => (
-                  <option key={eng} value={eng}>
-                    {engineLabel(eng)}
-                  </option>
-                ))}
-              </select>
-              {isDirectApi && <span className="agt-meta">{t("agt.ai.engineApiHint")}</span>}
+          {isInfer ? (
+            <div className="agt-field wide">
+              <label htmlFor={`${id}-inferm`}>{t("agt.ai.fieldInferModel")}</label>
+              {availableInferModels.length > 0 ? (
+                <>
+                  <select
+                    id={`${id}-inferm`}
+                    value={customInferModelMode ? OTHER_MODEL_VALUE : inferModelId}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === OTHER_MODEL_VALUE) {
+                        setCustomInferModelMode(true);
+                      } else {
+                        setCustomInferModelMode(false);
+                        handleInferModelChange(val);
+                      }
+                    }}
+                  >
+                    <option value="">{t("agt.common.none")}</option>
+                    {availableInferModels.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {formatInferOptionLabel(m)}
+                      </option>
+                    ))}
+                    {inferModelId.trim() && !availableInferModels.some((m) => m.id === inferModelId.trim()) && (
+                      <option value={inferModelId.trim()}>{inferModelId.trim()}</option>
+                    )}
+                    <option value={OTHER_MODEL_VALUE}>{t("agt.ai.fieldInferModelOther")}</option>
+                  </select>
+                  {customInferModelMode && (
+                    <input
+                      className="agt-custom-input"
+                      type="text"
+                      placeholder={t("agt.ai.fieldInferModelPlaceholder")}
+                      value={inferModelId}
+                      onChange={(e) => setInferModelId(e.target.value)}
+                    />
+                  )}
+                  <span className="agt-meta">{t("agt.ai.fieldInferModelHint")}</span>
+                </>
+              ) : (
+                <>
+                  <input
+                    id={`${id}-inferm`}
+                    type="text"
+                    placeholder={t("agt.ai.fieldInferModelPlaceholder")}
+                    value={inferModelId}
+                    onChange={(e) => setInferModelId(e.target.value)}
+                  />
+                  <span className="agt-meta">{t("agt.ai.fieldInferModelEmptyHint")}</span>
+                </>
+              )}
             </div>
-          )}
+          ) : (
+            <>
+              <div className="agt-field">
+                <label htmlFor={`${id}-vendor`}>{t("agt.ai.fieldVendor")}</label>
+                <select
+                  id={`${id}-vendor`}
+                  value={vendor}
+                  onChange={(e) => handleVendorChange(e.target.value as AiVendor)}
+                >
+                  <option value="anthropic">{t("agt.ai.vendor.anthropic")}</option>
+                  <option value="openai">{t("agt.ai.vendor.openai")}</option>
+                  <option value="google">{t("agt.ai.vendor.google")}</option>
+                  <option value="minimax">{t("agt.ai.vendor.minimax")}</option>
+                  <option value="openrouter">{t("agt.ai.vendor.openrouter")}</option>
+                  <option value="custom">{t("agt.ai.vendor.custom")}</option>
+                </select>
+              </div>
 
-          <div className={`agt-field${isOauthCli && authMethod === "profile" ? " wide" : ""}`}>
-            <label htmlFor={`${id}-authm`}>{t("agt.ai.fieldAuthMethod")}</label>
-            <select
-              id={`${id}-authm`}
-              disabled={allowedAuthMethods.length <= 1}
-              value={authMethod}
-              onChange={(e) => handleAuthMethodChange(e.target.value as AiAuthMethod)}
-            >
-              {allowedAuthMethods.map((m) => (
-                <option key={m} value={m}>
-                  {t(`agt.ai.authMethod.${m}`)}
-                </option>
-              ))}
-            </select>
-          </div>
+              {showEngineField && (
+                <div className="agt-field">
+                  <label htmlFor={`${id}-engine`}>{t("agt.ai.fieldEngine")}</label>
+                  <select
+                    id={`${id}-engine`}
+                    value={engine}
+                    onChange={(e) => handleEngineChange(e.target.value as AiEngine)}
+                  >
+                    {allowedEngines.map((eng) => (
+                      <option key={eng} value={eng}>
+                        {engineLabel(eng)}
+                      </option>
+                    ))}
+                  </select>
+                  {isDirectApi && <span className="agt-meta">{t("agt.ai.engineApiHint")}</span>}
+                </div>
+              )}
+
+              <div className={`agt-field${isOauthCli && authMethod === "profile" ? " wide" : ""}`}>
+                <label htmlFor={`${id}-authm`}>{t("agt.ai.fieldAuthMethod")}</label>
+                <select
+                  id={`${id}-authm`}
+                  disabled={allowedAuthMethods.length <= 1}
+                  value={authMethod}
+                  onChange={(e) => handleAuthMethodChange(e.target.value as AiAuthMethod)}
+                >
+                  {allowedAuthMethods.map((m) => (
+                    <option key={m} value={m}>
+                      {t(`agt.ai.authMethod.${m}`)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
 
           {authMethod === "key" && (
             <div className={`agt-field${!showEngineField ? " wide" : ""}`}>
@@ -1222,7 +1347,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
               />
             </div>
 
-            {isApiKey && (
+            {(isApiKey || isInfer) && (
               <>
                 <div className="agt-field">
                   <label htmlFor={`${id}-conc`}>{t("agt.ai.fieldMaxConcurrent")}</label>
@@ -1248,31 +1373,35 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
                   </select>
                 </div>
 
-                <div className="agt-field">
-                  <label htmlFor={`${id}-wlabels`}>{t("agt.ai.fieldWorkerLabels")}</label>
-                  <input
-                    id={`${id}-wlabels`}
-                    type="text"
-                    placeholder={t("agt.ai.fieldWorkerLabelsPlaceholder")}
-                    value={workerLabelsText}
-                    onChange={(e) => setWorkerLabelsText(e.target.value)}
-                  />
-                  <span className="agt-meta">{t("agt.ai.fieldWorkerLabelsHint")}</span>
-                </div>
+                {isApiKey && (
+                  <div className="agt-field">
+                    <label htmlFor={`${id}-wlabels`}>{t("agt.ai.fieldWorkerLabels")}</label>
+                    <input
+                      id={`${id}-wlabels`}
+                      type="text"
+                      placeholder={t("agt.ai.fieldWorkerLabelsPlaceholder")}
+                      value={workerLabelsText}
+                      onChange={(e) => setWorkerLabelsText(e.target.value)}
+                    />
+                    <span className="agt-meta">{t("agt.ai.fieldWorkerLabelsHint")}</span>
+                  </div>
+                )}
               </>
             )}
 
-            {!(isApiKey && vendor === "custom") && (
+            {!isInfer && !(isApiKey && vendor === "custom") && (
               <div className="agt-field">
                 <label htmlFor={`${id}-base`}>{t("agt.ai.fieldBaseUrl")}</label>
                 <input id={`${id}-base`} type="text" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
               </div>
             )}
 
-            <div className="agt-field">
-              <label htmlFor={`${id}-proxy`}>{t("agt.ai.fieldProxyUrl")}</label>
-              <input id={`${id}-proxy`} type="text" value={proxyUrl} onChange={(e) => setProxyUrl(e.target.value)} />
-            </div>
+            {!isInfer && (
+              <div className="agt-field">
+                <label htmlFor={`${id}-proxy`}>{t("agt.ai.fieldProxyUrl")}</label>
+                <input id={`${id}-proxy`} type="text" value={proxyUrl} onChange={(e) => setProxyUrl(e.target.value)} />
+              </div>
+            )}
           </div>
         </details>
       </div>
