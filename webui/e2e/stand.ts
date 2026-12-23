@@ -63,10 +63,23 @@ async function reset(stand: Stand, fixture: string) {
  * Ждём не дольше предела: сценарий мог задержать эти ответы или открыть консоль, где ни того, ни другого нет. Предел
  * везде один: с коротким у себя сценарий, который меряет время от начала загрузки, падал бы только на GitHub.
  */
-async function settled(page: Page) {
+const SHIFTS = ["#domainBtn", ".int-note"];
+async function settled(page: Page, shifts = SHIFTS) {
   // Не waitForFunction: в Firefox она нарушает CSP страницы
-  const shown = (what: string) => page.locator(what).waitFor({ timeout: 5000 });
-  await Promise.all([shown("#domainBtn"), shown(".int-note")]).catch(() => undefined);
+  await Promise.all(shifts.map((what) => page.locator(what).waitFor({ timeout: 5000 }))).catch(() => undefined);
+}
+/** Перезагрузка сдвигает страницу так же, как запуск. Ждём только то, что было на ней до перезагрузки. */
+function settleReloads(page: Page) {
+  const reload = page.reload.bind(page);
+  page.reload = async (options) => {
+    const seen = await Promise.all(SHIFTS.map((what) => page.locator(what).isVisible()));
+    const answer = await reload(options);
+    await settled(
+      page,
+      SHIFTS.filter((_, i) => seen[i]),
+    );
+    return answer;
+  };
 }
 export const test = base.extend<TestFixtures, { stand: Stand }>({
   ui: ["new", { option: true }],
@@ -128,6 +141,7 @@ export const test = base.extend<TestFixtures, { stand: Stand }>({
     // Политику ставит сборка e2e (vite.config.ts)
     const violations: string[] = [];
     if (ui === "new") {
+      settleReloads(page);
       page.on("console", (m) => /Content.Security.Policy/i.test(m.text()) && violations.push(m.text()));
     }
     await use(async (query = "", fixture = "demo") => {

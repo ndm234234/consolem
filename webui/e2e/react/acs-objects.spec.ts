@@ -297,8 +297,12 @@ test("F247: кнопка в шапке объекта СКУД открывае�
   await page.getByRole("button", { name: "Добавить единицу" }).first().click();
   await expect(page.getByRole("dialog", { name: "Добавить единицу СКУД" })).toBeVisible();
   await page.keyboard.press("Escape");
+  // Не openApp: он сбрасывает стенд, и пользователь снова root
   await post(stand.url, "/test/act-as", { login: "commissioning" });
-  await openApp(`#node=${CTRL_ID}&tab=gen`);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Пользователь commissioning" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Путь к объекту" })).toContainText("Контроллер этажа");
+  await expect(page.getByRole("note").filter({ hasText: "уровень доступа к СКУД" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Добавить (единицу|ACFA)/ })).toHaveCount(0);
 });
 

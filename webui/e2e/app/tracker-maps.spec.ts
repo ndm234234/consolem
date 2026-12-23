@@ -108,12 +108,15 @@ test("срез «Детекторы»: группа «Входы» — датч�
   await openApp(`#node=${TRACKER}&tab=gen&slice=det`);
   const tree = page.getByRole("complementary");
   const group = tree.getByText("Входы", { exact: true });
+  const row = tree.getByRole("treeitem", { name: /Входы$/ });
   // Группа стоит ниже детекторов, а список рисует только видимые строки: прокрутить до неё
   await tree.hover();
-  // Щелчок — в том же повторе: строки дочитываются после прокрутки и сдвигают группу
+  // Щелчок — в том же повторе: строки дочитываются после прокрутки и сдвигают группу. Раскрытую не щёлкаем: щелчок,
+  // который сработал, но не уложился в срок, повтор иначе отменял — группа сворачивалась
   await expect(async () => {
     if (!(await group.isVisible())) await page.mouse.wheel(0, 400);
-    await group.click({ timeout: 500 });
+    if ((await row.getAttribute("aria-expanded", { timeout: 500 })) !== "true") await group.click({ timeout: 500 });
+    await expect(row).toHaveAttribute("aria-expanded", "true", { timeout: 500 });
   }).toPass();
   // Строка — камера или канал и датчик, по имени камеры
   const door = tree.getByText("Главный вход · Датчик двери");
