@@ -36,7 +36,6 @@ function EmailCard({ unit, tab }: { unit: Unit; tab: string }) {
 
 /** Режим облака, а домен не подключён или без связи: письма не уйдут. */
 function MailWarning({ unit }: { unit: Unit }) {
-  const t = useT();
   const mode = useDrafts((s) => shown(unit, s.drafts[unit.uid], ["properties", "mode"]));
   const warning = useMailWarning(unit.domainId, mode);
   return (
@@ -46,7 +45,7 @@ function MailWarning({ unit }: { unit: Unit }) {
           {warning.text}{" "}
           {warning.open && (
             <button type="button" className="lk" onClick={warning.open}>
-              {t("cloud.mail.open")}
+              {warning.openText}
             </button>
           )}
         </div>

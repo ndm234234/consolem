@@ -184,6 +184,7 @@ test("облако: отключить — с вопросом, что пере�
   await row(page, "Домен 1").getByRole("button", { name: "Отключить…" }).click();
   await expect(dialog(page)).toContainText("письма оповещателей в режиме «Облачный AxxonNet»");
   await expect(dialog(page)).toContainText("Email-оповещатель, Email — руководство");
+  await expect(dialog(page)).toContainText("выбрать в них режим «SMTP сервер»");
   await dialog(page).getByRole("button", { name: "Отмена" }).click();
   expect((await cloudState(stand.url, "Домен 1"))?.state).toBe("connected");
   await unbind(page, "Домен 1");
@@ -252,7 +253,8 @@ test("облако: без подключения карточка оповещ�
   openApp,
   stand,
 }) => {
-  const WARN = "Домен «Домен 1» не подключён к AxxonNet, поэтому письма не уйдут.";
+  const WARN =
+    "Домен «Домен 1» не подключён к AxxonNet, поэтому письма не уйдут. Подключить домен или выбрать режим «SMTP сервер».";
   await openApp(`#node=${NOTIFIER}`);
   await expect(page.getByRole("region", { name: "SMTP" })).toBeVisible();
   await expect(page.getByText(WARN)).toHaveCount(0);
@@ -271,8 +273,12 @@ test("облако: без подключения карточка оповещ�
   };
   const mail = { source: "ntf", action: "email", to: "", subject: "" };
   await withRules(page, stand.url, [{ name, enabled: false, triggers: [onDomain], steps: [mail] }], name);
-  await expect(main(page).getByText(WARN)).toBeVisible();
-  await main(page).getByRole("button", { name: "Открыть настройку" }).click();
+  await expect(
+    main(page).getByText(
+      "Письмо не уйдёт: оповещатель «Email-оповещатель» работает через AxxonNet, а домен «Домен 1» к нему не подключён. Подключить домен или выбрать в оповещателе режим «SMTP сервер».",
+    ),
+  ).toBeVisible();
+  await main(page).getByRole("button", { name: "Открыть страницу «AxxonNet»" }).click();
   await expect(row(page, "Домен 1")).toBeVisible();
 });
 

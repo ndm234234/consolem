@@ -58,7 +58,9 @@ test("облако: отключить домен и узнать, что пис
   await expect(row).toContainText("Не подключён");
   expect(cloudOf(await api.unit(domain.uid))?.state).toBe("disconnected");
   await go(`#node=${encodeURIComponent(mail.uid)}`);
-  await expect(page.getByRole("status").filter({ hasText: "письма не уйдут" })).toBeVisible();
-  await page.getByRole("button", { name: "Открыть настройку" }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "письма не уйдут. Подключить домен или выбрать режим" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Открыть страницу «" }).click();
   await expect(row).toBeVisible();
 });

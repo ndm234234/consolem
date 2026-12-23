@@ -29,7 +29,7 @@ export function MailVia() {
   });
   // С черновиком: режим, который человек уже сменил, но ещё не применил
   const drafted = useDrafts((s) => data && shown(data.via, s.drafts[data.via.uid], ["properties", "mode"]));
-  const warning = useMailWarning(data?.via.domainId, drafted);
+  const warning = useMailWarning(data?.via.domainId, drafted, data?.via.name);
   if (!data) return null;
   const { via, host } = data;
   const name = via.name;
@@ -63,7 +63,7 @@ export function MailVia() {
       {cloud?.open && (
         <>
           <button type="button" className="lk" onClick={cloud.open}>
-            {t("cloud.mail.open")}
+            {cloud.openText}
           </button>{" "}
         </>
       )}
