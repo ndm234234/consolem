@@ -8,7 +8,7 @@ const TEXT = "Консоль загружается…";
 for (const motion of ["no-preference", "reduce"] as const) {
   test(`долгая загрузка (движение: ${motion}): надпись проявляется через 4 с, консоль её убирает`, async ({
     page,
-    openApp,
+    stand,
   }) => {
     await page.emulateMedia({ reducedMotion: motion });
     let release = () => {};
@@ -18,7 +18,8 @@ for (const motion of ["no-preference", "reduce"] as const) {
       await held;
       await route.continue();
     });
-    await openApp();
+    // Не openApp: он ждёт, пока консоль покажет своё, а здесь она не запускается
+    await page.goto(`${stand.url}/webui/dist/e2e/index.html`);
     const status = page.getByRole("status");
     // Диктор: надпись в области состояния с самого начала
     await expect(status.getByText(TEXT)).toBeAttached();

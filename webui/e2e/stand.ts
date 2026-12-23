@@ -57,6 +57,17 @@ async function reset(stand: Stand, fixture: string) {
   });
   if (!res.ok) throw new Error(`Стенд не сбросился: ${res.status} ${await res.text()}`);
 }
+/**
+ * При запуске страница сдвигается дважды: в рельсе появляется выбор домена, над консолью — полоса о целостности.
+ * Щелчок по разделу, начатый до сдвига, кончается уже на другой кнопке и пропадает (И-42 в docs/ideas.md, e2e/BROWSERS.md).
+ * Ждём не дольше предела: сценарий мог задержать эти ответы или открыть консоль, где ни того, ни другого нет. Предел
+ * везде один: с коротким у себя сценарий, который меряет время от начала загрузки, падал бы только на GitHub.
+ */
+async function settled(page: Page) {
+  // Не waitForFunction: в Firefox она нарушает CSP страницы
+  const shown = (what: string) => page.locator(what).waitFor({ timeout: 5000 });
+  await Promise.all([shown("#domainBtn"), shown(".int-note")]).catch(() => undefined);
+}
 export const test = base.extend<TestFixtures, { stand: Stand }>({
   ui: ["new", { option: true }],
   // У каждого параллельного процесса свой стенд
@@ -122,6 +133,7 @@ export const test = base.extend<TestFixtures, { stand: Stand }>({
     await use(async (query = "", fixture = "demo") => {
       await reset(stand, fixture);
       await page.goto(`${stand.url}/${ui === "old" ? "old/index.html" : "webui/dist/e2e/index.html"}${query}`);
+      if (ui === "new" && fixture === "demo") await settled(page);
     });
     if (violations.length) throw new Error(`Нарушена CSP:\n${violations.join("\n")}`);
   },
