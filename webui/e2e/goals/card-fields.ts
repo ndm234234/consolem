@@ -162,8 +162,8 @@ export async function readFields(scope: Locator): Promise<Shown[]> {
           at,
           section,
           group,
-          // После правки в подпись переключателя входит отметка «изменено»
-          label: (nameOf(e) || text).replace(/\s?изменено$/, ""),
+          // Отметка «изменено» входит в подпись поля, а в имя переключателя — нет
+          label: what === "switch" ? nameOf(e) || text : (nameOf(e) || text).replace(/\s?изменено$/, ""),
           text,
           value:
             what === "switch"
@@ -244,8 +244,18 @@ const even = (x: unknown): unknown =>
         ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, even(v)]))
         : x;
 
+/** Поле, которое на карточке стёрли, консоль снимает (null в Merge Patch), и сервер его не хранит: null — «поля нет» */
+const withoutNulls = (x: Tree): Tree =>
+  Object.fromEntries(
+    Object.entries(x)
+      .filter(([, v]) => v !== null)
+      .map(([k, v]) => [k, isTree(v) ? withoutNulls(v) : v]),
+  );
+const withDefaults = (value: Tree, schema: Schema) => filled(withoutNulls(value), schema);
+
 /** Объект на сервере одним деревом: имя и свойства, умолчания контракта — на своих местах */
-export const treeOf = (u: Unit, schema: Schema) => even({ ...filled(u.properties, schema), name: u.name }) as Tree;
+export const treeOf = (u: Unit, schema: Schema) =>
+  even({ ...withDefaults(u.properties, schema), name: u.name }) as Tree;
 /** Схема этого объекта: у вида со schemaPerUnit — своя */
 export async function unitSchema(api: Api, u: Unit): Promise<Schema> {
   const kind = (await api.kinds()).find((k) => k.kind === u.kind) as (Kind & { schemaPerUnit?: boolean }) | undefined;
@@ -453,8 +463,8 @@ export async function walkCard(card: Card): Promise<{ saved: Set<string>; unknow
       next = place(next, w.at, w.value);
     }
     expect(lost, "поле держит то, что ввели").toEqual([]);
-    const want = even(filled(next, schema)) as Tree;
-    await apply(page, `круг ${String(round + 1)}`);
+    const want = even(withDefaults(next, schema)) as Tree;
+    await apply(page, `круг ${String(round + 1)}`, card.table);
     // Ввели умолчание — консоль поле снимает. Это то же самое, только если карточка потом показывает введённое
     const dropped = new Set<string>();
     const got = async () => {
@@ -467,7 +477,7 @@ export async function walkCard(card: Card): Promise<{ saved: Set<string>; unknow
           dropped.add(w.key);
           tree = place(tree, w.at, w.value);
         }
-      return even(filled(tree, schema));
+      return even(withDefaults(tree, schema));
     };
     await expect
       .poll(async () => diff(want, await got()), {
@@ -507,8 +517,29 @@ export async function walkCard(card: Card): Promise<{ saved: Set<string>; unknow
   return { saved, unknown };
 }
 
+/** Слова контракта, которые план показывает вместо подписей: имя поля и значение варианта, у которого есть подпись */
+async function codesIn(plan: Locator, table: Row[]): Promise<string[]> {
+  const rows = await plan
+    .getByRole("row")
+    .evaluateAll((all) =>
+      (all as unknown as { cells: Iterable<{ textContent: string }> }[]).map((r) =>
+        [...r.cells].map((c) => c.textContent.trim()),
+      ),
+    );
+  return rows.flatMap(([, name = "", ...cells]) => {
+    if (/^[a-z][\w.]*$/.test(name)) return [`поле «${name}»`];
+    const label = name.split(": ").at(-1) ?? name;
+    const codes = table
+      .filter((r) => (typeof r.label === "string" ? r.label === label : r.label.test(label)))
+      .flatMap((r) => Object.entries(r.codes ?? {}))
+      .flatMap(([text, code]) => (typeof code === "string" && code !== text ? [code] : []));
+    const said = cells.flatMap((c) => c.split(", ")).filter((c) => codes.includes(c));
+    return said.map((c) => `${name}: «${c}»`);
+  });
+}
+
 /** План и «Применить». Сервер не принял — в ошибке его слова */
-export async function apply(page: Page, what: string) {
+export async function apply(page: Page, what: string, table: Row[] = []) {
   const show = page.getByRole("button", { name: /^Показать план \([1-9]/ });
   await show.click({ timeout: wait(3_000) }).catch(async () => {
     const alerts = await page.locator("main [role=alert]").allInnerTexts();
@@ -516,13 +547,12 @@ export async function apply(page: Page, what: string) {
   });
   const plan = page.getByRole("dialog");
   const go = plan.getByRole("button", { name: /^Применить \([1-9]/ });
+  await expect(go).toBeVisible();
+  expect(await codesIn(plan, table), `${what}: слова контракта в плане`).toEqual([]);
   await go.click({ timeout: wait(6_000) }).catch(async () => {
     throw new Error(`${what}: сервер не принял план.\n${await plan.innerText()}`);
   });
   await expect(page.getByText(/^Применено: /)).toBeVisible();
-  // «Применено» приходит раньше, чем консоль снимает черновик. Перезагрузка между ними возвращает составное поле как
-  // чужую правку (docs/ideas.md, И-57): здесь человек дожидается конца
-  await expect(show).toHaveCount(0);
 }
 
 /** Файл нейросети работает не на каждом процессоре: карточка об этом говорит, человек берёт следующий файл */

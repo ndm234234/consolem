@@ -57,7 +57,6 @@ const ON_CARD = "зоны, линии и точки меняет отдельн�
 const CLASSES = { Человек: "person", Машина: "car", Велосипед: "bike" };
 const PROCESSORS = { CPU: "cpu", "GPU NVIDIA": "gpu", "NPU Intel": "npu", "NPU Intel — нет на сервере": "npu" };
 const MANUAL = { "Указать путь вручную…": "открывает поле пути: его проверяет detector.spec.ts" };
-const SCAN = "у нейросетевого трекера окно сканирования стоит в двух разделах (docs/ideas.md, И-60)";
 const PAIR: [string, string, string][] = [
   ["4.5", "11", "0"],
   ["61.5", "83", "100"],
@@ -80,7 +79,7 @@ const FIELDS: Row[] = [
   { label: "Настройки детектора", at: "params" },
   { label: /^(Метки|Метки серверов: где (работает|считать))$/, at: "labels", many: true, names: "value" },
   { label: /^(Тревоги|Что считать тревогой)$/, at: "alarmKinds", many: true },
-  { label: "Поток", at: "stream", codes: { Основной: "main", Второй: "sub", main: "main", sub: "sub" } },
+  { label: "Поток", at: "stream", codes: { Основной: "main", Второй: "sub" } },
   { label: "Чувствительность", what: "number", at: "analysisSensitivity" },
   { label: "Чувствительность", at: "sensitivity", enter: ["37", "80", "5"], as: Number },
 
@@ -303,11 +302,11 @@ const FIELDS: Row[] = [
   },
   { label: "Искать мелкие объекты по частям кадра", at: "scanMode" },
   { label: "Искать уровень нейросетью", at: "waterNeural" },
-  { label: "Смотреть кадр по частям", at: "scanWindow", object: {}, twice: SCAN },
-  { label: "По ширине", at: "scanWindow.stepWidth", enter: ["310", "400", "1"], twice: SCAN },
-  { label: "По высоте", at: "scanWindow.stepHeight", enter: ["210", "300", "1"], twice: SCAN },
-  { label: "Ширина", in: "Сканирующее окно", at: "scanWindow.width", enter: ["620", "10000", "700"], twice: SCAN },
-  { label: "Высота", in: "Сканирующее окно", at: "scanWindow.height", enter: ["420", "10000", "500"], twice: SCAN },
+  { label: "Смотреть кадр по частям", at: "scanWindow", object: {} },
+  { label: "По ширине", at: "scanWindow.stepWidth", enter: ["310", "400", "1"] },
+  { label: "По высоте", at: "scanWindow.stepHeight", enter: ["210", "300", "1"] },
+  { label: "Ширина", in: "Сканирующее окно", at: "scanWindow.width", enter: ["620", "10000", "700"] },
+  { label: "Высота", in: "Сканирующее окно", at: "scanWindow.height", enter: ["420", "10000", "500"] },
 
   // Показ, архив, поток
   { label: /^(Записывать маску в архив|Записывать маску движения)$/, at: "recordMask" },
@@ -324,8 +323,8 @@ const FIELDS: Row[] = [
       "Процессор (CPU)": "cpu",
       "Видеокарта (GPU)": "gpu",
       "Нейропроцессор (NPU)": "npu",
+      "Нейропроцессор (NPU) — нет на сервере": "npu",
     },
-    without: { "Нейропроцессор (NPU)": "у серверов набора NPU нет, сервер отказывает; карточка об этом не говорит" },
   },
   { label: /^(Кадров в секунду|Оценка драки, кадров в секунду)$/, at: "analysisFps" },
   {
@@ -333,10 +332,9 @@ const FIELDS: Row[] = [
     at: "frameWidth",
     codes: {
       "Без сжатия": 0,
-      "До 1920 точек по ширине": 1920,
-      "До 1280 точек по ширине": 1280,
-      "До 640 точек по ширине": 640,
-      ...Object.fromEntries([0, 640, 960, 1280, 1920, 2560, 3840, 5120, 7680, 15360].map((n) => [String(n), n])),
+      ...Object.fromEntries(
+        [640, 960, 1280, 1920, 2560, 3840, 5120, 7680, 15360].map((n) => [`До ${String(n)} точек по ширине`, n]),
+      ),
     },
   },
 

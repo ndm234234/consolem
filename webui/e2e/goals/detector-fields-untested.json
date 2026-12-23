@@ -59,7 +59,9 @@
       "linecross · камера",
       "abandoned · камера",
       "crowd · камера",
-      "neural"
+      "neural",
+      "peopleCounter",
+      "other · камера"
     ],
     "fields": "params"
   },
@@ -78,7 +80,8 @@
       "linecross · камера",
       "abandoned · камера",
       "crowd · камера",
-      "neural"
+      "neural",
+      "peopleCounter"
     ],
     "fields": "alarmKinds labels"
   },
@@ -103,13 +106,15 @@
       "linecross · камера",
       "abandoned · камера",
       "crowd · камера",
-      "neural"
+      "neural",
+      "peopleCounter",
+      "wrongDirection"
     ],
     "fields": "decoder"
   },
   {
     "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его не проверяет ни один сценарий",
-    "kinds": ["linecross", "lpr", "faceTV", "faceVA", "faceVL", "vehicleRR", "linecross · камера"],
+    "kinds": ["linecross", "lpr", "faceTV", "faceVA", "faceVL", "vehicleRR", "linecross · камера", "wrongDirection"],
     "fields": "recordTracks"
   },
   {
@@ -145,7 +150,7 @@
   },
   {
     "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
-    "kinds": ["privacy", "motion · камера"],
+    "kinds": ["privacy", "motion · камера", "peopleCounter", "wrongDirection"],
     "fields": "frameWidth"
   },
   {
@@ -165,7 +170,15 @@
   },
   {
     "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
-    "kinds": ["visitorsCounter", "motion · камера", "linecross · камера", "abandoned · камера", "crowd · камера"],
+    "kinds": [
+      "visitorsCounter",
+      "motion · камера",
+      "linecross · камера",
+      "abandoned · камера",
+      "crowd · камера",
+      "peopleCounter",
+      "other · камера"
+    ],
     "fields": "stream"
   },
   {
@@ -185,7 +198,7 @@
   },
   {
     "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
-    "kinds": ["motion · камера"],
+    "kinds": ["motion · камера", "peopleCounter", "wrongDirection"],
     "fields": "analysisFps"
   },
   {
@@ -194,28 +207,13 @@
     "fields": "objectSpeed.min objectSpeed.max"
   },
   {
-    "why": "Контракт не прячет у этого вида поля других видов. Карточка их не показывает, «Все параметры» показывает. Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
-    "kinds": ["wrongDirection"],
-    "fields": "cameraPosition detectUnattendedObjects alarmEndSec frameWidth abandonedSensitivity analysisFps autoSensitivity longTimeUnattended longTimeIdleSec decoder processor"
-  },
-  {
-    "why": "Контракт не прячет у этого вида поля других видов. Карточка их не показывает, «Все параметры» показывает. Там его не проверяет ни один сценарий",
-    "kinds": ["wrongDirection"],
-    "fields": "classes confidence crowdHoldSec crowdMin humanSize minDurationSec minTriggers objectSize.min objectSize.max plateWidth.min plateWidth.max recordMask recordTracks scanWindow.width scanWindow.height scanWindow.stepWidth scanWindow.stepHeight showMask showTrackLifespan showTracks similarSearch similarTrackSec stillSec metaQueries metaThreshold metaFrames metaFps metaSearch metaSkipSimilar metaDiff objectSpeed.min objectSpeed.max checkLists indoorCount indoorMax indoorStart neuralNet.standard neuralNet.file neuralNet.processor neuralFilter.enabled neuralFilter.file neuralFilter.processor liveness.algorithm liveness.threshold faceAttributes.ageGender faceAttributes.algorithm countries vehicleAttributes repeatFilter.enabled repeatFilter.similarity repeatFilter.periodSec maskParts externalRecognizer biometricData peopleZone.entryDeg waterGauge.max waterGauge.min waterGauge.step waterGauge.visibleMin waterGauge.visibleMax ruleParams stopTimeSec stopWaitSec"
-  },
-  {
-    "why": "Контракт не прячет у этого вида поля других видов. Карточка их не показывает, «Все параметры» показывает. Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
-    "kinds": ["peopleCounter", "other · камера"],
-    "fields": "cameraPosition detectUnattendedObjects params sensitivity stream alarmEndSec frameWidth abandonedSensitivity analysisFps autoSensitivity longTimeUnattended longTimeIdleSec decoder processor"
-  },
-  {
-    "why": "Контракт не прячет у этого вида поля других видов. Карточка их не показывает, «Все параметры» показывает. Там его не проверяет ни один сценарий",
-    "kinds": ["peopleCounter"],
-    "fields": "alarmKinds classes confidence crowdHoldSec crowdMin direction labels minDurationSec minTriggers objectSize.min objectSize.max plateWidth.min plateWidth.max recordMask recordTracks scanWindow.width scanWindow.height scanWindow.stepWidth scanWindow.stepHeight showMask showTrackLifespan showTracks similarSearch similarTrackSec stillSec metaQueries metaThreshold metaFrames metaFps metaSearch metaSkipSimilar metaDiff objectSpeed.min objectSpeed.max checkLists indoorMax indoorStart neuralNet.standard neuralNet.file neuralNet.processor neuralFilter.enabled neuralFilter.file neuralFilter.processor liveness.algorithm liveness.threshold faceAttributes.ageGender faceAttributes.algorithm countries vehicleAttributes repeatFilter.enabled repeatFilter.similarity repeatFilter.periodSec maskParts externalRecognizer biometricData"
-  },
-  {
-    "why": "Контракт не прячет у этого вида поля других видов. Карточка их не показывает, «Все параметры» показывает. Там его не проверяет ни один сценарий",
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его не проверяет ни один сценарий",
     "kinds": ["other · камера"],
-    "fields": "classes confidence crowdHoldSec crowdMin direction humanSize labels minDurationSec minTriggers objectSize.min objectSize.max plateWidth.min plateWidth.max recordMask recordTracks scanWindow.width scanWindow.height scanWindow.stepWidth scanWindow.stepHeight showMask showTrackLifespan showTracks similarSearch similarTrackSec stillSec metaQueries metaThreshold metaFrames metaFps metaSearch metaSkipSimilar metaDiff objectSpeed.min objectSpeed.max checkLists indoorCount indoorMax indoorStart neuralNet.standard neuralNet.file neuralNet.processor neuralFilter.enabled neuralFilter.file neuralFilter.processor liveness.algorithm liveness.threshold faceAttributes.ageGender faceAttributes.algorithm countries vehicleAttributes repeatFilter.enabled repeatFilter.similarity repeatFilter.periodSec maskParts externalRecognizer biometricData peopleZone.entryDeg waterGauge.max waterGauge.min waterGauge.step waterGauge.visibleMin waterGauge.visibleMax ruleParams stopTimeSec stopWaitSec fireTarget scanMode ignoreMonochrome confirmFrames analysisSensitivity poseModel alarmCount countTrigger recognitionThreshold objectClasses showObjects onePerItem minPersonSize trackingFps repeatPauseSec fightThreshold distanceSensitivity soundEvent noiseShare queueMax reportSec personSizePct codeType waterNeural sceneChecks sceneHoldSec keyFramesOnly lostFrames gapFrames minDetections personAwaySec colorThreshold colorOnly objectColor sendFaceImages ppeNets.segmentation ppeNets.classification.0.file ppeNets.classification.0.invert ppeNets.standardInvert ppeNets.processor pipeline.prompts pipeline.detectBackend pipeline.attribute.prompt pipeline.attribute.present pipeline.attribute.threshold pipeline.attribute.backend pipeline.dwellSec pipeline.maxGapSec pipeline.cooldownSec pipeline.verify.enabled pipeline.verify.mode pipeline.verify.question pipeline.verify.lowScore pipeline.verify.highScore pipeline.verify.onError"
+    "fields": "labels"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
+    "kinds": ["other · камера"],
+    "fields": "sensitivity"
   }
 ]

@@ -170,15 +170,11 @@ const FIELDS: Row[] = [
   { label: /^Период обновления кэша/, at: "cacheUpdatePeriod" },
 ];
 
-/** Ошибка данных контракта (docs/ideas.md): поля есть в схеме камеры только по условию, а в общем списке полей вида их нет.
- * Карточка их показывает, сервер отклоняет любую правку. Исправили — тест ниже попросит снять строку. */
-const REFUSED = `newPtzInterface ${WIPER}`.split(" ");
 /** n — место круга первого потока в списке */
 const tableOf = (n: number): Row[] =>
   FIELDS.map((r) => ({
     ...r,
     at: r.at.replace(`${CIRCLE}.0`, `${CIRCLE}.${String(n)}`),
-    ...(REFUSED.includes(r.at) && { skip: "сервер отклоняет" }),
   }));
 
 type Said = string | { text?: string };
@@ -247,8 +243,8 @@ test.describe("параметры камер", () => {
       "параметров больше нет в контракте",
     ).toEqual([]);
     expect(
-      REFUSED.filter((at) => at in (schema.properties ?? {})),
-      `сервер их теперь принимает: снимите из REFUSED и из ${UNTESTED}`,
+      all.filter((at) => !((at.split(".")[0] ?? "") in (schema.properties ?? {}))),
+      "параметр есть только в условной части схемы: карточка его показывает, а сервер отклоняет любую правку",
     ).toEqual([]);
   });
 
