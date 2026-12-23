@@ -143,9 +143,11 @@ export function modelFields(system: Kinds, d: Device): Entry[] {
   if (!d.vendor) return [];
   const base = schemaOf(system, d.kind).properties ?? {};
   const core = new Set(["ip", "port", "login", "password", "model", "vendor"]);
-  // Временные поля форма объекта не рисует, а здесь они говорят, что создать: каналы, входы
+  // Временные поля форма объекта не рисует, а здесь они говорят, что создать: каналы, входы.
+  // Поворот и команды пресетов настраивают у готовой камеры: пресетов у новой ещё нет
   return Object.entries(modelSchema(system, d).properties ?? {}).filter(
-    ([name, p]) => base[name]?.["x-hidden"] === true && !p["x-hidden"] && !core.has(name),
+    ([name, p]) =>
+      base[name]?.["x-hidden"] === true && !p["x-hidden"] && !core.has(name) && p["x-ui-tab"]?.key !== "tab.camera.ptz",
   );
 }
 

@@ -19,6 +19,10 @@ export const NESTED: Readonly<Record<string, MessageKey>> = {
   "neuralFilter.enabled": "det.neuralFilter",
   "neuralFilter.file": "det.nn.filterFile",
   "neuralFilter.processor": "det.plan.f.neuralFilter.processor",
+  "ppeNets.segmentation": "det.k.ppe.seg",
+  "ppeNets.classification": "det.act.ppeFiles",
+  "ppeNets.standardInvert": "det.act.ppeStandard",
+  "ppeNets.processor": "det.act.ppeProcessor",
 };
 export const VALUES: Readonly<Record<string, Readonly<Record<string, MessageKey>>>> = {
   "liveness.algorithm": {

@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import type { PlanValueProps } from "../../../core/kinds/card";
 import { useT } from "../../../core/i18n/I18n";
-import { unitQuery } from "../../../core/units/queries";
+import { useSystem } from "../../../core/kinds/SystemProvider";
+import { childrenQuery, unitQuery } from "../../../core/units/queries";
+import { streamsOf } from "../useDetector";
 import { useCountries } from "./FaceFields";
 import { useDevices } from "./Processor";
 import { useFrameSize, winCount, winOf } from "./ScanWindow";
@@ -47,4 +49,15 @@ export function PlanProcessor({ unit, value }: PlanValueProps) {
   const { devices } = useDevices(unit, camera);
   const id = typeof value === "string" ? value : "";
   return devices.find((d) => d.id === id)?.name ?? (id || "—");
+}
+
+/** «Поток» в плане: имя потока камеры, как в списке на карточке; пусто — основной. */
+export function PlanStream({ unit, value }: PlanValueProps) {
+  const system = useSystem();
+  const camera = unit.parentId ?? "";
+  const parts = useQuery({ ...childrenQuery(camera), enabled: camera !== "" }).data ?? [];
+  const streams = streamsOf(system, parts);
+  const id = typeof value === "string" ? value : "";
+  const stream = id ? streams.find((s) => s.id === id) : streams[0];
+  return stream?.name ?? (id || "—");
 }

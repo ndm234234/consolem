@@ -62,6 +62,7 @@ export function SetupStep({ draft, plan: { fit, choice, schema }, onNext }: Prop
   };
   // Свойства — одни на все камеры плана: линию одной камеры они не видят, направление — «A → B», как в старой
   const common: Settings = { ...settings, values: { ...settings.values, zone: undefined } };
+  const servers = [...new Set(fit.map((c) => c.properties["serverId"]))].filter((s) => typeof s === "string");
   const done = (c: Unit) => draft.zones[c.uid] !== undefined && !needsLine(choice, draft.zones[c.uid]);
   return (
     <section className="cp-col">
@@ -112,6 +113,7 @@ export function SetupStep({ draft, plan: { fit, choice, schema }, onNext }: Prop
           settings={common}
           schema={schema}
           total={fit.length}
+          servers={servers}
           zoned={draft.zones[camera.uid]?.values["zone"] !== undefined}
         />
       </div>
@@ -179,9 +181,10 @@ interface PropertiesProps {
   settings: Settings;
   schema: FieldSchema;
   total: number;
+  servers: readonly string[];
   zoned: boolean;
 }
-function Properties({ choice, draft, settings, schema, total, zoned }: PropertiesProps) {
+function Properties({ choice, draft, settings, schema, total, servers, zoned }: PropertiesProps) {
   const t = useT();
   const { pipeline, ...rest } = draft.values;
   const changed = changedCount(rest) + changesOf(null, pipelineOf(pipeline), t).length;
@@ -216,7 +219,7 @@ function Properties({ choice, draft, settings, schema, total, zoned }: Propertie
       </>
     ) : (
       // Остальные виды — форма по схеме семейства: что сервер не назвал, того не рисуем
-      <KindForm choice={choice} draft={draft} schema={schema} />
+      <KindForm choice={choice} draft={draft} schema={schema} servers={servers} />
     );
   return (
     <div className="dc-set">

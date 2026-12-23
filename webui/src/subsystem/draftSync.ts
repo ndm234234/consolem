@@ -1,7 +1,7 @@
 import type { JsonSchema, ProblemError, Unit } from "../core/api/gen/contract.schemas";
 import { ApiError } from "../core/api/problem";
 import type { Outcome } from "../core/draft/apply";
-import { same } from "../core/draft/draft";
+import { samePatch } from "../core/draft/draft";
 import { drafts, replaceProperties } from "../core/draft/drafts";
 import { isRecord, isStrings, type Handlers, type Json, type Post } from "./messages";
 import { draftPatch, patchEdits, splitPatch } from "./patch";
@@ -51,7 +51,7 @@ export function createDraftSync({ uid, readOnly, post, schema, cached, read, onI
     const now = { patch: patch(), steps: steps() };
     const current = unit();
     if (!ready || applying || !current) return;
-    const told = same(now, { patch: known.patch, steps: known.steps });
+    const told = samePatch(now, { patch: known.patch, steps: known.steps });
     if (!Object.keys(now.patch).length && !now.steps.length) {
       if (!told || current.version !== known.version) reset("revert", current, []);
     } else if (!told) {

@@ -6,6 +6,7 @@ const id = (head: string, tail = "000000000000") => `${head}-4000-8000-${tail}`;
 const MOTION = id("30000016-0000");
 const LINE = id("30000025-0000");
 const TRACKER = id("30000027-0001");
+const NEURAL = id("30000027-0002");
 const PASSAGE = id("30000027-0012");
 const VISITORS = id("30000013-0074", "000000000002");
 
@@ -175,4 +176,34 @@ test("сканирующее окно: включить можно, когда �
   free();
   await on.click();
   await expect(box).toContainText("Окон на кадре: 4");
+});
+
+test("поток, декодер и сжатие кадра — словами: в списках, в плане и в имени переключателя", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#node=${NEURAL}`);
+  const main = page.getByRole("main");
+  await main.getByRole("heading", { name: /^Тонкая настройка/ }).click();
+  await main.getByLabel("Поток", { exact: true }).selectOption({ label: "Второй" });
+  await main.getByLabel("Сжатие кадра", { exact: true }).selectOption({ label: "До 640 точек по ширине" });
+  await expect(main.getByRole("switch", { name: "Смотреть кадр по частям", exact: true })).toHaveCount(1);
+  await openApp(`#node=${NEURAL}&form=all`);
+  const absent = main
+    .getByLabel("Декодер видео")
+    .getByRole("option", { name: "Нейропроцессор (NPU) — нет на сервере" });
+  await expect(absent).toBeDisabled();
+  const records = main.getByRole("switch", { name: "Показывать треки объектов", exact: true });
+  await records.click();
+  // Отметка «изменено» — пояснение, а не часть имени
+  await expect(records).toHaveAccessibleDescription(/^изменено/);
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  const plan = page.getByRole("dialog");
+  await expect(plan.getByRole("row", { name: /Поток/ })).toContainText(/Основной.*Второй/);
+  await expect(plan.getByRole("row", { name: /Сжатие кадра/ })).toContainText("До 640 точек по ширине");
+  await clickApply(plan.getByRole("button", { name: /^Применить/ }));
+  expect(await propertiesOf(stand.url, NEURAL)).toMatchObject({ stream: "sub", frameWidth: 640 });
+  await page.reload();
+  await expect(main.getByLabel("Поток", { exact: true }).getByRole("option", { selected: true })).toHaveText("Второй");
 });

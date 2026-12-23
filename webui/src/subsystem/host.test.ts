@@ -118,6 +118,19 @@ test("черновик изменили вне страницы — draft, сб�
   expect(p.invalid.at(-1)).toBe(false);
 });
 
+test("страница сняла поле, правку убрали вне её — revert: снятое поле и «правок нет» — разное", () => {
+  const p = open();
+  p.say("ready");
+  p.say("change", { patch: { port: null } });
+  p.types();
+  dropDraft("u");
+  p.sync.reconcile();
+  expect(p.types()).toEqual(["revert"]);
+  editUnit(p.unit(), ["properties", "port"], undefined);
+  p.sync.reconcile();
+  expect(p.sent).toMatchObject([{ type: "draft", patch: { port: null } }]);
+});
+
 test("flush: страница отдаёт ввод и отвечает; молчит — через 2 секунды идём дальше", async () => {
   vi.useFakeTimers();
   const p = open();

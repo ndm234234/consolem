@@ -7,7 +7,7 @@ import type { MessageKey } from "../../core/i18n/languages";
 import { isWritable } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { ChangedAt } from "../../form/ChangedMark";
-import { Switch } from "../../form/Field";
+import { Switch, SwitchNote } from "../../form/Field";
 import { pick } from "../../form/FieldList";
 import { asFields, type FieldSchema } from "../../form/schema";
 import { UnitBadge } from "../../form/UnitBadge";
@@ -135,13 +135,16 @@ function Cell({
       <Switch
         on={value === on}
         labelId={id}
+        noteId={`${id}note`}
         disabled={!editing}
         title={hint && t(hint)}
         onChange={onToggle ?? (() => editUnit(unit, at(name), value === on ? off : on))}
       />
-      <span id={id}>
-        {t(label)}
-        <ChangedAt unit={unit} path={at(name)} />
+      <span>
+        <span id={id}>{t(label)}</span>
+        <SwitchNote id={`${id}note`}>
+          <ChangedAt unit={unit} path={at(name)} />
+        </SwitchNote>
       </span>
     </div>
   );

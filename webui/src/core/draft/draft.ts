@@ -46,8 +46,10 @@ function canonical(v: unknown): string {
     isRecord(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x,
   );
 }
-// null и отсутствие — одно и то же: сервер хранит «не задано» отсутствием
-export const same = (a: unknown, b: unknown) => canonical(a ?? null) === canonical(b ?? null);
+// null и отсутствие — одно и то же, и внутри объекта тоже: сервер хранит «не задано» отсутствием
+export const same = (a: unknown, b: unknown) => canonical(stored(a) ?? null) === canonical(stored(b) ?? null);
+/** Два пакета правок (Merge Patch): здесь null — «снять», отсутствие — «не трогать», это разное. */
+export const samePatch = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 export const samePath = (a: Path, b: Path) => a.length === b.length && a.every((x, i) => x === b[i]);
 /** Значение, каким его хранит сервер: ключ, который правка сняла (null), в объекте не остаётся. Массив — как есть. */
 export const stored = (v: unknown): unknown =>

@@ -172,6 +172,16 @@ export function solve(schema: FieldSchema, values: Readonly<Record<string, unkno
   const branch = when && (holds(when, values) ? then : otherwise);
   return [...allOf, ...(branch ? [branch] : [])].map((s) => solve(s, values)).reduce(merge, own);
 }
+/** Поле с подписью из первой части схемы, где она есть, — какими бы ни были условия: словами для поля, которое сейчас скрыто. */
+export function namedField(schema: FieldSchema, name: string): FieldSchema | undefined {
+  const own = schema.properties?.[name];
+  if (own?.["x-label"]) return own;
+  for (const part of [...(schema.allOf ?? []), schema.then, schema.else]) {
+    const found = part && namedField(part, name);
+    if (found) return found;
+  }
+  return undefined;
+}
 function merge(a: FieldSchema, b: FieldSchema): FieldSchema {
   const properties = { ...a.properties };
   for (const [name, p] of Object.entries(b.properties ?? {})) properties[name] = { ...properties[name], ...p };

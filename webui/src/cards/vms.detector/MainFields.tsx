@@ -91,7 +91,7 @@ export function MainFields(props: Props) {
             label="det.stream"
             value={typeof values["stream"] === "string" ? values["stream"] : (streams[0]?.id ?? "")}
             disabled={locked}
-            options={streams.map(({ id }) => ({ id, label: id }))}
+            options={streams.map(({ id, name }) => ({ id, label: name }))}
             onChange={(v) => set("stream", v)}
           />
         )}

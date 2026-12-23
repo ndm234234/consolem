@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { UnitKind } from "../../core/api/gen/contract.schemas";
 import { bulkRows, NO_BULK, NONE } from "./bulk";
-import { newDevice, vendorsOf, type Device } from "./device";
+import { modelFields, newDevice, vendorsOf, type Device } from "./device";
 import { planIssues } from "./issues";
 import type { PlanRow } from "./store";
 import { toUnit } from "./toUnit";
@@ -20,11 +20,18 @@ const schema = {
     port: { type: "integer" },
     enabled: { type: "boolean" },
     channels: hidden,
+    wash: { type: "string", "x-hidden": true },
   },
   allOf: [
     {
       if: { properties: { vendor: { const: "RTSP" } }, required: ["vendor"] },
       then: { properties: { channels: { "x-hidden": false, default: 1 }, ip: { "x-hidden": true } } },
+    },
+    {
+      if: { properties: { model: { const: "RTSP с омывателем" } }, required: ["model"] },
+      then: {
+        properties: { wash: { "x-hidden": false, "x-ui-tab": { key: "tab.camera.ptz", text: "PTZ", lang: "ru" } } },
+      },
     },
   ],
 };
@@ -152,4 +159,9 @@ describe("задать отмеченным", () => {
     expect(device({ server: "s2" })).toMatchObject({ archive: "", record: "none" });
     expect(device({ archive: NONE })).toMatchObject({ archive: "", record: "none" });
   });
+});
+
+test("параметры модели: что создать — да, команды пресетов — нет: их задают у готовой камеры", () => {
+  const device = camera({ vendor: "RTSP", model: "RTSP с омывателем" });
+  expect(modelFields(system, device).map(([name]) => name)).toEqual(["channels"]);
 });

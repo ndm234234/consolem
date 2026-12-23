@@ -48,6 +48,7 @@ export function UnitField({
   keepRange,
   defaults,
   absent,
+  gone,
   fixed,
   emptyIsUsual,
 }: {
@@ -61,6 +62,8 @@ export function UnitField({
   keepRange?: boolean | "filled";
   /** Что действует, когда значения нет на сервере (по описанию профиля): его и показать */
   absent?: unknown;
+  /** Варианты списка, которых сейчас нет: код и подпись с причиной */
+  gone?: Readonly<Record<string, string>> | undefined;
   /** Подсказка под полем */
   hint?: ReactNode;
   /** Единица — справа от поля */
@@ -124,6 +127,7 @@ export function UnitField({
           </p>
         )
       }
+      gone={gone}
       unitAfter={unitAfter}
       focus={focus}
       schema={schema}

@@ -3,7 +3,9 @@ import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import type { Settings } from "../../../form/detectors/family";
 import { Help, Section } from "../../../form/detectors/rows";
+import { useNoDecoder } from "../../../form/detectors/useNoDecoder";
 import type { FieldSchema } from "../../../form/schema";
+import { serverOf } from "../MainFields";
 import { NeuralSection } from "../NeuralSection";
 import { KindField } from "./KindField";
 import { PpeNets } from "./PpeNets";
@@ -23,6 +25,8 @@ interface Props {
 export function KindBody({ kind, unit, schema, camera, settings }: Props) {
   const t = useT();
   const streamId = useId();
+  const server = serverOf(unit, camera);
+  const noDecoder = useNoDecoder(server === null ? [] : [server], kind.prop("decoder") ?? undefined);
   const { streams } = settings;
   const stream = camera && settings.has("stream") && streams.length > 0 && (
     <div className="dw-f" data-field="stream">
@@ -44,7 +48,8 @@ export function KindBody({ kind, unit, schema, camera, settings }: Props) {
   );
   const table = KINDS[kind.key];
   if (!table) return null;
-  const fields = (list: readonly string[]) => list.map((f) => <KindField key={f} kind={kind} name={f} />);
+  const fields = (list: readonly string[]) =>
+    list.map((f) => <KindField key={f} kind={kind} name={f} gone={f === "decoder" ? noDecoder : undefined} />);
   const has = (list: readonly string[]) => list.some((f) => kind.prop(f) && kind.shown(f));
   const pre = table.nn.filter((f) => f !== "processor" && f !== "ppeNets");
   // waterNeural выключен — нейросеть не работает, файла нет

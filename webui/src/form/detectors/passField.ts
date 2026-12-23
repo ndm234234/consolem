@@ -73,7 +73,8 @@ export interface Passing {
   to: readonly Unit[];
 }
 
-const kindOk = (server: ServerFacts, kind: unknown) =>
+/** Есть ли на сервере такое устройство: процессор и «Автоматически» есть всегда. */
+export const kindOk = (server: ServerFacts, kind: unknown) =>
   kind === "auto" || kind === "cpu" || server.devices.some((d) => d.kind === kind);
 export const why = (key: WhyKey, params?: Record<string, string>): Why => (params ? { key, params } : { key });
 const fileName = (path: string) => path.split(/[\\/]/).at(-1) ?? path;

@@ -29,6 +29,9 @@ test("вернули прежнее — черновика нет; порядо�
   expect(edit(must(edit(undefined, u, port, 81)), u, port, 80)).toBeNull();
   expect(edit(undefined, u, ["properties", "ptz"], { b: 2, a: 1 })).toBeNull();
   expect(edit(undefined, u, ["properties", "none"], null)).toBeNull();
+  // Ключ внутри объекта сняли, а его и не было
+  expect(edit(undefined, u, ["properties", "ptz"], { a: 1, b: 2, c: null })).toBeNull();
+  expect(edit(undefined, u, ["properties", "ptz"], { a: 1, b: null })).not.toBeNull();
 });
 
 test("другой поменял соседнее поле — правка остаётся, спора нет", () => {

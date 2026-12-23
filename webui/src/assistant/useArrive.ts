@@ -12,8 +12,8 @@ import { setPicked } from "../tree/filter";
 import { selection, showSelection } from "../tree/selection";
 import { toast } from "../ui/toasts";
 import type { Found, Plan } from "./chat";
-import { draftPlan } from "./planEdits";
-import { planToSelection, sharedValues } from "./planSelection";
+import { draftPlan, sharedValues } from "./planEdits";
+import { planToSelection } from "./planSelection";
 import { assist, closeDock, dockPlace, editChat } from "./store";
 
 /** Фильтр отбора → параметры GET /units. */

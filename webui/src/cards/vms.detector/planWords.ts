@@ -22,8 +22,17 @@ function zoneText(zone: Record<string, unknown>, t: T): string {
     .join(", ");
 }
 
-/** Зоны и фигуры кадра в плане: что изменилось, кроме места на кадре. */
+/** Имя файла без папок. */
+export const baseName = (path: unknown) => (typeof path === "string" ? (path.split(/[\\/]/).at(-1) ?? path) : "");
+
+/** Зоны и фигуры кадра в плане: что изменилось, кроме места на кадре. Файлы классификации — именами. */
 export const planWords: Words = {
+  "ppeNets.classification": (files, t) =>
+    (Array.isArray(files) ? files.filter(isRecord) : [])
+      .map(({ file, invert }) =>
+        invert === true ? t("det.act.ppeInvert", { file: baseName(file) }) : baseName(file) || "—",
+      )
+      .join(", ") || t("det.act.none"),
   zone: (zone, t) => (isRecord(zone) ? zoneText(zone, t) : "—"),
   extraZones: (zones, t) =>
     (Array.isArray(zones) ? zones.filter(isRecord) : [])

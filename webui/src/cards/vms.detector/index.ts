@@ -7,7 +7,8 @@ import { planWords } from "./planWords";
 import { ABSENT, NAMES, NESTED, VALUES } from "./planNames";
 import { PlanNote } from "./PlanNote";
 import { lazyPart } from "../../ui/lazyPart";
-import { PlanCountries, PlanProcessor, PlanScan } from "./kinds/PlanValues";
+import { AlarmKindsValue } from "../../form/AlarmKindsValue";
+import { PlanCountries, PlanProcessor, PlanScan, PlanStream } from "./kinds/PlanValues";
 
 const tabs: ProfileCard["tabs"] = () => [{ id: "gen", label: "card.main" }];
 
@@ -19,7 +20,13 @@ export const detectorCard: ProfileCard = {
   // Как в старой: названия строк плана — без группы, свои у условий срабатывания
   planGroups: false,
   planNames: NAMES,
-  planValues: { countries: PlanCountries, scanWindow: PlanScan, processor: PlanProcessor },
+  planValues: {
+    alarmKinds: AlarmKindsValue,
+    countries: PlanCountries,
+    processor: PlanProcessor,
+    scanWindow: PlanScan,
+    stream: PlanStream,
+  },
   planDropped: "det.dropped",
   planAbsent: ABSENT,
   planWords,

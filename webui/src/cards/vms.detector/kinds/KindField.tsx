@@ -35,8 +35,14 @@ export function useWords(kind: Kind) {
   };
 }
 
+interface FieldProps {
+  kind: Kind;
+  name: string;
+  /** Варианты списка, которых сейчас нет: код и подпись с причиной */
+  gone?: Readonly<Record<string, string>> | undefined;
+}
 /** Поле вида по схеме: переключатель, список, число, чипы, номера классов, размер человека. */
-export function KindField({ kind, name }: { kind: Kind; name: string }) {
+export function KindField({ kind, name, gone }: FieldProps) {
   const words = useWords(kind);
   const p = kind.prop(name);
   if (!p || !kind.shown(name)) return null;
@@ -59,7 +65,7 @@ export function KindField({ kind, name }: { kind: Kind; name: string }) {
         />
       </div>
     );
-  if (p.enum) return <Select kind={kind} path={name} p={p} label={label} help={help} />;
+  if (p.enum) return <Select kind={kind} path={name} p={p} label={label} help={help} gone={gone} />;
   if (type === "integer" || type === "number") {
     const v = kind.get(name);
     return (
@@ -92,9 +98,10 @@ interface SelectProps {
   help?: string | undefined;
   /** Подписи вариантов, которых схема не называет */
   names?: Readonly<Record<string, string>>;
+  gone?: FieldProps["gone"];
 }
 /** Список вариантов схемы. «Нет поля» с особым смыслом — первой строкой. */
-export function Select({ kind, path, p, label, help, names }: SelectProps) {
+export function Select({ kind, path, p, label, help, names, gone }: SelectProps) {
   const t = useT();
   const words = useWords(kind);
   const id = useId();
@@ -115,8 +122,8 @@ export function Select({ kind, path, p, label, help, names }: SelectProps) {
       >
         {any && <option value="">{t(any)}</option>}
         {(p.enum ?? []).map((x) => (
-          <option key={String(x)} value={String(x)}>
-            {names?.[String(x)] ?? words.value(p, x)}
+          <option key={String(x)} value={String(x)} disabled={gone?.[String(x)] !== undefined}>
+            {gone?.[String(x)] ?? names?.[String(x)] ?? words.value(p, x)}
           </option>
         ))}
       </select>

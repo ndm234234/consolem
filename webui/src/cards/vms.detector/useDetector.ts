@@ -17,6 +17,7 @@ import { setOwnSteps } from "../../core/draft/ownStep";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { isOf } from "../../core/kinds/abilities";
+import type { System } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { childrenQuery } from "../../core/units/queries";
 import { familyOf, optionsOf, type Settings } from "../../form/detectors/family";
@@ -37,6 +38,13 @@ function withLost(value: unknown, saved: unknown): unknown {
   return { ...Object.fromEntries(Object.keys(saved).map((name) => [name, null])), ...value };
 }
 
+/** Потоки камеры для списка «Поток»: основной — первым, он и действует, пока поток не выбрали. */
+export const streamsOf = (system: System, parts: readonly Unit[]) =>
+  parts
+    .filter((u) => isOf(system, u.kind, "vms.stream/1"))
+    .map((u) => ({ id: String(u.properties["streamId"]), name: u.name }))
+    .toSorted((a, b) => Number(b.id === "main") - Number(a.id === "main"));
+
 /** Настройки детектора: объект с черновиком поверх. */
 export function useSettings(unit: Unit, schema: FieldSchema, camera: Unit | null): Settings {
   const text = useText();
@@ -51,11 +59,7 @@ export function useSettings(unit: Unit, schema: FieldSchema, camera: Unit | null
     builtin: values["builtin"] === true,
     option: option ?? null,
     domainId: unit.domainId ?? null,
-    streams: parts
-      .filter((u) => isOf(system, u.kind, "vms.stream/1"))
-      .map((u) => ({ id: String(u.properties["streamId"]), name: u.name }))
-      // Основной — первым
-      .toSorted((a, b) => Number(b.id === "main") - Number(a.id === "main")),
+    streams: streamsOf(system, parts),
     locked: !system.can("patchUnit"),
     has: (name) => {
       const p = schema.properties?.[name];

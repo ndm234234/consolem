@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { AssistPlanItem, Unit, UnitPatch } from "../core/api/gen/contract.schemas";
-import { editsOf, plan, same, valueAt, type Draft, type Edit, samePath } from "../core/draft/draft";
+import { editsOf, plan, same, samePatch, valueAt, type Draft, type Edit, samePath } from "../core/draft/draft";
 import { drafts, editUnit, isTaken, useDrafts } from "../core/draft/drafts";
 import { pathDenial } from "../core/kinds/rights";
 import { unitQuery } from "../core/units/queries";
@@ -60,4 +60,12 @@ export async function isApplied(client: QueryClient, items: readonly AssistPlanI
 function leftOf(unit: Unit, patch: UnitPatch) {
   const edits = editsOf(patch).filter((e) => unit.secrets?.[e.path.at(-1) ?? ""] === undefined);
   return plan({ base: unit, edits }, unit);
+}
+
+/** Одно и то же у нескольких объектов: такой план ложится в карточку выборки. */
+export function sharedValues([first, ...rest]: readonly AssistPlanItem[]): Record<string, unknown> | null {
+  if (!first || !rest.length || !rest.every((i) => samePatch(i.patch, first.patch))) return null;
+  const { properties, ...top } = first.patch;
+  const simple = (v: unknown) => v !== null && typeof v !== "object";
+  return properties && !Object.keys(top).length && Object.values(properties).every(simple) ? properties : null;
 }

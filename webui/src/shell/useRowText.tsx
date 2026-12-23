@@ -2,14 +2,16 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { Unit, UnitKind } from "../core/api/gen/contract.schemas";
 import type { Path, PlanRow } from "../core/draft/draft";
+import { useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useText } from "../core/i18n/useText";
 import type { PlanLine } from "../core/kinds/card";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { unitKey } from "../core/units/queries";
 import { useNames } from "../form/RefField";
-import { asFields, isNullable, refOf, solve, type FieldSchema } from "../form/schema";
+import { asFields, isNullable, namedField, refOf, solve, type FieldSchema } from "../form/schema";
 import { useFieldText } from "../form/useFieldText";
+import { draftValues } from "../form/useUnitSchema";
 import { useValueText } from "../form/useValueText";
 import { FoldersValue } from "../tree/FoldersValue";
 import { cardFor, planCardFor } from "./cardFor";
@@ -23,6 +25,7 @@ function useSchemaAt() {
   const text = useText();
   const system = useSystem();
   const client = useQueryClient();
+  const drafts = useDrafts((s) => s.drafts);
   // Параметры драйвера есть только в схеме объекта: карточка её уже прочитала
   const schemaAt = (kind: UnitKind | undefined, unit: Unit, path: Path): FieldSchema => {
     const own = kind?.schemaPerUnit
@@ -30,20 +33,27 @@ function useSchemaAt() {
           .getQueriesData<{ [key: string]: unknown }>({ queryKey: ["unit", unit.uid, "schema"] })
           .findLast(([, data]) => data)?.[1]
       : undefined;
-    const common = fieldAt(solve(asFields(kind?.schema), unit.properties), path);
+    const common = fieldAt(solve(asFields(kind?.schema), draftValues(unit, drafts[unit.uid])), path);
     if (!own) return common;
     const { "x-ui-group": group, ...field } = fieldAt(asFields(own), path);
+    // Поле открыл сам черновик: схема объекта его ещё прячет и слов не даёт
+    if (field["x-hidden"] && !common["x-hidden"]) return common;
     return {
       ...common,
       ...field,
       ...(group && field["x-ui-tab"] && { "x-ui-group": group }),
     };
   };
+  // Поле уже скрыто: его закрыла другая правка черновика или черновика больше нет. Слова у него прежние
+  const withWords = (kind: UnitKind | undefined, path: Path, field: FieldSchema): FieldSchema => {
+    if (field["x-label"] || path[0] !== "properties" || path.length !== 2) return field;
+    return { ...field, ...namedField(asFields(kind?.schema), path[1] ?? "") };
+  };
   return (unit: Unit, path: Path): FieldSchema => {
     const kind = system.kinds.get(unit.kind);
     const words = planCardFor(system, unit, CARDS)?.planText?.(path, kind, t, text);
     return {
-      ...schemaAt(kind, unit, path),
+      ...withWords(kind, path, schemaAt(kind, unit, path)),
       ...(words?.label && { "x-label": words.label }),
       ...(words?.values && { "x-enum-labels": words.values }),
     };
@@ -128,8 +138,10 @@ export function useRowValues(unit: Unit, row: PlanRow) {
   const own = cardFor(system, unit, CARDS);
   const hand = own?.planYesNo ? null : own;
   const name = row.path[1] ?? "";
+  // Поле внутри свойства: свои слова — по полному имени, иначе — слова свойства
+  const inner = row.path.slice(1).join(".");
   const Value = row.path[0] === "folders" ? FoldersValue : card?.planValues?.[name];
-  const words = card?.planWords?.[name];
+  const words = card?.planWords?.[inner] ?? card?.planWords?.[name];
   const values = [row.from, row.to, row.theirs?.value];
   const names = useNames(
     refOf(schema) ? (values.flat().filter((v) => typeof v === "string" && v !== "") as string[]) : [],

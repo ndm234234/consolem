@@ -7,6 +7,7 @@ import type { FieldSchema } from "../../schema";
 import { Icon } from "../../../ui/Icon";
 import { RuleFields } from "../RuleFields";
 import { Help, Section } from "../rows";
+import { useNoDecoder } from "../useNoDecoder";
 import { toast } from "../../../ui/toasts";
 import { dropFieldError, editWizard, useWizard, type WizardDraft } from "./draft";
 import { ALL_CHOSEN, byDefault, formOf, isMask, isShown, LATER, maskParts } from "./kindFields";
@@ -16,6 +17,8 @@ interface Props {
   choice: Choice;
   draft: WizardDraft;
   schema: FieldSchema;
+  /** Серверы камер плана */
+  servers: readonly string[];
 }
 /** Поле вида: значение, равное умолчанию, в черновике не держим. */
 const put = (schema: FieldSchema, name: string, value: unknown) =>
@@ -25,12 +28,13 @@ const put = (schema: FieldSchema, name: string, value: unknown) =>
   });
 
 /** Свойства вида одним набором по схеме семейства: уходят всем детекторам плана. */
-export function KindForm({ choice, draft, schema }: Props) {
+export function KindForm({ choice, draft, schema, servers }: Props) {
   const t = useT();
   const errors = useWizard((s) => s.errors) ?? {};
   const labelOf = (c: Choice, name: string) =>
     c.values["analyticsKind"] === "fight" && name === "analysisFps" ? t("det.wz.k.fightFps") : undefined;
   const form = formOf(schema, choice);
+  const noDecoder = useNoDecoder(servers, form?.schema.properties?.["decoder"]);
   if (!form)
     return (
       <section className="dw-sec">
@@ -61,6 +65,7 @@ export function KindForm({ choice, draft, schema }: Props) {
                 described
                 error={errors[name]}
                 label={labelOf(choice, name)}
+                gone={name === "decoder" ? noDecoder : undefined}
                 emptyLabel={name === "soundEvent" ? t("det.wz.k.anySound") : undefined}
                 onChange={(v) => {
                   dropFieldError(name);

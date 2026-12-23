@@ -128,6 +128,8 @@ export interface FineField {
   needs?: string;
   /** Не видно, когда это включено */
   unless?: string;
+  /** Только у нового детектора: на карточке у поля свой раздел */
+  fresh?: true;
 }
 const TRACKERS = ["tracker", "neural"] as const;
 const FINE: readonly FineField[] = [
@@ -178,7 +180,7 @@ const FINE: readonly FineField[] = [
   },
   { name: "objectSpeed", type: "range", families: ["tracker", "neural", "linecross"], min: 0, max: 500 },
   { name: "minTriggers", type: "number", families: ["neural"], min: 2, max: 100, byDefault: 6 },
-  { name: "scanWindow", type: "size", families: ["neural"] },
+  { name: "scanWindow", type: "size", families: ["neural"], fresh: true },
   { name: "similarSearch", type: "switch", families: ["neural"], byDefault: false },
   {
     name: "similarTrackSec",
@@ -193,10 +195,11 @@ const FINE: readonly FineField[] = [
 ];
 
 /** Поля тонкой настройки, которые видны сейчас. Встроенный детектор считает камера: у него их нет. */
-export function fineFields({ family, values, builtin, has, streams }: Settings): FineField[] {
+export function fineFields({ family, values, builtin, has, streams, fresh = false }: Settings): FineField[] {
   if (builtin) return [];
   const own = FINE.filter(
-    (f) => f.families.includes(family) && has(f.name) && (f.type !== "stream" || streams.length > 0),
+    (f) =>
+      f.families.includes(family) && has(f.name) && (f.type !== "stream" || streams.length > 0) && (!f.fresh || fresh),
   );
   const on = (name: string): boolean => {
     const f = own.find((x) => x.name === name);

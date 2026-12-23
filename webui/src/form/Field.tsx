@@ -36,6 +36,8 @@ export interface FieldProps {
   hint?: ReactNode;
   /** Пустой вариант списка со своей подписью: выбрать его — убрать значение (поле без умолчания) */
   emptyLabel?: string | undefined;
+  /** Варианты списка, которых сейчас нет: видны с этой подписью, но не выбираются */
+  gone?: Readonly<Record<string, string>> | undefined;
   /** Пояснения к вариантам examples. Есть — поле всегда список, и пока вариантов нет */
   notes?: Readonly<Record<string, string>> | undefined;
   /** Единица — справа от поля, а не в подписи */
@@ -106,14 +108,17 @@ export function Field(props: FieldProps) {
     case "switch":
       return (
         <div className="ln ln-sw" data-field={props.focus?.["data-field"]}>
-          <div id={id}>
-            {label}
-            {props.changed && <ChangedMark />}
-            {notes}
+          <div>
+            <span id={id}>{label}</span>
+            <SwitchNote id={`${id}note`}>
+              {props.changed && <ChangedMark />}
+              {notes}
+            </SwitchNote>
           </div>
           <Switch
             on={value === true}
             labelId={id}
+            noteId={`${id}note`}
             onChange={() => {
               onChange(value !== true);
             }}
@@ -135,8 +140,8 @@ export function Field(props: FieldProps) {
           )}
           {string !== "" && !schema.enum?.some((x) => String(x) === string) && <option value={string}>{string}</option>}
           {schema.enum?.map((x) => (
-            <option key={x} value={x}>
-              {fieldText.value(schema, x)}
+            <option key={x} value={x} disabled={props.gone?.[String(x)] !== undefined}>
+              {props.gone?.[String(x)] ?? fieldText.value(schema, x)}
             </option>
           ))}
         </select>,
@@ -276,13 +281,24 @@ export function Field(props: FieldProps) {
 
 interface SwitchProps {
   on: boolean;
+  /** Элемент с подписью, без пометок: его текст — имя переключателя для программы чтения с экрана */
   labelId: string;
+  /** Пометки и подсказка (SwitchNote): программа чтения с экрана читает их после имени */
+  noteId?: string;
   /** Виден, но не меняется */
   disabled?: boolean;
   title?: string | undefined;
   onChange: () => void;
 }
-export function Switch({ on, labelId, disabled = false, title, onChange }: SwitchProps) {
+/** Пометка «изменено» и подсказка рядом с подписью переключателя: в его имя они не входят. */
+export function SwitchNote({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <span id={id} style={{ display: "contents" }}>
+      {children}
+    </span>
+  );
+}
+export function Switch({ on, labelId, noteId, disabled = false, title, onChange }: SwitchProps) {
   return (
     <div
       className={["sw", on && "on", disabled && "cs-sw-ro"].filter(Boolean).join(" ")}
@@ -292,6 +308,7 @@ export function Switch({ on, labelId, disabled = false, title, onChange }: Switc
       tabIndex={0}
       aria-checked={on}
       aria-labelledby={labelId}
+      aria-describedby={noteId}
       onClick={disabled ? undefined : onChange}
       onKeyDown={(e) => {
         if (disabled) return;

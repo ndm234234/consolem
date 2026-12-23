@@ -1,18 +1,10 @@
 import type { AssistPlanItem } from "../core/api/gen/contract.schemas";
-import { same } from "../core/draft/draft";
 import { NO_CHANGE } from "../tree/bulk/plan";
 import { RECORD } from "../tree/bulk/fields";
 import { bulk, changeCount, useBulk } from "../tree/bulk/draft";
 import { clearSelection, selection, showSelection } from "../tree/selection";
-import { hasOwnEdits, undraftPlan } from "./planEdits";
+import { hasOwnEdits, sharedValues, undraftPlan } from "./planEdits";
 
-/** Одно и то же у нескольких объектов: такой план ложится в карточку выборки. */
-export function sharedValues([first, ...rest]: readonly AssistPlanItem[]): Record<string, unknown> | null {
-  if (!first || !rest.length || !rest.every((i) => same(i.patch, first.patch))) return null;
-  const { properties, ...top } = first.patch;
-  const simple = (v: unknown) => v !== null && typeof v !== "object";
-  return properties && !Object.keys(top).length && Object.values(properties).every(simple) ? properties : null;
-}
 export function planToSelection(items: readonly AssistPlanItem[], values: Record<string, unknown>) {
   const ids = new Set(items.map((i) => i.uid));
   selection.setState({ ids, checking: true });

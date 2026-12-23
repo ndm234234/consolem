@@ -86,3 +86,23 @@ test("применённый пароль в базе правки в храни
   expect(back?.accepted).toEqual({});
   expect(kept && backOf({ kinds }, kept, []).drafts).toEqual({});
 });
+
+test("сервер записал объект без снятого ключа — после перезагрузки его правка черновиком не возвращается", () => {
+  const size = { width: 640, height: 480, stepWidth: 64 };
+  const base = {
+    uid: "c",
+    kind: "det",
+    name: "Д",
+    parentId: null,
+    version: "1",
+    properties: { size },
+  } as unknown as Unit;
+  const value = { width: 320, height: 480, stepWidth: null };
+  const kept = { drafts: { c: { base, edits: [{ path: ["properties", "size"], value }] } } };
+  // «Шаг» сняли: в правке он null, а в объекте сервера его нет
+  const now = { ...base, version: "2", properties: { size: { width: 320, height: 480 } } };
+  expect(backOf({ kinds }, kept, [now])).toEqual({ drafts: {}, accepted: {}, gone: [] });
+  // Другую ширину сервер не записал: правка остаётся
+  const other = { ...now, properties: { size: { width: 640, height: 480 } } };
+  expect(backOf({ kinds }, kept, [other]).drafts["c"]?.edits).toHaveLength(1);
+});

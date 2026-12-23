@@ -15,7 +15,7 @@ import { ANY, CHIPS_ALL, CHIPS_DEFAULT, KIND_FIELDS, KIND_LABEL, kindKey, UNITS,
 import { NESTED_DEFAULT } from "../kinds/useKind";
 import { NAMES as PROCESSORS } from "../NeuralSection";
 import { ABSENT, NAMES, NESTED, VALUES } from "../planNames";
-import { planWords } from "../planWords";
+import { baseName, planWords } from "../planWords";
 
 /** Строка «Параметр — Было — Станет». */
 export interface Row {
@@ -71,7 +71,6 @@ const CLASSES = ["person", "car", "bike"] as const;
 
 const isObject = (v: unknown) => typeof v === "object" && v !== null;
 const at = (v: unknown, key: string) => (isRecord(v) ? v[key] : undefined);
-const baseName = (path: unknown) => (typeof path === "string" ? (path.split(/[\\/]/).at(-1) ?? path) : "");
 const percent = (v: unknown, none: number) => Number(((typeof v === "number" ? v : none) * 100).toFixed(1));
 const pair = (v: unknown, none: number) => {
   const [w, h] = Array.isArray(v) ? (v as unknown[]) : [];
@@ -94,18 +93,7 @@ export function useRows() {
 
   const labelOf = (place: Place, path: string): string => {
     const [name = "", sub] = path.split(".");
-    switch (path) {
-      case "ppeNets.segmentation":
-        return t("det.k.ppe.seg");
-      case "ppeNets.classification":
-        return t("det.act.ppeFiles");
-      case "ppeNets.standardInvert":
-        return t("det.act.ppeStandard");
-      case "ppeNets.processor":
-        return t("det.act.ppeProcessor");
-      case "alarmKinds":
-        return t("det.alarms");
-    }
+    if (path === "alarmKinds") return t("det.alarms");
     const { properties } = place.unit;
     const key = kindKey(properties, properties["builtin"] === true);
     const verb = key && VERBS.find((f) => f === name);
@@ -132,12 +120,7 @@ export function useRows() {
   const ownText = (place: Place, values: Values, path: string, v: unknown): string | undefined => {
     switch (path) {
       case "ppeNets.classification":
-        return listOr(
-          (Array.isArray(v) ? v.filter(isRecord) : []).map((x) => {
-            const file = baseName(x["file"]);
-            return x["invert"] === true ? t("det.act.ppeInvert", { file }) : file;
-          }),
-        );
+        return planWords[path]?.(v, t);
       case "ppeNets.segmentation":
       case "neuralNet.file":
         return baseName(v) || t("det.act.standardNet");

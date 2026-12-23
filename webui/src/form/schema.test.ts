@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { defaults, entries, isReadOnly, tabsOf, widgetOf } from "./schema";
+import { defaults, entries, isReadOnly, namedField, tabsOf, widgetOf } from "./schema";
 
 test("виджет: объявленный, иначе по типу; незнакомый — только чтение", () => {
   expect(widgetOf({ type: "string" })).toBe("text");
@@ -43,4 +43,18 @@ test("умолчания: без секретов и полей сервера",
       properties: { a: { default: 1 }, b: { default: 2, readOnly: true }, c: { default: "x", writeOnly: true } },
     }),
   ).toEqual({ a: 1 });
+});
+
+test("слова скрытого поля — из любой условной части, и вложенной; без подписи — ничего", () => {
+  const label = (text: string) => ({ "x-label": { key: "k", text } });
+  const schema = {
+    properties: { view: { type: "string", "x-hidden": true }, mode: { type: "string", ...label("Режим") } },
+    allOf: [
+      { if: {}, then: { properties: { view: { "x-hidden": true } } } },
+      { if: {}, then: { allOf: [{ if: {}, else: { properties: { view: label("Вид") } } }] } },
+    ],
+  };
+  expect(namedField(schema, "view")?.["x-label"]?.text).toBe("Вид");
+  expect(namedField(schema, "mode")?.["x-label"]?.text).toBe("Режим");
+  expect(namedField(schema, "нет")).toBeUndefined();
 });

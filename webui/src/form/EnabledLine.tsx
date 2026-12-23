@@ -5,7 +5,7 @@ import { useT } from "../core/i18n/I18n";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { ChangedAt } from "./ChangedMark";
 import { canSwitch, ENABLED, isOn } from "./enabled";
-import { Switch } from "./Field";
+import { Switch, SwitchNote } from "./Field";
 import { UnitBadge } from "./UnitBadge";
 
 interface Props {
@@ -27,13 +27,16 @@ export function EnabledLine({ unit, disabled = false, bare = false, onSwitch }: 
       {!bare && <UnitBadge unit={unit} />}
       {canSwitch(system, unit) && (
         <div className="ln ln-sw">
-          <div id={id}>
-            {t("cam.enabled")}
-            <ChangedAt unit={unit} path={ENABLED} />
+          <div>
+            <span id={id}>{t("cam.enabled")}</span>
+            <SwitchNote id={`${id}note`}>
+              <ChangedAt unit={unit} path={ENABLED} />
+            </SwitchNote>
           </div>
           <Switch
             on={on}
             labelId={id}
+            noteId={`${id}note`}
             disabled={disabled}
             onChange={() => {
               editUnit(unit, ENABLED, !on);

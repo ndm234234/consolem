@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { Card } from "../../ui/Card";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { shown } from "../../core/draft/draft";
@@ -5,6 +6,8 @@ import { useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { childrenQuery, unitQuery } from "../../core/units/queries";
+import { useNoDecoder } from "../../form/detectors/useNoDecoder";
 import { useTypeText } from "../../form/detectors/useTypeText";
 import { useFieldText } from "../../form/useFieldText";
 import { useUnitSchema } from "../../form/useUnitSchema";
@@ -14,9 +17,27 @@ import { UnitField } from "../../form/SchemaFields";
 import { asFields, entries, type FieldSchema } from "../../form/schema";
 import { Button } from "../../ui/Button";
 import { DetectorActions } from "./actions/DetectorActions";
+import { serverOf } from "./MainFields";
+import { streamsOf } from "./useDetector";
 
 // Вид детектора задаёт схему формы: его меняют в настройке
 const KIND_FIELDS = new Set(["detectorKind", "analyticsKind"]);
+
+/** «Поток» — списком потоков камеры, как на карточке: в схеме это код. Потоков нет — поле остаётся текстом. */
+function useStreamField(unit: Unit) {
+  const system = useSystem();
+  const camera = unit.parentId ?? "";
+  const parts = useQuery({ ...childrenQuery(camera), enabled: camera !== "" }).data ?? [];
+  const streams = streamsOf(system, parts);
+  return (p: FieldSchema): FieldSchema =>
+    streams.length && !p.enum
+      ? {
+          ...p,
+          enum: streams.map(({ id }) => id),
+          "x-enum-labels": Object.fromEntries(streams.map(({ id, name }) => [id, { text: name }])),
+        }
+      : p;
+}
 
 interface Props {
   unit: Unit;
@@ -35,6 +56,10 @@ export function DetectorAll({ unit, schema, tab, onBack }: Props) {
   const kind = kinds.get(unit.kind);
   const locked = !kind || !can("patchUnit");
   const draft = useDrafts((s) => s.drafts[unit.uid]);
+  const parent = unit.parentId ?? "";
+  const server = serverOf(unit, useQuery({ ...unitQuery(parent), enabled: parent !== "" }).data ?? null);
+  const noDecoder = useNoDecoder(server === null ? [] : [server], schema.properties?.["decoder"]);
+  const asStreams = useStreamField(unit);
   const tabs = schemaTabs(schema);
   const current = tabs.find((x) => x.id === tab) ?? tabs[0];
   const first = current === tabs[0];
@@ -80,10 +105,11 @@ export function DetectorAll({ unit, schema, tab, onBack }: Props) {
                 unit={unit}
                 parent={schema}
                 path={["properties", name]}
-                schema={p}
+                schema={name === "stream" ? asStreams(p) : p}
                 locked={locked || KIND_FIELDS.has(name)}
                 described
                 emptyIsUsual
+                gone={name === "decoder" ? noDecoder : undefined}
                 hint={
                   KIND_FIELDS.has(name) ? (
                     <small className="sub">{t("det.all.kindNote")}</small>
