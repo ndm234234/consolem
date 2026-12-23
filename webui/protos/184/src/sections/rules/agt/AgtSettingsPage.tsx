@@ -84,13 +84,15 @@ export function AgtSettingsPage() {
   };
 
   const handleCreateAi = async (input: AiAccountInput) => {
-    await createAiAccount(input);
+    const created = await createAiAccount(input);
     await invalidate("ai-accounts");
+    return created;
   };
 
   const handleUpdateAi = async (name: string, patch: Partial<AiAccountInput>, version?: string) => {
-    await updateAiAccount(name, patch, version);
+    const updated = await updateAiAccount(name, patch, version);
     await invalidate("ai-accounts");
+    return updated;
   };
 
   const handleDeleteAi = async (name: string) => {
@@ -190,6 +192,7 @@ export function AgtSettingsPage() {
             onUpdate={handleUpdateAi}
             onDelete={handleDeleteAi}
             onProbe={handleProbeAi}
+            onRefresh={() => void invalidate("ai-accounts")}
           />
 
           <GitAccountsSection

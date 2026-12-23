@@ -11,10 +11,11 @@ import type { AiAccount, AiAccountInput, AiAccountProbeResult, AiAccountState } 
 
 interface Props {
   accounts: readonly AiAccount[];
-  onCreate: (input: AiAccountInput) => Promise<void>;
-  onUpdate: (name: string, patch: Partial<AiAccountInput>, version?: string) => Promise<void>;
+  onCreate: (input: AiAccountInput) => Promise<AiAccount>;
+  onUpdate: (name: string, patch: Partial<AiAccountInput>, version?: string) => Promise<AiAccount>;
   onDelete: (name: string) => Promise<void>;
   onProbe: (name: string) => Promise<AiAccountProbeResult>;
+  onRefresh?: () => void;
 }
 
 const STATE_KEY: Readonly<Record<AiAccountState, MessageKey>> = {
@@ -44,7 +45,7 @@ function activeTokenLimit(acc: AiAccount): number {
   return 0;
 }
 
-export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onProbe }: Props) {
+export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onProbe, onRefresh }: Props) {
   const t = useT();
   const [dialog, setDialog] = useState<{ open: boolean; editing: AiAccount | null }>({ open: false, editing: null });
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -169,15 +170,11 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onPr
                       <td>
                         <div>{t(`agt.ai.kind.${acc.kind}`)}</div>
                         <div className="agt-meta">
-                          {acc.auth_method === "password"
-                            ? acc.has_password
-                              ? t("agt.ai.authBadge.passwordSet", { user: acc.auth_username || "—" })
-                              : t("agt.ai.authBadge.passwordEmpty")
-                            : acc.auth_method === "key"
-                              ? acc.has_secret
-                                ? t("agt.ai.authBadge.keySet")
-                                : t("agt.ai.authBadge.keyEmpty")
-                              : t("agt.ai.authBadge.profile")}
+                          {acc.auth_method === "key"
+                            ? acc.has_secret
+                              ? t("agt.ai.authBadge.keySet")
+                              : t("agt.ai.authBadge.keyEmpty")
+                            : t("agt.ai.authBadge.profile")}
                           {" · "}
                           <span title={t("agt.ai.fieldServer")}>{acc.server || t("agt.ai.serverAnyShort")}</span>
                         </div>
@@ -225,9 +222,10 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onPr
           editing={dialog.editing}
           onClose={() => setDialog({ open: false, editing: null })}
           onSubmit={async (input, isNew, version) => {
-            if (isNew) await onCreate(input);
-            else await onUpdate(input.name, input, version);
+            if (isNew) return onCreate(input);
+            return onUpdate(input.name, input, version);
           }}
+          {...(onRefresh ? { onCliLoginDone: onRefresh } : {})}
         />
       )}
 

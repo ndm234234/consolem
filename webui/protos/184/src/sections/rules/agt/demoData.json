@@ -557,8 +557,6 @@
       "last_error": "",
       "version": "1",
       "auth_method": "profile",
-      "auth_username": "",
-      "has_password": false,
       "cli_command": "claude",
       "cli_args": [
         "-p",
@@ -600,7 +598,8 @@
           "output": "usage.output_tokens",
           "cached": "usage.cache_read_input_tokens"
         }
-      }
+      },
+      "cli_login_args": ["auth", "login"]
     },
     {
       "name": "openai-api-prod",
@@ -638,8 +637,6 @@
       "last_error": "",
       "version": "1",
       "auth_method": "key",
-      "auth_username": "",
-      "has_password": false,
       "cli_command": "codex",
       "cli_args": ["exec", "--json", "--model", "{model}", "-c", "model_reasoning_effort={effort}", "{prompt}"],
       "cli_resume_args": ["exec", "resume", "--json", "--model", "{model}", "{session_id}", "{prompt}"],
@@ -657,7 +654,8 @@
           "output": "usage.output_tokens",
           "cached": "usage.cached_input_tokens"
         }
-      }
+      },
+      "cli_login_args": ["login", "--device-auth"]
     },
     {
       "name": "google-agy-dev",
@@ -696,8 +694,6 @@
       "last_error": "HTTP 429 rate_limit_exceeded (cooldown 180s)",
       "version": "1",
       "auth_method": "profile",
-      "auth_username": "",
-      "has_password": false,
       "cli_command": "agy",
       "cli_args": ["-p", "--output-format", "stream-json", "--model", "{model}", "{prompt}"],
       "cli_resume_args": [
@@ -724,7 +720,8 @@
           "output": "usage.output_tokens",
           "cached": "usage.cached_input_tokens"
         }
-      }
+      },
+      "cli_login_args": ["login"]
     }
   ],
   "gitAccounts": [

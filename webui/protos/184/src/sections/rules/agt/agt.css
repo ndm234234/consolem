@@ -1047,3 +1047,32 @@ html[data-theme] .agt-ptab input.agt-ptab-input[type="text"]:focus,
 .agt-field textarea.agt-cli-rules-area {
   min-height: 140px;
 }
+
+.agt-cli-login-urls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.agt-cli-login-urls a.btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.agt-cli-login-out {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-control);
+  background: var(--p);
+  color: var(--tx);
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

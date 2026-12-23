@@ -30,6 +30,9 @@ import type {
   AiAccountState,
   AiAccountUsage,
   AiAuthMethod,
+  AiCliLoginStartResult,
+  AiCliLoginState,
+  AiCliLoginStatus,
   AiEngine,
   AiQuotaSource,
   AiVendor,
@@ -595,20 +598,19 @@ function normalizeAiAccount(raw: unknown): AiAccount {
   const availableModels = asStrList(o.available_models);
   const rawAuthMethod = asStr(o.auth_method).trim().toLowerCase();
   const authMethod: AiAuthMethod =
-    rawAuthMethod === "password" || rawAuthMethod === "basic"
-      ? "password"
-      : rawAuthMethod === "key" || rawAuthMethod === "api_key" || rawAuthMethod === "token"
-        ? "key"
-        : rawAuthMethod === "profile" || rawAuthMethod === "local_profile"
-          ? kind === "api_key"
-            ? "key"
-            : "profile"
-          : kind === "api_key"
-            ? "key"
-            : "profile";
+    rawAuthMethod === "key" || rawAuthMethod === "api_key" || rawAuthMethod === "token"
+      ? "key"
+      : rawAuthMethod === "profile" || rawAuthMethod === "local_profile"
+        ? kind === "api_key"
+          ? "key"
+          : "profile"
+        : kind === "oauth_cli"
+          ? "profile"
+          : "key";
   const cliCommand = asStr(o.cli_command).trim();
   const cliArgs = asStrList(o.cli_args);
   const cliResumeArgs = asStrList(o.cli_resume_args);
+  const cliLoginArgs = asStrList(o.cli_login_args);
   const cliProfileEnv = asStr(o.cli_profile_env).trim();
   const cliEnv = asStrMap(o.cli_env);
   const cliStreamRules =
@@ -653,6 +655,7 @@ function normalizeAiAccount(raw: unknown): AiAccount {
     ...(cliCommand ? { cli_command: cliCommand } : {}),
     ...(cliArgs.length > 0 ? { cli_args: cliArgs } : {}),
     ...(cliResumeArgs.length > 0 ? { cli_resume_args: cliResumeArgs } : {}),
+    ...(cliLoginArgs.length > 0 ? { cli_login_args: cliLoginArgs } : {}),
     ...(cliProfileEnv ? { cli_profile_env: cliProfileEnv } : {}),
     ...(Object.keys(cliEnv).length > 0 ? { cli_env: cliEnv } : {}),
     ...(cliStreamRules ? { cli_stream_rules: cliStreamRules } : {}),
@@ -1223,6 +1226,7 @@ export async function createAiAccount(input: AiAccountInput): Promise<AiAccount>
       ...(input.cli_resume_args && input.cli_resume_args.length > 0
         ? { cli_resume_args: [...input.cli_resume_args] }
         : {}),
+      ...(input.cli_login_args && input.cli_login_args.length > 0 ? { cli_login_args: [...input.cli_login_args] } : {}),
       ...(input.cli_profile_env?.trim() ? { cli_profile_env: input.cli_profile_env.trim() } : {}),
       ...(input.cli_env && Object.keys(input.cli_env).length > 0 ? { cli_env: { ...input.cli_env } } : {}),
       ...(input.cli_stream_rules && Object.keys(input.cli_stream_rules).length > 0
@@ -1290,12 +1294,7 @@ export async function probeAiAccount(name: string): Promise<AiAccountProbeResult
     const acc = demoStore.getState().aiAccounts.find((a) => a.name === name);
     const now = Math.floor(Date.now() / 1000);
     if (!acc) return { ok: false, latency_ms: 12, message: "not_found", checked_at: now };
-    const hasCreds =
-      acc.auth_method === "password"
-        ? Boolean(acc.auth_username && acc.has_password)
-        : acc.auth_method === "profile"
-          ? Boolean(acc.profile_dir || acc.has_secret)
-          : acc.has_secret;
+    const hasCreds = acc.auth_method === "profile" ? Boolean(acc.profile_dir || acc.has_secret) : acc.has_secret;
     const ok = acc.enabled && hasCreds;
     const message = ok
       ? `${acc.vendor}/${acc.kind} OK (${acc.default_model || acc.engine})`
@@ -1377,6 +1376,183 @@ export async function fetchAiAccountModels(
     // Fallback to built-in catalog when endpoint is unavailable or account is new
   }
   return { models: fallback, source: "catalog" };
+}
+
+interface DemoCliLoginSession {
+  accountId: string;
+  loginId: string;
+  state: AiCliLoginState;
+  output: string;
+  urls: string[];
+  deviceCode: string;
+  profileDir: string;
+  error: string;
+  polls: number;
+}
+
+const demoCliLogins = new Map<string, DemoCliLoginSession>();
+
+function demoCliLoginKey(accountId: string, loginId: string): string {
+  return `${accountId}:${loginId}`;
+}
+
+export async function startAiCliLogin(accountId: string): Promise<AiCliLoginStartResult> {
+  if (isDemoMode()) {
+    const acc = demoStore.getState().aiAccounts.find((a) => a.name === accountId);
+    const loginId = `demo-cli-${uuid().slice(0, 8)}`;
+    const engine = acc?.engine ?? "claude";
+    const cmd = acc?.cli_command?.trim() || (engine === "custom" ? "cli" : engine);
+    const loginArgs =
+      acc?.cli_login_args && acc.cli_login_args.length > 0
+        ? acc.cli_login_args
+        : engine === "codex"
+          ? ["login", "--device-auth"]
+          : engine === "claude"
+            ? ["auth", "login"]
+            : ["login"];
+    const profileDir = acc?.profile_dir.trim() || `/var/lib/agt/profiles/${accountId}`;
+    const cmdLine = `$ ${[cmd, ...loginArgs].join(" ")}`;
+    let urls: string[];
+    let deviceCode = "";
+    let output: string;
+    if (engine === "codex") {
+      const code = `${shortHash(loginId).slice(0, 4).toUpperCase()}-${shortHash(accountId).slice(0, 4).toUpperCase()}`;
+      deviceCode = code;
+      urls = ["https://auth.openai.com/codex/device"];
+      output = [
+        cmdLine,
+        `Profile dir: ${profileDir}`,
+        "Follow these steps to sign in with ChatGPT using device code:",
+        `1. Open: ${urls[0]}`,
+        `2. Enter one-time code: ${code}`,
+        "Waiting for authorization…",
+      ].join("\n");
+    } else if (engine === "agy" || engine === "gemini") {
+      urls = [`https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(cmd)}&state=${loginId}`];
+      output = [
+        cmdLine,
+        `Profile dir: ${profileDir}`,
+        `Open the following URL in your browser to sign in:`,
+        urls[0],
+        "Waiting for browser callback or pasted auth code…",
+      ].join("\n");
+    } else {
+      urls = [`https://claude.ai/oauth/authorize?client_id=claude-cli&state=${loginId}`];
+      output = [
+        cmdLine,
+        `Profile dir: ${profileDir}`,
+        "Browser didn't open? Use the URL below to sign in:",
+        urls[0],
+        "Paste code here if prompted >",
+      ].join("\n");
+    }
+    demoCliLogins.set(demoCliLoginKey(accountId, loginId), {
+      accountId,
+      loginId,
+      state: "running",
+      output,
+      urls,
+      deviceCode,
+      profileDir,
+      error: "",
+      polls: 0,
+    });
+    return { login_id: loginId, state: "running" };
+  }
+  const res = await request("POST", `/assist/accounts/${encodeURIComponent(accountId)}/cli-login/start`, {});
+  const o = isObj(res.body) ? res.body : {};
+  return {
+    login_id: asStr(o.login_id),
+    state: asStr(o.state) || "running",
+  };
+}
+
+export async function pollAiCliLogin(accountId: string, loginId: string): Promise<AiCliLoginStatus> {
+  if (isDemoMode()) {
+    const session = demoCliLogins.get(demoCliLoginKey(accountId, loginId));
+    if (!session) {
+      return {
+        login_id: loginId,
+        state: "failed",
+        output: "",
+        urls: [],
+        device_code: "",
+        profile_dir: "",
+        error: "CLI login session not found",
+      };
+    }
+    if (session.state === "running") {
+      session.polls += 1;
+      if (session.polls >= 4) {
+        session.state = "done";
+        session.output = `${session.output}\n✓ Authenticated. Profile saved to ${session.profileDir}`;
+        mutateDemo((s) => ({
+          ...s,
+          aiAccounts: s.aiAccounts.map((a) =>
+            a.name === accountId ? { ...a, profile_dir: a.profile_dir.trim() || session.profileDir } : a,
+          ),
+        }));
+      }
+    }
+    return {
+      login_id: session.loginId,
+      state: session.state,
+      output: session.output,
+      urls: [...session.urls],
+      device_code: session.deviceCode,
+      profile_dir: session.profileDir,
+      error: session.error,
+    };
+  }
+  const res = await request(
+    "GET",
+    `/assist/accounts/${encodeURIComponent(accountId)}/cli-login/${encodeURIComponent(loginId)}`,
+  );
+  const o = isObj(res.body) ? res.body : {};
+  const rawState = asStr(o.state).trim().toLowerCase();
+  const state: AiCliLoginState = rawState === "done" || rawState === "failed" ? rawState : "running";
+  return {
+    login_id: asStr(o.login_id) || loginId,
+    state,
+    output: asStr(o.output),
+    urls: asStrList(o.urls),
+    device_code: asStr(o.device_code),
+    profile_dir: asStr(o.profile_dir),
+    error: asStr(o.error),
+  };
+}
+
+export async function sendAiCliLoginInput(
+  accountId: string,
+  loginId: string,
+  text: string,
+  cancel?: boolean,
+): Promise<void> {
+  if (isDemoMode()) {
+    const session = demoCliLogins.get(demoCliLoginKey(accountId, loginId));
+    if (!session || session.state !== "running") return;
+    if (cancel) {
+      session.state = "failed";
+      session.error = "Cancelled by operator";
+      session.output = `${session.output}\n^C Cancelled by operator.`;
+      return;
+    }
+    const clean = text.trim();
+    session.output = `${session.output}\n> ${clean || "(Enter)"}\n✓ Authorization accepted. Profile saved to ${session.profileDir}`;
+    session.state = "done";
+    mutateDemo((s) => ({
+      ...s,
+      aiAccounts: s.aiAccounts.map((a) =>
+        a.name === accountId ? { ...a, profile_dir: a.profile_dir.trim() || session.profileDir } : a,
+      ),
+    }));
+    return;
+  }
+  await request(
+    "POST",
+    `/assist/accounts/${encodeURIComponent(accountId)}/cli-login/${encodeURIComponent(loginId)}/input`,
+    { text, ...(cancel ? { cancel: true } : {}) },
+  );
 }
 
 export async function fetchGitAccounts(): Promise<GitAccount[]> {

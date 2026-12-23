@@ -140,7 +140,7 @@ export interface AgtOverviewData {
 
 export type AiVendor = "anthropic" | "openai" | "google" | "minimax" | "openrouter" | "custom";
 export type AiAccountKind = "oauth_cli" | "api_key";
-export type AiAuthMethod = "profile" | "key" | "password";
+export type AiAuthMethod = "profile" | "key";
 export type AiEngine = "api" | "claude" | "codex" | "agy" | "gemini" | "custom";
 export type AiAccountState = "ready" | "busy" | "cooldown" | "drain" | "disabled";
 export type AiQuotaSource = "provider" | "daily_limit" | "monthly_limit" | "";
@@ -199,6 +199,7 @@ export interface AiAccount {
   cli_command?: string;
   cli_args?: string[];
   cli_resume_args?: string[];
+  cli_login_args?: string[];
   cli_profile_env?: string;
   cli_env?: Record<string, string>;
   cli_stream_rules?: Record<string, unknown>;
@@ -235,6 +236,7 @@ export interface AiAccountInput {
   cli_command?: string;
   cli_args?: string[];
   cli_resume_args?: string[];
+  cli_login_args?: string[];
   cli_profile_env?: string;
   cli_env?: Record<string, string>;
   cli_stream_rules?: Record<string, unknown>;
@@ -246,6 +248,23 @@ export interface AiAccountProbeResult {
   message: string;
   checked_at: number;
   state?: AiAccountState;
+}
+
+export type AiCliLoginState = "running" | "done" | "failed";
+
+export interface AiCliLoginStartResult {
+  login_id: string;
+  state: string;
+}
+
+export interface AiCliLoginStatus {
+  login_id: string;
+  state: AiCliLoginState;
+  output: string;
+  urls: string[];
+  device_code: string;
+  profile_dir: string;
+  error: string;
 }
 
 export interface InferModelOption {

@@ -1,9 +1,17 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ApiError } from "../../../core/api/problem";
 import { useT } from "../../../core/i18n/I18n";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
-import { fetchAiAccountModels, fetchClusterServers, isDemoMode } from "./api";
+import {
+  fetchAiAccountModels,
+  fetchAiAccounts,
+  fetchClusterServers,
+  isDemoMode,
+  pollAiCliLogin,
+  sendAiCliLoginInput,
+  startAiCliLogin,
+} from "./api";
 import {
   allowedEnginesFor,
   allowedKindsFor,
@@ -20,6 +28,7 @@ import type {
   AiAccountInput,
   AiAccountKind,
   AiAuthMethod,
+  AiCliLoginStatus,
   AiEngine,
   AiVendor,
   ClusterServerOption,
@@ -28,13 +37,15 @@ import type {
 interface Props {
   editing: AiAccount | null;
   onClose: () => void;
-  onSubmit: (input: AiAccountInput, isNew: boolean, version?: string) => Promise<void>;
+  onSubmit: (input: AiAccountInput, isNew: boolean, version?: string) => Promise<AiAccount>;
+  onCliLoginDone?: () => void;
 }
 
 interface CliPreset {
   cli_command: string;
   cli_args: readonly string[];
   cli_resume_args: readonly string[];
+  cli_login_args: readonly string[];
   cli_env: Readonly<Record<string, string>>;
   cli_stream_rules: Record<string, unknown>;
 }
@@ -67,6 +78,7 @@ const CLAUDE_PRESET: CliPreset = {
     "{effort}",
     "{prompt}",
   ],
+  cli_login_args: ["auth", "login"],
   cli_env: { CLAUDE_CONFIG_DIR: "{profile_dir}" },
   cli_stream_rules: {
     format: "jsonl",
@@ -88,6 +100,7 @@ const CODEX_PRESET: CliPreset = {
   cli_command: "codex",
   cli_args: ["exec", "--json", "--model", "{model}", "-c", "model_reasoning_effort={effort}", "{prompt}"],
   cli_resume_args: ["exec", "resume", "--json", "--model", "{model}", "{session_id}", "{prompt}"],
+  cli_login_args: ["login", "--device-auth"],
   cli_env: { CODEX_HOME: "{profile_dir}" },
   cli_stream_rules: {
     format: "jsonl",
@@ -116,6 +129,7 @@ const AGY_PRESET: CliPreset = {
     "{model}",
     "{prompt}",
   ],
+  cli_login_args: ["login"],
   cli_env: { HOME: "{profile_dir}" },
   cli_stream_rules: {
     format: "jsonl",
@@ -135,6 +149,7 @@ const CUSTOM_PRESET: CliPreset = {
   cli_command: "",
   cli_args: ["{prompt}"],
   cli_resume_args: [],
+  cli_login_args: [],
   cli_env: {},
   cli_stream_rules: { format: "text" },
 };
@@ -145,6 +160,12 @@ function cliPresetFor(engine: AiEngine): CliPreset | null {
   if (engine === "agy" || engine === "gemini") return AGY_PRESET;
   if (engine === "custom") return CUSTOM_PRESET;
   return null;
+}
+
+function normalizeAuthMethodFor(k: AiAccountKind, m?: string): AiAuthMethod {
+  if (k === "api_key") return "key";
+  if (m === "key") return "key";
+  return "profile";
 }
 
 function splitList(raw: string): string[] {
@@ -232,10 +253,11 @@ function formatError(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
+export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: Props) {
   const t = useT();
   const id = useId();
-  const isNew = editing === null;
+  const [savedAccount, setSavedAccount] = useState<AiAccount | null>(editing);
+  const isNew = savedAccount === null;
 
   const initialVendor: AiVendor = editing?.vendor ?? "anthropic";
   const initialKind: AiAccountKind = normalizeKindFor(initialVendor, editing?.kind ?? "oauth_cli");
@@ -244,13 +266,9 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
     initialKind,
     editing?.engine ?? defaultEngineFor(initialVendor, initialKind),
   );
-  const normalizeAuthMethodFor = (k: AiAccountKind, m?: AiAuthMethod): AiAuthMethod => {
-    if (k === "api_key") return m === "password" ? "password" : "key";
-    if (m === "key" || m === "password" || m === "profile") return m;
-    return "profile";
-  };
   const initialAuthMethod: AiAuthMethod = normalizeAuthMethodFor(initialKind, editing?.auth_method);
-  const initialCliPreset = isNew ? cliPresetFor(initialEngine) : null;
+  const initialCliPreset = editing === null ? cliPresetFor(initialEngine) : null;
+  const fallbackLoginPreset = editing?.cli_login_args === undefined ? cliPresetFor(initialEngine) : null;
 
   const [name, setName] = useState(editing?.name ?? "");
   const [vendor, setVendor] = useState<AiVendor>(initialVendor);
@@ -258,8 +276,6 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
   const [engine, setEngine] = useState<AiEngine>(initialEngine);
   const [authMethod, setAuthMethod] = useState<AiAuthMethod>(initialAuthMethod);
   const [secret, setSecret] = useState("");
-  const [authUsername, setAuthUsername] = useState(editing?.auth_username ?? "");
-  const [authPassword, setAuthPassword] = useState("");
   const [enabled, setEnabled] = useState(editing?.enabled ?? true);
   const [maxConcurrent, setMaxConcurrent] = useState(String(editing?.max_concurrent ?? 1));
   const [priority, setPriority] = useState(String(editing?.priority ?? 100));
@@ -282,6 +298,9 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
   const [cliResumeArgsText, setCliResumeArgsText] = useState(
     formatLines(editing?.cli_resume_args ?? initialCliPreset?.cli_resume_args),
   );
+  const [cliLoginArgsText, setCliLoginArgsText] = useState(
+    formatLines(editing?.cli_login_args ?? initialCliPreset?.cli_login_args ?? fallbackLoginPreset?.cli_login_args),
+  );
   const [cliEnvText, setCliEnvText] = useState(formatEnvMap(buildInitialCliEnv(editing, initialCliPreset)));
   const [cliStreamRulesText, setCliStreamRulesText] = useState(
     formatStreamRules(editing?.cli_stream_rules ?? initialCliPreset?.cli_stream_rules),
@@ -290,22 +309,37 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const editName = editing?.name ?? "";
+  const [cliLoginSession, setCliLoginSession] = useState<{ accountId: string; loginId: string } | null>(null);
+  const [cliLoginStatus, setCliLoginStatus] = useState<AiCliLoginStatus | null>(null);
+  const [cliLoginStarting, setCliLoginStarting] = useState(false);
+  const [cliLoginStartError, setCliLoginStartError] = useState("");
+  const [cliLoginInput, setCliLoginInput] = useState("");
+  const [cliLoginSending, setCliLoginSending] = useState(false);
+  const [copiedDeviceCode, setCopiedDeviceCode] = useState(false);
+
+  const cliOutputRef = useRef<HTMLPreElement | null>(null);
+  const onCliLoginDoneRef = useRef(onCliLoginDone);
+  useEffect(() => {
+    onCliLoginDoneRef.current = onCliLoginDone;
+  }, [onCliLoginDone]);
+
+  const editName = savedAccount?.name ?? "";
   const isApiKey = kind === "api_key";
   const isOauthCli = kind === "oauth_cli";
   const allowedKinds = allowedKindsFor(vendor);
   const allowedEngines = allowedEnginesFor(vendor, kind);
-  const allowedAuthMethods: readonly AiAuthMethod[] = isApiKey ? ["key", "password"] : ["profile", "key", "password"];
+  const allowedAuthMethods: readonly AiAuthMethod[] = isApiKey ? ["key"] : ["profile", "key"];
   const showEngineField = !(allowedEngines.length === 1 && allowedEngines[0] === "api");
   const isDirectApi = isApiKey && engine === "api";
-  const matchesEditingCombo = editing !== null && editing.vendor === vendor && editing.engine === engine;
+  const matchesEditingCombo = savedAccount !== null && savedAccount.vendor === vendor && savedAccount.engine === engine;
   const hasExistingCliConfig = Boolean(
-    editing?.cli_command ||
-    editing?.cli_args?.length ||
-    editing?.cli_resume_args?.length ||
-    editing?.cli_profile_env ||
-    (editing?.cli_env && Object.keys(editing.cli_env).length > 0) ||
-    (editing?.cli_stream_rules && Object.keys(editing.cli_stream_rules).length > 0),
+    savedAccount?.cli_command ||
+    savedAccount?.cli_args?.length ||
+    savedAccount?.cli_resume_args?.length ||
+    savedAccount?.cli_login_args?.length ||
+    savedAccount?.cli_profile_env ||
+    (savedAccount?.cli_env && Object.keys(savedAccount.cli_env).length > 0) ||
+    (savedAccount?.cli_stream_rules && Object.keys(savedAccount.cli_stream_rules).length > 0),
   );
   const showCliConfig = isOauthCli || engine !== "api" || cliCommand.trim() !== "" || hasExistingCliConfig;
 
@@ -339,6 +373,75 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
     };
   }, [isNew, editName, matchesEditingCombo, vendor, engine]);
 
+  useEffect(() => {
+    if (!cliLoginSession) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
+    const { accountId, loginId } = cliLoginSession;
+
+    const tick = async () => {
+      try {
+        const res = await pollAiCliLogin(accountId, loginId);
+        if (cancelled) return;
+        setCliLoginStatus(res);
+        if (res.state === "running") {
+          timer = globalThis.setTimeout(() => {
+            void tick();
+          }, 1200);
+          return;
+        }
+        setCliLoginSession(null);
+        if (res.state === "done") {
+          if (res.profile_dir.trim()) {
+            setProfileDir(res.profile_dir.trim());
+          }
+          onCliLoginDoneRef.current?.();
+          void fetchAiAccounts()
+            .then((list) => {
+              if (cancelled) return;
+              const fresh = list.find((a) => a.name === accountId);
+              if (fresh) setSavedAccount(fresh);
+            })
+            .catch(() => {
+              // Ignore background refresh errors
+            });
+        }
+      } catch (e) {
+        if (cancelled) return;
+        setCliLoginSession(null);
+        setCliLoginStatus((prev) => ({
+          login_id: loginId,
+          state: "failed",
+          output: prev?.output ?? "",
+          urls: prev?.urls ?? [],
+          device_code: prev?.device_code ?? "",
+          profile_dir: prev?.profile_dir ?? "",
+          error: formatError(e),
+        }));
+      }
+    };
+
+    void tick();
+
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) globalThis.clearTimeout(timer);
+    };
+  }, [cliLoginSession]);
+
+  useEffect(() => {
+    if (cliOutputRef.current) {
+      cliOutputRef.current.scrollTop = cliOutputRef.current.scrollHeight;
+    }
+  }, [cliLoginStatus?.output]);
+
+  const resetCliLoginUi = () => {
+    setCliLoginSession(null);
+    setCliLoginStatus(null);
+    setCliLoginStartError("");
+    setCliLoginInput("");
+  };
+
   const handleRefreshModels = async () => {
     if (isNew || !editName || !matchesEditingCombo) return;
     setModelsLoading(true);
@@ -351,10 +454,10 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
   };
 
   const syncLiveModels = (nextVendor: AiVendor, nextEngine: AiEngine) => {
-    if (!editing || editing.vendor !== nextVendor || editing.engine !== nextEngine) {
+    if (!savedAccount || savedAccount.vendor !== nextVendor || savedAccount.engine !== nextEngine) {
       setLiveModels([]);
     } else {
-      setLiveModels(editing.available_models ?? []);
+      setLiveModels(savedAccount.available_models ?? []);
     }
   };
 
@@ -364,12 +467,14 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
       setCliCommand(preset.cli_command);
       setCliArgsText(formatLines(preset.cli_args));
       setCliResumeArgsText(formatLines(preset.cli_resume_args));
+      setCliLoginArgsText(formatLines(preset.cli_login_args));
       setCliEnvText(formatEnvMap(preset.cli_env));
       setCliStreamRulesText(formatStreamRules(preset.cli_stream_rules));
     } else {
       setCliCommand("");
       setCliArgsText("");
       setCliResumeArgsText("");
+      setCliLoginArgsText("");
       setCliEnvText("");
       setCliStreamRulesText("");
     }
@@ -380,6 +485,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
       cliCommand.trim() === "" &&
       cliArgsText.trim() === "" &&
       cliResumeArgsText.trim() === "" &&
+      cliLoginArgsText.trim() === "" &&
       cliEnvText.trim() === "" &&
       cliStreamRulesText.trim() === "";
     if (allEmpty) return true;
@@ -388,6 +494,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
     if (cliCommand.trim() !== preset.cli_command) return false;
     if (JSON.stringify(splitLines(cliArgsText)) !== JSON.stringify(preset.cli_args)) return false;
     if (JSON.stringify(splitLines(cliResumeArgsText)) !== JSON.stringify(preset.cli_resume_args)) return false;
+    if (JSON.stringify(splitLines(cliLoginArgsText)) !== JSON.stringify(preset.cli_login_args)) return false;
     if (!envParsed.ok) return false;
     if (JSON.stringify(envParsed.value) !== JSON.stringify(preset.cli_env)) return false;
     if (!streamRulesParsed.ok) return false;
@@ -410,7 +517,9 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
     setVendor(nextVendor);
     setKind(nextKind);
     setEngine(nextEngine);
-    setAuthMethod((prev) => normalizeAuthMethodFor(nextKind, prev));
+    const nextAuth = normalizeAuthMethodFor(nextKind, authMethod);
+    setAuthMethod(nextAuth);
+    if (nextAuth !== "profile") resetCliLoginUi();
     if (nextKind === "oauth_cli") setMaxConcurrent("1");
     syncCliPreset(engine, nextEngine);
     syncLiveModels(nextVendor, nextEngine);
@@ -421,7 +530,9 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
     const nextEngine = defaultEngineFor(vendor, nextKind);
     setKind(nextKind);
     setEngine(nextEngine);
-    setAuthMethod(nextKind === "api_key" ? (authMethod === "password" ? "password" : "key") : "profile");
+    const nextAuth: AiAuthMethod = nextKind === "api_key" ? "key" : "profile";
+    setAuthMethod(nextAuth);
+    if (nextAuth !== "profile") resetCliLoginUi();
     if (nextKind === "oauth_cli") setMaxConcurrent("1");
     syncCliPreset(engine, nextEngine);
     syncLiveModels(vendor, nextEngine);
@@ -432,6 +543,13 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
     setEngine(nextEngine);
     syncCliPreset(engine, nextEngine);
     syncLiveModels(vendor, nextEngine);
+  };
+
+  const handleAuthMethodChange = (nextAuth: AiAuthMethod) => {
+    setAuthMethod(nextAuth);
+    if (nextAuth !== "profile") {
+      resetCliLoginUi();
+    }
   };
 
   const engineLabel = (eng: AiEngine): string => {
@@ -465,70 +583,77 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
     setCustomAllowedInput("");
   };
 
-  const submit = async () => {
+  const buildPayload = (): AiAccountInput | null => {
     const cleanName = name.trim();
     if (!NAME_RE.test(cleanName)) {
       setError(t("agt.ai.errName"));
-      return;
+      return null;
     }
     if (showCliConfig && !envParsed.ok) {
       setCliDetailsOpen(true);
       setError(cliEnvError);
-      return;
+      return null;
     }
     if (showCliConfig && !streamRulesParsed.ok) {
       setCliDetailsOpen(true);
       setError(streamRulesError);
-      return;
+      return null;
     }
+    const normalizedKind = normalizeKindFor(vendor, kind);
+    const normalizedEngine = normalizeEngineFor(vendor, normalizedKind, engine);
+    const normalizedAuthMethod = normalizeAuthMethodFor(normalizedKind, authMethod);
+    const directApi = normalizedKind === "api_key" && normalizedEngine === "api";
+    const includeCliValues = showCliConfig && (!directApi || cliCommand.trim() !== "");
+    return {
+      name: cleanName,
+      vendor,
+      kind: normalizedKind,
+      engine: normalizedEngine,
+      holder: savedAccount?.holder ?? "",
+      plan: savedAccount?.plan ?? "",
+      auth_method: normalizedAuthMethod,
+      ...(normalizedAuthMethod === "key" && secret.trim() ? { auth_secret: secret.trim() } : {}),
+      enabled,
+      drain: savedAccount?.drain ?? false,
+      max_concurrent: normalizedKind === "oauth_cli" ? 1 : Math.max(1, Math.min(16, Number(maxConcurrent) || 1)),
+      priority: Math.max(0, Math.min(1000, Number(priority) || 100)),
+      cooldown_sec: Math.max(30, Math.min(86400, Number(cooldownSec) || 300)),
+      default_model: defaultModel.trim(),
+      allowed_models: mergeUniqueModels(allowedModels, splitList(customAllowedInput)),
+      base_url: baseUrl.trim(),
+      proxy_url: proxyUrl.trim(),
+      server: server.trim(),
+      profile_dir:
+        normalizedKind === "oauth_cli" ? profileDir.trim() : directApi ? "" : (savedAccount?.profile_dir ?? ""),
+      worker_labels: savedAccount?.worker_labels ?? (normalizedKind === "oauth_cli" ? ["cli"] : []),
+      daily_token_limit: Math.max(0, Number(dailyTokens) || 0),
+      monthly_token_limit: Math.max(0, Number(monthlyTokens) || 0),
+      monthly_budget_usd: 0,
+      cli_command: includeCliValues ? cliCommand.trim() : "",
+      cli_args: includeCliValues ? splitLines(cliArgsText) : [],
+      cli_resume_args: includeCliValues ? splitLines(cliResumeArgsText) : [],
+      cli_login_args: includeCliValues ? splitLines(cliLoginArgsText) : [],
+      cli_profile_env: "",
+      cli_env: includeCliValues && envParsed.ok ? envParsed.value : {},
+      cli_stream_rules:
+        includeCliValues && streamRulesParsed.ok && streamRulesParsed.value ? streamRulesParsed.value : {},
+    };
+  };
+
+  const persistAccount = async (): Promise<AiAccount | null> => {
+    const payload = buildPayload();
+    if (!payload) return null;
     setError("");
+    const saved = await onSubmit(payload, isNew, savedAccount?.version);
+    setSavedAccount(saved);
+    return saved;
+  };
+
+  const submit = async () => {
     setBusy(true);
     try {
-      const normalizedKind = normalizeKindFor(vendor, kind);
-      const normalizedEngine = normalizeEngineFor(vendor, normalizedKind, engine);
-      const normalizedAuthMethod = normalizeAuthMethodFor(normalizedKind, authMethod);
-      const directApi = normalizedKind === "api_key" && normalizedEngine === "api";
-      const includeCliValues = showCliConfig && (!directApi || cliCommand.trim() !== "");
-      const payload: AiAccountInput = {
-        name: cleanName,
-        vendor,
-        kind: normalizedKind,
-        engine: normalizedEngine,
-        holder: editing?.holder ?? "",
-        plan: editing?.plan ?? "",
-        auth_method: normalizedAuthMethod,
-        ...(normalizedAuthMethod === "key" && secret.trim() ? { auth_secret: secret.trim() } : {}),
-        ...(normalizedAuthMethod === "password"
-          ? {
-              auth_username: authUsername.trim(),
-              ...(authPassword.trim() ? { auth_password_secret: authPassword.trim() } : {}),
-            }
-          : {}),
-        enabled,
-        drain: editing?.drain ?? false,
-        max_concurrent: normalizedKind === "oauth_cli" ? 1 : Math.max(1, Math.min(16, Number(maxConcurrent) || 1)),
-        priority: Math.max(0, Math.min(1000, Number(priority) || 100)),
-        cooldown_sec: Math.max(30, Math.min(86400, Number(cooldownSec) || 300)),
-        default_model: defaultModel.trim(),
-        allowed_models: mergeUniqueModels(allowedModels, splitList(customAllowedInput)),
-        base_url: baseUrl.trim(),
-        proxy_url: proxyUrl.trim(),
-        server: server.trim(),
-        profile_dir: normalizedKind === "oauth_cli" ? profileDir.trim() : directApi ? "" : (editing?.profile_dir ?? ""),
-        worker_labels: editing?.worker_labels ?? (normalizedKind === "oauth_cli" ? ["cli"] : []),
-        daily_token_limit: Math.max(0, Number(dailyTokens) || 0),
-        monthly_token_limit: Math.max(0, Number(monthlyTokens) || 0),
-        monthly_budget_usd: 0,
-        cli_command: includeCliValues ? cliCommand.trim() : "",
-        cli_args: includeCliValues ? splitLines(cliArgsText) : [],
-        cli_resume_args: includeCliValues ? splitLines(cliResumeArgsText) : [],
-        cli_profile_env: "",
-        cli_env: includeCliValues && envParsed.ok ? envParsed.value : {},
-        cli_stream_rules:
-          includeCliValues && streamRulesParsed.ok && streamRulesParsed.value ? streamRulesParsed.value : {},
-      };
-      await onSubmit(payload, isNew, editing?.version);
-      onClose();
+      const saved = await persistAccount();
+      if (saved) onClose();
     } catch (e) {
       setError(formatError(e));
     } finally {
@@ -536,16 +661,94 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
     }
   };
 
+  const handleStartCliLogin = async () => {
+    setCliLoginStartError("");
+    setCliLoginStatus(null);
+    setCliLoginSession(null);
+    setCliLoginInput("");
+    setCliLoginStarting(true);
+    try {
+      const saved = await persistAccount();
+      if (!saved) return;
+      const started = await startAiCliLogin(saved.name);
+      if (!started.login_id) {
+        setCliLoginStartError(t("agt.ai.cliLoginFailedGeneric"));
+        return;
+      }
+      setCliLoginStatus({
+        login_id: started.login_id,
+        state: "running",
+        output: "",
+        urls: [],
+        device_code: "",
+        profile_dir: saved.profile_dir,
+        error: "",
+      });
+      setCliLoginSession({ accountId: saved.name, loginId: started.login_id });
+    } catch (e) {
+      setCliLoginStartError(formatError(e));
+    } finally {
+      setCliLoginStarting(false);
+    }
+  };
+
+  const handleSendCliLoginInput = async (cancel: boolean) => {
+    if (!cliLoginSession) return;
+    setCliLoginSending(true);
+    try {
+      await sendAiCliLoginInput(
+        cliLoginSession.accountId,
+        cliLoginSession.loginId,
+        cancel ? "" : cliLoginInput,
+        cancel,
+      );
+      if (!cancel) setCliLoginInput("");
+      const latest = await pollAiCliLogin(cliLoginSession.accountId, cliLoginSession.loginId);
+      setCliLoginStatus(latest);
+      if (latest.state !== "running") {
+        setCliLoginSession(null);
+        if (latest.state === "done") {
+          if (latest.profile_dir.trim()) {
+            setProfileDir(latest.profile_dir.trim());
+          }
+          onCliLoginDoneRef.current?.();
+          void fetchAiAccounts()
+            .then((list) => {
+              const fresh = list.find((a) => a.name === cliLoginSession.accountId);
+              if (fresh) setSavedAccount(fresh);
+            })
+            .catch(() => {
+              // Ignore background refresh errors
+            });
+        }
+      }
+    } catch (e) {
+      setCliLoginStartError(formatError(e));
+    } finally {
+      setCliLoginSending(false);
+    }
+  };
+
+  const handleCopyDeviceCode = async (code: string) => {
+    try {
+      await globalThis.navigator.clipboard.writeText(code);
+      setCopiedDeviceCode(true);
+      globalThis.setTimeout(() => setCopiedDeviceCode(false), 2000);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
   return (
     <Dialog
       wide
       firm
-      title={isNew ? t("agt.ai.dialogNew") : t("agt.ai.dialogEdit", { name: editing.name })}
+      title={isNew ? t("agt.ai.dialogNew") : t("agt.ai.dialogEdit", { name: savedAccount.name })}
       onClose={onClose}
       foot={
         <>
           <Button onClick={onClose}>{t("agt.common.cancel")}</Button>
-          <Button primary busy={busy} onClick={() => void submit()}>
+          <Button primary busy={busy} disabled={cliLoginStarting} onClick={() => void submit()}>
             {t("agt.common.save")}
           </Button>
         </>
@@ -621,8 +824,9 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
             <label htmlFor={`${id}-authm`}>{t("agt.ai.fieldAuthMethod")}</label>
             <select
               id={`${id}-authm`}
+              disabled={allowedAuthMethods.length <= 1}
               value={authMethod}
-              onChange={(e) => setAuthMethod(e.target.value as AiAuthMethod)}
+              onChange={(e) => handleAuthMethodChange(e.target.value as AiAuthMethod)}
             >
               {allowedAuthMethods.map((m) => (
                 <option key={m} value={m}>
@@ -640,42 +844,13 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
                 type="password"
                 autoComplete="new-password"
                 value={secret}
-                placeholder={editing?.has_secret ? "••••••••" : ""}
+                placeholder={savedAccount?.has_secret ? "••••••••" : ""}
                 onChange={(e) => setSecret(e.target.value)}
               />
               <span className="agt-meta">
-                {editing?.has_secret ? t("agt.ai.fieldSecretTokenSet") : t("agt.ai.fieldSecretTokenNew")}
+                {savedAccount?.has_secret ? t("agt.ai.fieldSecretTokenSet") : t("agt.ai.fieldSecretTokenNew")}
               </span>
             </div>
-          )}
-
-          {authMethod === "password" && (
-            <>
-              <div className="agt-field">
-                <label htmlFor={`${id}-auser`}>{t("agt.ai.fieldAuthUsername")}</label>
-                <input
-                  id={`${id}-auser`}
-                  type="text"
-                  autoComplete="username"
-                  value={authUsername}
-                  onChange={(e) => setAuthUsername(e.target.value)}
-                />
-              </div>
-              <div className="agt-field">
-                <label htmlFor={`${id}-apass`}>{t("agt.ai.fieldAuthPassword")}</label>
-                <input
-                  id={`${id}-apass`}
-                  type="password"
-                  autoComplete="new-password"
-                  value={authPassword}
-                  placeholder={editing?.has_password ? "••••••••" : ""}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                />
-                <span className="agt-meta">
-                  {editing?.has_password ? t("agt.ai.fieldAuthPasswordSet") : t("agt.ai.fieldAuthPasswordNew")}
-                </span>
-              </div>
-            </>
           )}
 
           {isApiKey && vendor === "custom" && (
@@ -701,17 +876,124 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
               </div>
 
               <div className="agt-field">
-                <label htmlFor={`${id}-prof`}>{t("agt.ai.fieldProfileDir")}</label>
+                <div className="agt-field-head">
+                  <label htmlFor={`${id}-prof`}>{t("agt.ai.fieldProfileDir")}</label>
+                  {authMethod === "profile" && (
+                    <Button
+                      small
+                      primary
+                      busy={cliLoginStarting}
+                      disabled={busy || cliLoginSession !== null}
+                      onClick={() => void handleStartCliLogin()}
+                    >
+                      {cliLoginStarting ? t("agt.ai.cliLoginStarting") : t("agt.ai.cliLoginBtn")}
+                    </Button>
+                  )}
+                </div>
                 <input
                   id={`${id}-prof`}
                   type="text"
                   value={profileDir}
                   onChange={(e) => setProfileDir(e.target.value)}
                 />
-                {authMethod !== "profile" && (
-                  <span className="agt-meta">{t("agt.ai.fieldProfileDirOptionalHint")}</span>
-                )}
+                <span className="agt-meta">
+                  {authMethod === "profile" ? t("agt.ai.fieldProfileDirHint") : t("agt.ai.fieldProfileDirOptionalHint")}
+                </span>
               </div>
+
+              {authMethod === "profile" && (cliLoginStartError || cliLoginStatus) && (
+                <div className="agt-field wide">
+                  {cliLoginStartError && (
+                    <div className="nt err" role="alert">
+                      {cliLoginStartError}
+                    </div>
+                  )}
+
+                  {cliLoginStatus && (
+                    <div className="agt-device-box" role="status">
+                      <div className="agt-field-head">
+                        <strong>{t("agt.ai.cliLoginTitle")}</strong>
+                        {cliLoginStatus.state === "running" && (
+                          <span className="agt-meta">{t("agt.ai.cliLoginRunning")}</span>
+                        )}
+                      </div>
+
+                      {cliLoginStatus.urls.length > 0 && (
+                        <div className="agt-cli-login-urls">
+                          {cliLoginStatus.urls.map((u) => (
+                            <a
+                              key={u}
+                              className="btn s pri primary"
+                              href={u}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={u}
+                            >
+                              {t("agt.ai.cliLoginOpenUrl")}
+                            </a>
+                          ))}
+                        </div>
+                      )}
+
+                      {cliLoginStatus.device_code && (
+                        <div className="agt-device-code-row">
+                          <code className="agt-device-code">{cliLoginStatus.device_code}</code>
+                          <Button small onClick={() => void handleCopyDeviceCode(cliLoginStatus.device_code)}>
+                            {copiedDeviceCode ? t("agt.ai.cliLoginCopied") : t("agt.ai.cliLoginCopyCode")}
+                          </Button>
+                        </div>
+                      )}
+
+                      {cliLoginStatus.output && (
+                        <pre ref={cliOutputRef} className="agt-cli-login-out">
+                          {cliLoginStatus.output}
+                        </pre>
+                      )}
+
+                      {cliLoginStatus.state === "running" && cliLoginSession && (
+                        <div className="agt-oauth-copy-row">
+                          <input
+                            type="text"
+                            placeholder={t("agt.ai.cliLoginInputPlaceholder")}
+                            value={cliLoginInput}
+                            disabled={cliLoginSending}
+                            onChange={(e) => setCliLoginInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                void handleSendCliLoginInput(false);
+                              }
+                            }}
+                          />
+                          <Button
+                            small
+                            primary
+                            busy={cliLoginSending}
+                            onClick={() => void handleSendCliLoginInput(false)}
+                          >
+                            {t("agt.ai.cliLoginSend")}
+                          </Button>
+                          <Button small disabled={cliLoginSending} onClick={() => void handleSendCliLoginInput(true)}>
+                            {t("agt.ai.cliLoginCancel")}
+                          </Button>
+                        </div>
+                      )}
+
+                      {cliLoginStatus.state === "done" && (
+                        <div className="nt ok" role="status">
+                          {t("agt.ai.cliLoginDone")}
+                        </div>
+                      )}
+
+                      {cliLoginStatus.state === "failed" && (
+                        <div className="nt err" role="alert">
+                          {cliLoginStatus.error || t("agt.ai.cliLoginFailedGeneric")}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           )}
 
@@ -822,6 +1104,17 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
                     vars: "{session_id}, {prompt}, {model}, {effort}, {cwd}",
                   })}
                 </span>
+              </div>
+
+              <div className="agt-field wide">
+                <label htmlFor={`${id}-clilogin`}>{t("agt.ai.fieldCliLoginArgs")}</label>
+                <textarea
+                  id={`${id}-clilogin`}
+                  rows={3}
+                  value={cliLoginArgsText}
+                  onChange={(e) => setCliLoginArgsText(e.target.value)}
+                />
+                <span className="agt-meta">{t("agt.ai.fieldCliLoginArgsHint")}</span>
               </div>
 
               <div className="agt-field wide">
