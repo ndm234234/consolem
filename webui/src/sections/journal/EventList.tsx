@@ -1,22 +1,26 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { JournalEvent } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
-import { useSystem } from "../../core/kinds/SystemProvider";
 import { Marked } from "../../ui/Marked";
-import { terms, withValue, type Field } from "./conditions";
-import { journal, refine, useJournal } from "./state";
+import { terms } from "./conditions";
+import { journal, useJournal } from "./state";
 import { eventTime, useTime } from "./useTime";
 import { levelOf, type Names } from "./words";
 
-/** Уже этого описание уходит на вторую строку */
-const WIDE = 860;
+/** Уже этого описание уходит на вторую строку. Подробности обычной ширины оставляют списку 850 px (1366) или 770 px (1280): строка одна */
+const WIDE = 740;
 
-export function EventList({ items, names }: { items: readonly JournalEvent[]; names: Names }) {
+interface Props {
+  items: readonly JournalEvent[];
+  names: Names;
+  /** Сам список: закрыли подробности — фокус возвращается к нему */
+  list: RefObject<HTMLDivElement | null>;
+}
+export function EventList({ items, names, list }: Props) {
   const t = useT();
   const time = useTime();
   const { event, cursor, conditions } = useJournal((s) => s);
   const [two, setTwo] = useState(false);
-  const scroll = useRef<HTMLDivElement>(null);
   const measure = useCallback((el: HTMLElement | null) => {
     if (!el) return;
     const watch = new ResizeObserver(() => {
@@ -29,8 +33,8 @@ export function EventList({ items, names }: { items: readonly JournalEvent[]; na
   }, []);
   // Другая страница или другой отбор — с первой строки
   useEffect(() => {
-    scroll.current?.scrollTo(0, 0);
-  }, [cursor, conditions]);
+    list.current?.scrollTo(0, 0);
+  }, [list, cursor, conditions]);
   const q = terms(useJournal((s) => [...s.conditions.texts, s.text].join(" ")).split(" "));
   return (
     <div ref={measure} className={two ? "pj-l pj-two" : "pj-l"}>
@@ -44,13 +48,14 @@ export function EventList({ items, names }: { items: readonly JournalEvent[]; na
         {!two && <span>{t("log.text2")}</span>}
       </div>
       <div
-        ref={scroll}
+        ref={list}
         className="pj-ls"
         tabIndex={0}
         role="listbox"
         aria-label={t("log.events")}
         aria-activedescendant={event && items.some((e) => e.id === event) ? `pjR${event}` : undefined}
         onKeyDown={(e) => {
+          if (e.key === "Escape") journal.setState({ event: null });
           if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
           e.preventDefault();
           const at = items.findIndex((x) => x.id === event) + (e.key === "ArrowDown" ? 1 : -1);
@@ -67,8 +72,13 @@ export function EventList({ items, names }: { items: readonly JournalEvent[]; na
   );
 }
 
-function Row({ event, names, q, on }: { event: JournalEvent; names: Names; q: string; on: boolean }) {
-  const t = useT();
+interface RowProps {
+  event: JournalEvent;
+  names: Names;
+  q: string;
+  on: boolean;
+}
+function Row({ event, names, q, on }: RowProps) {
   const time = useTime();
   const reveal = useJournal((s) => s.reveal === event.id);
   const at = eventTime(event);
@@ -96,55 +106,19 @@ function Row({ event, names, q, on }: { event: JournalEvent; names: Names; q: st
         <i className={`pj-dot pj-c-${level}`} />
         <Marked text={title} q={q} />
       </span>
-      <span>
-        {event.deviceId ? (
-          <Cell field="deviceId" value={event.deviceId} tip={t("log.addObject", { x: names.object(event.deviceId) })}>
-            <Marked text={names.object(event.deviceId)} q={q} />
-          </Cell>
-        ) : (
-          <span className="pj-mu">—</span>
-        )}
-      </span>
-      <span>
-        <Cell
-          field="actor"
-          value={event.actor}
-          muted={names.isSystem(event.actor)}
-          tip={t("log.addUser", { x: names.actor(event.actor) })}
-        >
-          <Marked text={names.actor(event.actor)} q={q} />
-        </Cell>
+      {event.deviceId ? (
+        <span title={names.object(event.deviceId)}>
+          <Marked text={names.object(event.deviceId)} q={q} />
+        </span>
+      ) : (
+        <span className="pj-mu">—</span>
+      )}
+      <span className={names.isSystem(event.actor) ? "pj-mu" : undefined} title={names.actor(event.actor)}>
+        <Marked text={names.actor(event.actor)} q={q} />
       </span>
       <span className="pj-x" title={event.text}>
         <Marked text={event.text} q={q} />
       </span>
     </div>
-  );
-}
-
-interface CellProps {
-  field: Field;
-  value: string;
-  muted?: boolean;
-  tip: string;
-  children: ReactNode;
-}
-/** Щелчок добавляет условие. */
-function Cell({ field, value, muted = false, tip, children }: CellProps) {
-  const { feature } = useSystem();
-  if (!feature("journalSearch")) return children;
-  return (
-    <button
-      type="button"
-      className={muted ? "pj-cell pj-mu" : "pj-cell"}
-      tabIndex={-1}
-      title={tip}
-      onClick={(e) => {
-        e.stopPropagation();
-        refine((c) => withValue(c, field, value, "only"));
-      }}
-    >
-      {children}
-    </button>
   );
 }

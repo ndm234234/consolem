@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { listJournal } from "../../core/api/gen/contract";
 import type { JournalEvent } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
+import { useSystem } from "../../core/kinds/SystemProvider";
 import { toast } from "../../ui/toasts";
 import { useObjects, usePage } from "./queries";
 import { journal, useJournal } from "./state";
@@ -15,6 +16,7 @@ export function Near({ event }: { event: JournalEvent }) {
   const t = useT();
   const time = useTime();
   const all = useJournal((s) => s.nearAll);
+  const once = useSystem().feature("journalAuditObjects");
   const listed = usePage().data?.items;
   const { id, deviceId, actor } = event;
   const { data } = useQuery({
@@ -24,6 +26,7 @@ export function Near({ event }: { event: JournalEvent }) {
         around: id,
         limit: COUNT,
         levelNot: "service",
+        ...(once && { hideDetailedRequests: true }),
         ...(all ? {} : deviceId ? { deviceId, deviceMatch: "exact" as const } : { actor }),
       }),
   });

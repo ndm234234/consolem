@@ -1369,10 +1369,6 @@
   right: 0;
   left: 0;
 }
-:where([dir="rtl"]) .pja-save {
-  margin-left: 0;
-  margin-right: auto;
-}
 :where([dir="rtl"]) .pjb-sec {
   padding: 4px 12px 8px 8px;
 }
@@ -1383,9 +1379,6 @@
 :where([dir="rtl"]) .pjb-ne {
   margin-left: 0;
   margin-right: -4px;
-}
-:where([dir="rtl"]) .pja-hd .pja-bar {
-  padding: 0 8px 0 4px;
 }
 :where([dir="rtl"]) .pja-reset {
   margin-left: 0;

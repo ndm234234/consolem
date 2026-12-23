@@ -19,6 +19,8 @@ interface JournalState {
   cursor: string | null;
   /** Курсоры прежних страниц */
   trail: readonly (string | null)[];
+  /** Страница, с которой ушли «Назад» или «Вперёд»: к ней возвращает «Остановить чтение» */
+  from: { cursor: string | null; trail: readonly (string | null)[] } | null;
   size: number;
   /** Открытое событие */
   event: string | null;
@@ -28,6 +30,8 @@ interface JournalState {
   nearAll: boolean;
   /** Сколько раз просили показать условия */
   asked: number;
+  /** Человек остановил чтение: до нового отбора или «Прочитать снова» консоль журнал не читает */
+  stopped: boolean;
 }
 export const journal = createStore<JournalState>(() => ({
   view: "events",
@@ -38,11 +42,13 @@ export const journal = createStore<JournalState>(() => ({
   now: Date.now(),
   cursor: null,
   trail: [],
+  from: null,
   size: PAGE_SIZES.find((n) => String(n) === read(SIZE_KEY)) ?? 100,
   event: null,
   reveal: null,
   nearAll: false,
   asked: 0,
+  stopped: false,
 }));
 export const useJournal = <T>(pick: (s: JournalState) => T): T => useStore(journal, pick);
 
@@ -54,7 +60,9 @@ export function refine(change: (c: Conditions) => Conditions, more: Partial<Jour
     now: Date.now(),
     cursor: null,
     trail: [],
+    from: null,
     reveal: null,
+    stopped: false,
     ...more,
   }));
 }

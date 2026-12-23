@@ -10,6 +10,12 @@ const HOUR = 3_600_000;
 export const RANGES = { "1h": HOUR, "24h": 24 * HOUR, "7d": 168 * HOUR, "30d": 720 * HOUR } as const;
 export type Range = keyof typeof RANGES;
 
+/** Где случилось: один сервер или один домен. by — имя параметра GET /journal. */
+export interface Place {
+  by: "serverId" | "domainId";
+  id: string;
+}
+
 export interface Conditions {
   range: Range;
   /** Свой период вместо range: вокруг события из ссылки */
@@ -20,6 +26,8 @@ export interface Conditions {
   only: Readonly<Record<Field, readonly string[]>>;
   not: Readonly<Record<Field, readonly string[]>>;
   texts: readonly string[];
+  /** Нет — все домены и серверы */
+  place?: Place | null;
 }
 const none = { deviceId: [], actor: [], kind: [] };
 export const START: Conditions = {
@@ -73,6 +81,7 @@ export function withLevel(c: Conditions, level: Level): Conditions {
 export function withoutLast(c: Conditions): Conditions {
   if (c.span) return { ...c, span: null };
   if (c.texts.length) return { ...c, texts: c.texts.slice(0, -1) };
+  if (c.place) return { ...c, place: null };
   if (c.levels.length) return { ...c, levels: c.levels.slice(0, -1) };
   for (const field of FIELDS.toReversed()) {
     const last = c.not[field].at(-1) ?? c.only[field].at(-1);
@@ -81,12 +90,14 @@ export function withoutLast(c: Conditions): Conditions {
   return c;
 }
 
-/** Параметры GET /journal. now — момент, от которого считают «за 24 часа». */
-export function params(c: Conditions, typed: string, now: number): ListJournalParams {
+/** Период — параметрами GET /journal. now — момент, от которого считают «за 24 часа». */
+export function period(c: Conditions, now: number): ListJournalParams {
   const iso = (ms: number) => new Date(ms).toISOString();
-  const p: ListJournalParams = c.span
-    ? { from: iso(c.span.from), to: iso(c.span.to) }
-    : { from: iso(now - RANGES[c.range]) };
+  return c.span ? { from: iso(c.span.from), to: iso(c.span.to) } : { from: iso(now - RANGES[c.range]) };
+}
+/** Параметры GET /journal у системы с поиском по журналу. */
+export function params(c: Conditions, typed: string, now: number): ListJournalParams {
+  const p = period(c, now);
   const q = joinTexts([...c.texts, typed.trim()]);
   if (q) p.q = q;
   if (c.levels.length) p.level = c.levels.join(",");
@@ -96,6 +107,7 @@ export function params(c: Conditions, typed: string, now: number): ListJournalPa
     if (c.not[field].length) p[`${field}Not`] = c.not[field].join(",");
   }
   if (c.only.deviceId.length) p.deviceMatch = "exact";
+  if (c.place) p[c.place.by] = c.place.id;
   return p;
 }
 
@@ -172,4 +184,5 @@ export const conditionCount = (c: Conditions) =>
   FIELDS.reduce((n, f) => n + c.only[f].length + c.not[f].length, 0) +
   c.levels.length +
   c.texts.length +
-  (c.span ? 1 : 0);
+  (c.span ? 1 : 0) +
+  (c.place ? 1 : 0);

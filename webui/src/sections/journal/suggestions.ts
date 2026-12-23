@@ -68,7 +68,7 @@ export function useSuggestions(open: boolean) {
   };
   const remember = (c: Conditions) => {
     const name = names.search(c);
-    if (name) keepSearch("recent", { name, conditions: { ...c, span: null } });
+    if (name) keepSearch("recent", { name, conditions: c });
   };
   const asText = () => {
     const c = { ...conditions, texts: [...new Set([...conditions.texts, raw])] };

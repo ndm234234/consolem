@@ -9,7 +9,7 @@ import { pagePlace } from "../../core/nav/rulesPage";
 import { useWithNames } from "../../core/rules";
 import { useNav } from "../../core/nav/nav";
 import { allPages } from "../../core/units/queries";
-import { useNames } from "../../form/RefField";
+import { useNames as useUnitNames } from "../../form/RefField";
 import { Button } from "../../ui/Button";
 import { toast } from "../../ui/toasts";
 import { START, withValue, type Field } from "./conditions";
@@ -17,10 +17,23 @@ import { Near } from "./Near";
 import { useObjects } from "./queries";
 import { refine } from "./state";
 import { eventTime, useTime } from "./useTime";
-import { levelOf, useNamesOf } from "./words";
+import { levelOf, useNames, useNamesOf } from "./words";
 
-/** Подробности события. */
-export function EventPanel({ event }: { event: JournalEvent }) {
+/** Подробности события; tools — действия в шапке: у другого события шапка та же, и фокус остаётся на кнопке. */
+export function EventPanel({ event, tools }: { event: JournalEvent; tools: ReactNode }) {
+  const names = useNames();
+  return (
+    <div className="pj-det jr-det">
+      <div className="pj-det-hd">
+        <b>{names.title(event)}</b>
+        {tools}
+      </div>
+      <Details key={event.id} event={event} />
+    </div>
+  );
+}
+
+function Details({ event }: { event: JournalEvent }) {
   const t = useT();
   const time = useTime();
   const { can, feature, limits } = useSystem();
@@ -31,7 +44,7 @@ export function EventPanel({ event }: { event: JournalEvent }) {
   const server = camera && names.isCamera(camera) ? names.unit(camera)?.properties["serverId"] : undefined;
   // Событие объекта СКУД: у объекта могут быть камеры
   const linked = acsCameras(deviceId ? names.unit(deviceId)?.properties["cameras"] : undefined);
-  const linkedNames = useNames(linked);
+  const linkedNames = useUnitNames(linked);
   const serverNames = useNamesOf(useObjects(typeof server === "string" ? [server] : []));
   const problem = useProblemText();
   const openUser = async (login: string) => {
@@ -76,7 +89,10 @@ export function EventPanel({ event }: { event: JournalEvent }) {
         {filter("deviceId", deviceId)}
       </>,
     ]);
-  if (typeof server === "string" && camera === deviceId) rows.push([t("log.server"), serverNames.object(server)]);
+  // Узел, который выполнил действие; событие о самом сервере его уже назвало. Сервер камеры — отдельно, если это другой
+  if (fields.node && fields.node.id !== deviceId) rows.push([t("log.server"), fields.node.name]);
+  if (typeof server === "string" && camera === deviceId && server !== fields.node?.id)
+    rows.push([t(fields.node ? "log.cameraServer" : "log.server"), serverNames.object(server)]);
   if (text("ruleId")) rows.push([t("log.rule"), <RuleLink id={text("ruleId")} />]);
   rows.push(
     [
@@ -109,12 +125,10 @@ export function EventPanel({ event }: { event: JournalEvent }) {
   if (typeof fields["lostMin"] === "number") add(t("log.lost"), t("log.minutes", { n: fields["lostMin"] }));
   add(t("log.source"), event.source ?? "");
   return (
-    <div className="pj-det">
-      <div className="pj-det-hd">
-        <span className={`pj-tag pj-c-${level}`}>{names.level(level)}</span>
-        <b>{names.title(event)}</b>
+    <>
+      <div className="pj-det-t">
+        <span className={`pj-tag pj-c-${level}`}>{names.level(level)}</span> {t("log.happened", { t: time.full(at) })}
       </div>
-      <div className="pj-det-t">{t("log.happened", { t: time.full(at) })}</div>
       <p className="pj-det-x">{event.text}</p>
       {changes.map((c, i) => (
         <div className="pj-diff" key={i}>
@@ -130,8 +144,8 @@ export function EventPanel({ event }: { event: JournalEvent }) {
         </div>
       ))}
       <dl className="pj-kv">
-        {rows.map(([label, value]) => (
-          <Pair key={label} label={label} value={value} />
+        {rows.map(([label, value], i) => (
+          <Pair key={i} label={label} value={value} />
         ))}
       </dl>
       <div className="pj-acts">
@@ -168,7 +182,7 @@ export function EventPanel({ event }: { event: JournalEvent }) {
         )}
       </div>
       {search && <Near event={event} />}
-    </div>
+    </>
   );
 }
 

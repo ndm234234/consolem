@@ -1,20 +1,26 @@
 import { useIntl } from "react-intl";
 import { useT } from "../../core/i18n/I18n";
 import { Icon } from "../../ui/Icon";
-import { useFacets, type EventPage } from "./queries";
-import { journal, PAGE_SIZES, setPageSize, useJournal } from "./state";
+import { useFacets, useHiddenService, type EventPage } from "./queries";
+import { journal, PAGE_SIZES, refine, setPageSize, useJournal } from "./state";
+import { StopReading } from "./StopReading";
 
-export function Pages({ page, busy }: { page: EventPage; busy: boolean }) {
+/** other — на экране ещё прежний отбор или прежняя страница, новые читаются. */
+export function Pages({ page, busy, other }: { page: EventPage; busy: boolean; other: boolean }) {
   const t = useT();
   const intl = useIntl();
-  const { trail, size } = useJournal((s) => s);
+  const { cursor, trail, size, conditions } = useJournal((s) => s);
   const facets = useFacets();
+  const { levels, service } = conditions;
+  const services = useHiddenService();
   const values = {
     a: intl.formatNumber(page.items.length ? page.offset + 1 : 0),
     b: intl.formatNumber(page.offset + page.items.length),
   };
-  const move = (cursor: string | null, next: readonly (string | null)[]) => {
-    journal.setState({ cursor, trail: next, reveal: null });
+  const move = (to: string | null, next: readonly (string | null)[]) => {
+    // Строки и курсоры на экране — ещё прежней страницы
+    if (other) return;
+    journal.setState({ cursor: to, trail: next, from: { cursor, trail }, reveal: null });
   };
   const back = trail.length ? (trail.at(-1) ?? null) : page.prev;
   return (
@@ -22,6 +28,21 @@ export function Pages({ page, busy }: { page: EventPage; busy: boolean }) {
       <span className="pj-pg-n" aria-live="polite">
         {facets ? t("log.rowsOf", { ...values, n: intl.formatNumber(facets.total) }) : t("log.rows", values)}
       </span>
+      {services > 0 && (
+        <span className="pj-mu">
+          {t("log.serviceCount", { n: services })}{" "}
+          <button type="button" className="lk lk-act" onClick={() => refine((c) => ({ ...c, service: true }))}>
+            {t("log.show")}
+          </button>
+        </span>
+      )}
+      {service && !levels.length && (
+        <button type="button" className="lk lk-act" onClick={() => refine((c) => ({ ...c, service: false }))}>
+          {t("log.serviceHide")}
+        </button>
+      )}
+      {busy && other && <StopReading />}
+      {page.withheld > 0 && <span className="pj-mu">{t("log.withheld", { n: page.withheld })}</span>}
       <div className="pg-nav">
         <button
           type="button"
@@ -39,7 +60,7 @@ export function Pages({ page, busy }: { page: EventPage; busy: boolean }) {
           className="pg-b pj-pg-b"
           disabled={page.next === null}
           onClick={() => {
-            move(page.next, [...trail, journal.getState().cursor]);
+            move(page.next, [...trail, cursor]);
           }}
         >
           <span>{t("head.forward")}</span>

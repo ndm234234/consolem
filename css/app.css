@@ -3391,8 +3391,6 @@ html[data-theme="light"] .cp-step{background:var(--one-control-hover);color:var(
 /* ── Журнал: поиск, список, панель события, фасеты и поле в шапке ── */
 /* Сверено с ONE PSIM (assets/one-psim/bridge.css, кит @ 262a605): токены --one-*, кегли лестницы DS. */
 .pj{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 var(--pad,16px) var(--pad,16px);gap:12px}
-.pj-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.pj-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px}
 .pj-main{min-height:0;display:flex;flex-direction:column;gap:8px}
 .pj-listbox,.pj-side{min-height:0;border:1px solid var(--ln);border-radius:var(--one-radius-container);background:var(--one-surface)}
 .pj-listbox{flex:1;overflow:hidden}
@@ -3406,11 +3404,11 @@ html[data-theme="light"] .cp-step{background:var(--one-control-hover);color:var(
 .pj-tz{font-weight:400;color:var(--one-fg-subtle);font-variant-numeric:tabular-nums}
 .pj-side{overflow:auto;scrollbar-gutter:stable}
 .pj-l{height:100%;display:flex;flex-direction:column}
-/* Список — таблица (D-052): ячейка и заголовок одного кегля, заголовок 500 fg-muted. */
-.pj-lh,.pj-r{display:grid;grid-template-columns:136px minmax(150px,200px) minmax(120px,190px) 88px minmax(0,1fr);gap:12px;align-items:center;padding:0 12px;font:var(--one-type-body-md);letter-spacing:var(--one-type-body-md-tracking)}
-.pj-l-c .pj-lh,.pj-l-c .pj-r{grid-template-columns:136px minmax(150px,200px) 88px minmax(0,1fr)}
-.pj-two .pj-lh,.pj-two .pj-r{grid-template-columns:124px minmax(0,1.2fr) minmax(0,1fr) 84px}
-.pj-l-c.pj-two .pj-lh,.pj-l-c.pj-two .pj-r{grid-template-columns:124px minmax(0,1fr) 84px}
+/* Список — таблица (D-052): ячейка и заголовок одного кегля, заголовок 500 fg-muted. Имена событий и «Пользователь» целиком;
+   открытые подробности меняют только ширину описания. */
+.pj-lh,.pj-r{display:grid;grid-template-columns:136px minmax(180px,232px) minmax(110px,168px) 100px minmax(140px,1fr);gap:12px;align-items:center;padding:0 12px;font:var(--one-type-body-md);letter-spacing:var(--one-type-body-md-tracking)}
+/* Узкий список: описание — второй строкой, имени события — больше места, чем объекту. */
+.pj-two .pj-lh,.pj-two .pj-r{grid-template-columns:128px minmax(0,1.6fr) minmax(0,1fr) 84px}
 .pj-two .pj-r{height:52px;grid-template-rows:20px 16px;align-content:center;row-gap:4px}
 .pj-two .pj-x{grid-column:1/-1;font:var(--one-type-body-sm);letter-spacing:var(--one-type-body-sm-tracking);color:var(--one-fg-muted)}
 .pj-lh{height:32px;font-weight:500;color:var(--one-fg-muted);border-bottom:1px solid var(--one-table-row-divider);background:var(--one-surface-muted)}
@@ -3440,9 +3438,6 @@ html[data-theme="light"] .cp-step{background:var(--one-control-hover);color:var(
 .pj-tag.pj-c-alarm{background:var(--one-danger-bg);color:var(--one-danger-text)}.pj-tag.pj-c-error{background:var(--one-warning-bg);color:var(--one-warning-text)}
 .pj-tag.pj-c-info{background:var(--one-info-bg);color:var(--one-info-text)}
 .pj-empty{padding:24px;color:var(--one-fg-muted);text-align:center;font:var(--one-type-body-md)}
-.pj-sum{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font:var(--one-type-body-sm);letter-spacing:var(--one-type-body-sm-tracking);color:var(--one-fg-muted);min-height:24px}
-.pj-sum b{color:var(--one-fg);font-weight:600}
-.pj-sum .lk{white-space:nowrap}.pj-sum .lk svg{width:16px;height:16px;vertical-align:-4px;display:inline}
 /* Карточка события — тело body-md, заголовок heading-sm (как .cp-h). */
 .pj-det{padding:12px 16px 16px;display:flex;flex-direction:column;gap:12px;font:var(--one-type-body-md);letter-spacing:var(--one-type-body-md-tracking)}
 .pj-det-hd{display:flex;gap:8px;align-items:center;font:var(--one-type-heading-sm);letter-spacing:var(--one-type-heading-sm-tracking)}
@@ -3484,8 +3479,6 @@ html[data-theme="light"] .cp-step{background:var(--one-control-hover);color:var(
 .pj-chip>button:hover{background:var(--one-selected-neutral-hover);color:var(--one-fg)}
 .pj-chip>button:focus-visible{outline:2px solid var(--one-focus-ring);outline-offset:-2px}
 /* Подписи панели (оснастка, D-067): заголовок — label-strong без капса, пояснение body-sm, счётчик caption. */
-.pj-tree-h{font:var(--one-type-label-strong);letter-spacing:var(--one-type-label-strong-tracking);color:var(--one-fg);padding:12px 12px 4px}
-.pj-tree-p{font:var(--one-type-body-sm);letter-spacing:var(--one-type-body-sm-tracking);color:var(--one-fg-muted);padding:0 12px;margin:0}
 .pj-tree-n{margin-left:auto;padding-right:8px;font:var(--one-type-caption);letter-spacing:var(--one-type-caption-tracking);color:var(--one-fg-muted);font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){.pj *{transition:none!important;animation:none!important}}
 
@@ -3511,17 +3504,14 @@ html[data-theme="light"] .cp-step{background:var(--one-control-hover);color:var(
 .pja-n{font:var(--one-type-caption);letter-spacing:var(--one-type-caption-tracking);font-variant-numeric:tabular-nums;color:var(--one-fg-muted)}.pja-n.z{color:var(--one-fg-disabled)}
 .pja-none{padding:8px 16px;color:var(--one-fg-muted);font:var(--one-type-body-md)}
 .pja-foot{font:var(--one-type-caption);letter-spacing:var(--one-type-caption-tracking);color:var(--one-fg-muted);padding:8px 16px 4px;border-top:1px solid var(--one-divider);margin-top:4px}
-.pja-save{margin-left:auto}
 /* Значение условия «=»/«≠» — кнопка внутри чипа: знак fg-muted, под курсором подпись подчёркнута. */
 .pj-chip .pja-cv{all:unset;cursor:pointer;display:inline-flex;gap:4px;align-items:baseline;color:var(--one-fg);border-radius:var(--one-radius-control)}
 .pja-cv b{font-weight:600;color:var(--one-fg-muted)}
 .pja-cv:hover{text-decoration:underline;text-underline-offset:2px}
 .pja-cv:focus-visible{outline:2px solid var(--one-focus-ring);outline-offset:2px}
 
-/* Фасеты в панели дерева — оснастка, один размер 12/16 (D-067). */
+/* Значения фильтра со счётчиками — оснастка, один размер 12/16 (D-067). */
 .pjb-sec{padding:4px 8px 8px 12px;border-bottom:1px solid var(--one-divider)}
-.pjb-h{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:28px;font:var(--one-type-label-strong);letter-spacing:var(--one-type-label-strong-tracking);color:var(--one-fg);padding:4px 0}
-.pjb-h .lk{font:var(--one-type-label);letter-spacing:var(--one-type-label-tracking)}
 .pjb-find{width:100%;box-sizing:border-box;height:var(--ctl-dense,24px);margin:0 0 4px;font:var(--one-type-body-sm)}
 /* Строка значения — как строка дерева: hover nav-hover, радиус control; флажок 16. */
 .pjb-r{display:flex;align-items:center;gap:8px;min-height:var(--ctl-compact,28px);font:var(--one-type-body-sm);letter-spacing:var(--one-type-body-sm-tracking);color:var(--one-fg);border-radius:var(--one-radius-control);padding:0 8px;margin:0 -8px}
@@ -3544,21 +3534,18 @@ html[data-theme="light"] .cp-step{background:var(--one-control-hover);color:var(
 .pjb-only:hover{color:var(--x-link-hover);text-decoration:underline;text-underline-offset:2px}
 .pjb-only:focus-visible{outline:2px solid var(--one-focus-ring);outline-offset:2px}
 .pjb-r.ex .pjb-l{text-decoration:line-through;color:var(--one-fg-muted)}.pjb-ne{color:var(--one-fg-muted);font:var(--one-type-label-strong);margin-left:-4px}
-.pjb-tg{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px;border-radius:var(--one-radius-control)}.pjb-tg svg{width:16px;height:16px;color:var(--one-fg-muted);transition:transform .15s}.pjb-tg[aria-expanded="true"] svg{transform:rotate(90deg)}
-/* Число выбранных у свёрнутого раздела — бейдж строки дерева (.n .tag): selected-neutral, label. */
-.pjb-cnt{font:var(--one-type-label);font-variant-numeric:tabular-nums;background:var(--one-selected-neutral);color:var(--one-fg-muted);border-radius:var(--one-radius-control);padding:0 4px}
-.pjb-sec.shut{padding-bottom:4px}
 .pjb-more{font:var(--one-type-label);margin-top:4px}
-@media (prefers-reduced-motion:reduce){.pjb-tg svg{transition:none}}
 
 .pja-slot{display:none;flex:1 1 auto;min-width:0;max-width:860px}
 body.pj-hdlog .pja-slot{display:block}
 body.pj-hdlog .gojump{display:none}
 .pja-hd{min-width:0}
 /* В шапке — то же поле, что общий поиск (.gojump): ступень regular 32, чипы внутри — dense 24 (D-077). */
-.pja-hd .pja-bar{flex-wrap:nowrap;height:var(--ctrl-h,32px);min-height:0;padding:0 4px 0 8px}
+.pja-hd .pja-bar{flex-wrap:nowrap;gap:4px;height:var(--ctrl-h,32px);min-height:0;padding:0;padding-inline:15px 10px}
 .pja-hd .pja-bar input{min-width:160px}
-/* Счётчик условий в поле — кнопка dense 24 с бейджем selected-neutral (как .pjb-cnt). */
+/* Рамка одна — у строки: у поля внутри своей нет ни в покое, ни под мышью, ни в фокусе. */
+.pja-slot .pja-hd .pja-bar input[type=text],.pja-slot .pja-hd .pja-bar input[type=text]:is(:hover,:focus,:focus-visible){height:30px;padding:0 8px;background:transparent;border:0;outline:none;box-shadow:none}
+/* Счётчик условий в поле — кнопка dense 24 с бейджем selected-neutral. */
 .pja-cnt{all:unset;flex:none;cursor:pointer;font:var(--one-type-label);letter-spacing:var(--one-type-label-tracking);font-variant-numeric:tabular-nums;color:var(--one-fg);background:var(--one-selected-neutral);border-radius:var(--one-radius-control);padding:2px 8px;white-space:nowrap}
 .pja-cnt:hover{background:var(--one-control-hover)}.pja-cnt:focus-visible{outline:2px solid var(--one-focus-ring);outline-offset:2px}
 /* Строка условий над списком: чипы переносятся, «Сбросить всё» — в конце строки. */
@@ -3568,15 +3555,12 @@ body.pj-hdlog .gojump{display:none}
 .pja-conds .pj-chip>button:last-child{flex:none}
 .pja-conds .pja-v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pja-conds .pj-chip.acc-flash{border-radius:var(--one-radius-control)}
-.pja-conds-h{flex:none}
 .pja-reset{margin-left:4px}
 .pja-cnt.acc-flash{border-radius:var(--one-radius-control)}
-.pja-save{display:inline-flex;gap:16px}
 /* Подсказка клавиши — тот же ярлык, что у общего поиска (.gojump-hint моста). */
-.pja-hint{flex:none;font:var(--one-type-caption);letter-spacing:var(--one-type-caption-tracking);color:var(--one-fg-muted);border:1px solid var(--one-border);border-radius:var(--one-radius-control);padding:0 4px}
+.pja-hint{flex:none;font:var(--one-type-caption);letter-spacing:var(--one-type-caption-tracking);color:var(--one-fg-muted);border:1px solid var(--one-border);border-radius:var(--one-radius-control);padding:1px 5px}
 .pja-hd .pja-sug{min-width:min(560px,90vw)}
 .pj.pj-nohd{padding-top:12px}
-.pj-r.pj-r-more{cursor:default;background:none}
 
 /* ── Вкладка «Просмотр»: проигрыватель, шкала под видео, панель вкладками ── */
 .vw{container-type:inline-size;display:grid;gap:12px;min-width:0}
