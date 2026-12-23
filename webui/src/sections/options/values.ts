@@ -39,8 +39,13 @@ export function declared(
       : schema.default.includes(setting.item);
   // Ноль у числа с «без предела» — его отсутствие; предел «от 0», как в схеме и в старой консоли
   const min = schema.minimum;
+  // Значений, которых система не объявила, в списке нет: в Axxon One — поставщиков карт для России
+  const { control } = setting;
+  const known = schema.enum;
   return {
     ...setting,
+    ...(control.type === "select" &&
+      known && { control: { ...control, options: control.options.filter(([v]) => known.includes(v)) } }),
     ...(min !== undefined && { min }),
     ...(schema.maximum !== undefined && { max: schema.maximum }),
     ...(initial !== undefined && { initial }),

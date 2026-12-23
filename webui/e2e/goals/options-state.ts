@@ -3,7 +3,7 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { type Api, expect, type Unit, wait } from "./goal.ts";
 
-// Состояние опций на сервере — для сценариев, которые меняют настройки (options.spec.ts, export-template.spec.ts): всё,
+// Состояние опций на сервере — для сценариев, которые меняют настройки (options.spec.ts, export-template.spec.ts, map-providers.spec.ts): всё,
 // что опции могут изменить, одним деревом. Сценарий сравнивает его целиком: видно и нужное поле, и чужое, которое
 // консоль задела.
 
@@ -34,9 +34,6 @@ export const contract = (name: string) =>
 export const put = (at: string, value: unknown): Tree =>
   at.split(".").reduceRight<unknown>((inner, key) => ({ [key]: inner }), value) as Tree;
 
-/** Контракт умолчания не называет: пока поля нет, консоль показывает это и это же пишет «Отменить» */
-export const SHOWN: Tree = { map: { zoomMin: 3, zoomDefault: 12, zoomMax: 17 } };
-
 export const isTree = (x: unknown): x is Tree => typeof x === "object" && x !== null && !Array.isArray(x);
 export const omit = (from: Tree, ...keys: string[]): Tree =>
   Object.fromEntries(Object.entries(from).filter(([key]) => !keys.includes(key)));
@@ -50,16 +47,16 @@ export function merged(was: Tree, patch: Tree): Tree {
 }
 /** Поля, которых сервер не прислал, — умолчаниями контракта: «Отменить» пишет умолчание явно, это то же самое.
  * null — тоже «поля нет»: в Merge Patch он снимает поле */
-export function filled(value: Tree, schema: Schema, extra: Tree = {}): Tree {
+export function filled(value: Tree, schema: Schema): Tree {
   const out = omit(value, ...Object.keys(value).filter((key) => value[key] === null));
   for (const [key, s] of Object.entries(schema.properties ?? {})) {
     if (s.writeOnly) continue;
-    const [now, more] = [out[key], extra[key]].map((x) => (isTree(x) ? x : {})) as [Tree, Tree];
     if (s.properties) {
-      const inner = filled({ ...(isTree(s.default) ? s.default : {}), ...now }, s, more);
+      const now = isTree(out[key]) ? out[key] : {};
+      const inner = filled({ ...(isTree(s.default) ? s.default : {}), ...now }, s);
       if (Object.keys(inner).length) out[key] = inner;
     } else {
-      const value = out[key] ?? s.default ?? extra[key];
+      const value = out[key] ?? s.default;
       if (value !== undefined) out[key] = value;
     }
     // Порядок в наборе значений ничего не значит
@@ -75,7 +72,7 @@ export async function stateOf(api: Api): Promise<State> {
   const domains = await api.units("implements=core.domain/1");
   return {
     policy: filled(policy, contract("AccessPolicy")),
-    domains: Object.fromEntries(domains.map((d) => [d.uid, filled(d.properties, schema, SHOWN)])),
+    domains: Object.fromEntries(domains.map((d) => [d.uid, filled(d.properties, schema)])),
   };
 }
 /** Чем состояния различаются: «policy.pwdMinLength: 8 → 13» */

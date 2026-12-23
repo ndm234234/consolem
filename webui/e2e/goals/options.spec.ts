@@ -13,7 +13,6 @@ import {
   type Schema,
   schemaOf,
   settled,
-  SHOWN,
   type State,
   stateOf,
   type Tree,
@@ -305,32 +304,6 @@ const FIELDS: Field[] = [
       { risky: CLOCK },
     ),
   ]),
-  ...on("Карты", "domain", [
-    pick("Поставщик карт", "map.provider", {
-      "Google Maps": "google",
-      "Яндекс Карты": "yandex",
-      "2ГИС": "2gis",
-      "Своё изображение": "image",
-      OpenStreetMap: "osm",
-    }),
-    // Сервер держит «не меньше» ≤ «при открытии» ≤ «не больше»: круг, который их поднимает, идёт с конца списка
-    num("Масштаб — не меньше", "map.zoomMin", [2, 19, 0], { bad: ["20", range("Масштаб — не меньше", 0, 19)] }),
-    num("Масштаб при открытии", "map.zoomDefault", [7, 19, 0], { bad: ["20", range("Масштаб при открытии", 0, 19)] }),
-    num("Масштаб — не больше", "map.zoomMax", [18, 19, 0], { bad: ["-1", range("Масштаб — не больше", 0, 19)] }),
-    {
-      label: "Центр при открытии",
-      at: "map.center",
-      by: "input",
-      values: [
-        { enter: "55.75, 37.61", saved: put("map.center", { lat: 55.75, lon: 37.61 }) },
-        { enter: "-90, -180", saved: put("map.center", { lat: -90, lon: -180 }) },
-        { enter: "90, 180", saved: put("map.center", { lat: 90, lon: 180 }) },
-        { enter: "", saved: put("map.center", null) },
-      ],
-      bad: ["91, 0", "Широта и долгота"],
-    },
-    secret("Ключ API", "mapApiKey"),
-  ]),
 ];
 /** Чего в «Опциях» задать нельзя, и почему это не ошибка сценария */
 const NOT_HERE: Record<string, string> = {
@@ -338,18 +311,18 @@ const NOT_HERE: Record<string, string> = {
   "alarm.onLayoutMin=null": "пустое поле консоль не принимает: «пока не обработают» задать нельзя",
   "loginMinLength=100": "логин длиннее 64 знаков консоль и сервер не принимают: предел в поле — 64",
   export: "страница «Шаблон экспорта»: export-template.spec.ts",
-  // Поставщики карт домена (vms.domain.maps/1 1.1): в консоли их ещё нет, экран — в прототипе 185
+  map: "прежняя карта домена: консоль показывает её, только когда система не знает поставщиков карт — e2e/react/maps.spec.ts",
+  mapApiKey: "ключ прежней карты домена — там же",
+  // Поставщики карт домена (vms.domain.maps/1)
   ...Object.fromEntries(
     ["Providers", "OsmKey", "OsmDadataToken", "OsmDadataSecret", "GoogleKey", "YandexKey", "YandexGeocodeKey"]
       .concat("YandexSuggestKey", "2gisKey", "2gisGeocodeKey")
-      .map((x) => [`map${x}`, "поставщики карт — прототип 185"]),
+      .map((x) => [`map${x}`, "страница «Карты»: map-providers.spec.ts"]),
   ),
 };
 /** Ошибки консоли, которые сценарий уже нашёл (docs/tests-reorg.md, Ц-6, часть 2). Консоль должна ошибаться именно
  * так; повела себя верно — ошибку исправили, строку снимите. */
 const KNOWN = {
-  "map.center · Всем доменам как в…":
-    "у первого домена значения нет — консоль шлёт пустую правку: пишет «не задан — доменов: 3», а у других всё по-прежнему",
   "pwdMinLength · новый пользователь":
     "мастер берёт прежнюю длину пароля, пока страницу не перезагрузили; сервер такого пользователя потом не принимает",
 };
@@ -599,7 +572,7 @@ test.describe("опции", () => {
       const schema = await schemaOf(api);
       const defaults: State = {
         policy: filled({}, contract("AccessPolicy")),
-        domains: { "": filled({}, schema, SHOWN) },
+        domains: { "": filled({}, schema) },
       };
       const online = (await api.units("implements=core.domain/1")).filter((d) => !offline(d));
       // У доменов разные значения — сначала у всех одно: разные проверяет следующий сценарий
@@ -650,8 +623,7 @@ test.describe("опции", () => {
 
       const last = new Map<Field, Value>();
       for (let round = 0; [...plan.values()].some((x) => x.length > round); round++) {
-        // Нечётный круг — с конца: пределы карты сервер держит по порядку
-        for (const f of round % 2 ? fields.toReversed() : fields) {
+        for (const f of fields) {
           const v = plan.get(f)?.[round];
           if (!v) continue;
           // Уведомления с «Отменить» живут 8 с и складываются стопкой: человек вводит медленнее
@@ -780,18 +752,8 @@ test.describe("опции", () => {
           continue;
         }
         const member = f.item;
-        const known = `${f.at} · Всем доменам как в…`;
         await page.clock.runFor(9_000);
         await align.click();
-        if (known in KNOWN && as === undefined) {
-          await expect(says(page, `${f.label}: `)).toBeVisible();
-          await stillWrong(
-            known as keyof typeof KNOWN,
-            async () => !diff(want, await stateOf(api)).length,
-            async () => !diff(left, await stateOf(api)).length,
-          );
-          continue;
-        }
         const equal = member === undefined ? want : alignMember(left, f, member, first, online);
         await settled(api, equal, `«${f.label}»: всем доменам как в «${first.name}»`);
         await expect(row).not.toContainText("разные значения");

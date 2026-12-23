@@ -1,0 +1,93 @@
+.mp-page .card {
+  scroll-margin-block: 16px;
+}
+.mp-page {
+  container: mppage / inline-size;
+}
+.mp-wrap {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.mp-list {
+  position: sticky;
+  inset-block-start: 0;
+}
+.mp-list .it {
+  inline-size: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.mp-list .it > span:nth-child(2) {
+  overflow-wrap: anywhere;
+}
+.mp-list .tag {
+  flex: none;
+}
+.mp-bad {
+  color: var(--one-danger-text);
+  background: var(--one-danger-bg);
+}
+.mp-gone {
+  text-decoration: line-through;
+}
+.mp-form {
+  max-inline-size: 880px;
+}
+.mp-form > .card + .card {
+  margin-block-start: 12px;
+}
+.mp-form .ch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mp-form .mp-del {
+  margin-block: -4px;
+  margin-inline-start: auto;
+}
+.mp-form .g.g-form > .mp-wide {
+  grid-column: 1 / -1;
+}
+.mp-form .g.mp-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.mp-form .mp-num {
+  max-inline-size: 120px;
+  font-variant-numeric: tabular-nums;
+}
+/* Длинный ключ не заходит под «глаз» */
+.mp-form .dev-pass-wrap input {
+  padding-inline-end: 28px;
+}
+.mp-form [aria-invalid="true"] {
+  border-color: var(--one-danger);
+}
+.mp-note {
+  margin: 0 0 12px;
+}
+/* Рядом с центром, и место занято всегда: строка исчезает, пока вводят широту, а поля не сдвигаются */
+.mp-form .mp-ocean {
+  grid-row: span 3;
+  align-self: center;
+  margin: 0;
+}
+.mp-form .mp-off {
+  visibility: hidden;
+}
+.mp-list .mp-note {
+  margin: 12px 0 0;
+}
+@container mppage (max-width: 680px) {
+  .mp-wrap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mp-list {
+    position: static;
+  }
+  .mp-form .g.mp-three {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -6,10 +6,13 @@ import { Licenses, LicensesHead } from "./licenses/Licenses";
 import { useTreeFilter } from "../../tree/filter";
 import { useFoundHere } from "../../tree/foundCount";
 import { Marked } from "../../ui/Marked";
+import { matches } from "../../ui/pages";
 import { hitsOf, isPageHit } from "./find";
 import { pageLabel, pagesOf, type Page } from "./pages";
 import { SETTINGS } from "./settings";
 import { SettingsPage } from "./SettingsPage";
+import { hasProviders, MAPS_FINDS, mapsFind } from "./maps/finds";
+import { MapsPage } from "./maps/MapsPage";
 import { TemplatePage } from "./template/TemplatePage";
 
 const FIRST = "ntp";
@@ -19,7 +22,7 @@ const GROUPS = ["place", "domain", "license"] as const;
 function usePage() {
   const option = useNav((s) => s.place.option);
   const pages = pagesOf(useSystem());
-  const id = SETTINGS.find((s) => s.id === option)?.page ?? option;
+  const id = SETTINGS.find((s) => s.id === option)?.page ?? (mapsFind(option) ? "maps" : option);
   return { page: pages.find((p) => p.id === (id ?? FIRST)) ?? pages[0], option, pages };
 }
 
@@ -28,13 +31,16 @@ export function OptionsList() {
   const go = useNav((s) => s.go);
   const { page, pages } = usePage();
   const q = useTreeFilter((s) => s.q);
+  const { kinds } = useSystem();
   const hits = (p: Page) =>
-    hitsOf(
-      p,
-      SETTINGS.filter((s) => s.page === p.id),
-      q,
-      t,
-    ).length;
+    p.id === "maps" && hasProviders(kinds)
+      ? MAPS_FINDS.filter((f) => matches(q, t(f.label))).length
+      : hitsOf(
+          p,
+          SETTINGS.filter((s) => s.page === p.id),
+          q,
+          t,
+        ).length;
   const found = pages.filter((p) => isPageHit(p, q, t) || hits(p) > 0);
   useFoundHere(found.length);
   return (
@@ -95,6 +101,7 @@ export function OptionsList() {
 export function Options() {
   const t = useT();
   const { page, option } = usePage();
+  const { kinds } = useSystem();
   if (!page) return null;
   return (
     <>
@@ -112,6 +119,8 @@ export function Options() {
       </div>
       {page.id === "export" ? (
         <TemplatePage />
+      ) : page.id === "maps" && hasProviders(kinds) ? (
+        <MapsPage key={option} target={option} />
       ) : (
         <div className="sc op-page">
           {page.id === "lic" ? <Licenses /> : <SettingsPage key={page.id} page={page} target={option} />}
