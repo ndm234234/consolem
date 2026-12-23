@@ -139,7 +139,14 @@ test("Нет ни входа из консоли, ни страницы вход
   await expect(page.getByRole("button", { name: /root/ })).toBeVisible();
 });
 
-test("Есть непримененные правки: «Выйти» спрашивает до выхода; «Остаться» — сессия жива, «Выйти» — браузер второй раз не спрашивает, после входа правка на месте", async ({
+test("Правок нет: «Выйти» закрывает сессию без вопроса", async ({ page, openApp, stand }) => {
+  await openApp(`#node=${SENSOR}`);
+  await pressExit(page);
+  await expect(signInWindow(page)).toBeVisible();
+  expect(await me(stand.url)).toBe(401);
+});
+
+test("Есть непримененные правки: «Остаться» — сессия жива, правка на месте; «Сбросить и выйти» — после входа правки нет", async ({
   page,
   openApp,
   stand,
@@ -151,37 +158,26 @@ test("Есть непримененные правки: «Выйти» спра�
     void d.accept();
   });
   const field = page.getByRole("main").getByLabel(/Время сброса тревоги/);
-  await field.fill("30");
-  await pressExit(page);
-  const question = page.getByRole("dialog", { name: "Выйти без применения правок?" });
-  await expect(question).toContainText("Правки объектов консоль вернёт в этой вкладке после входа с этим же логином.");
-  await question.getByRole("button", { name: "Остаться" }).click();
-  await expect(question).toHaveCount(0);
-  await expect(field).toHaveValue("30");
-  expect(await me(stand.url)).toBe(200);
-  await pressExit(page);
-  await question.getByRole("button", { name: "Выйти", exact: true }).click();
-  await expect(signInWindow(page)).toBeVisible();
-  expect(await me(stand.url)).toBe(401);
-  expect(asked).toEqual([]);
-  // Человек вышел сам: строки о конце сессии нет
-  await expect(page.getByText("Сессия закончилась.", { exact: false })).toHaveCount(0);
-  // Вопрос обещал: правки объектов вернутся после входа с этим же логином
-  await enter(page);
-  await expect(page.getByText("Консоль вернула черновик вкладки: 1 объект")).toBeVisible();
-});
-
-test("«Сбросить и выйти»: сессия закрыта, после входа правки нет", async ({ page, openApp, stand }) => {
-  await openApp(`#node=${SENSOR}`);
-  const field = page.getByRole("main").getByLabel(/Время сброса тревоги/);
   const was = await field.inputValue();
   expect(was).not.toBe("30");
   await field.fill("30");
   await expect(page.getByText("не применено", { exact: true })).toBeVisible();
   await pressExit(page);
-  await page.getByRole("dialog").getByRole("button", { name: "Сбросить и выйти" }).click();
+  const question = page.getByRole("dialog", { name: "Выйти без применения правок?" });
+  await expect(question).toContainText("Неприменённые правки пропадут.");
+  await expect(question.getByRole("button")).toHaveText(["Остаться", "Сбросить и выйти"]);
+  await question.getByRole("button", { name: "Остаться" }).click();
+  await expect(question).toHaveCount(0);
+  await expect(field).toHaveValue("30");
+  expect(await me(stand.url)).toBe(200);
+  await pressExit(page);
+  await question.getByRole("button", { name: "Сбросить и выйти" }).click();
   await expect(signInWindow(page)).toBeVisible();
   expect(await me(stand.url)).toBe(401);
+  // Браузер второй раз не спрашивает
+  expect(asked).toEqual([]);
+  // Человек вышел сам: строки о конце сессии нет
+  await expect(page.getByText("Сессия закончилась.", { exact: false })).toHaveCount(0);
   // Возвращать нечего уже сейчас: после входа консоль могла бы вернуть правку позже, чем её ищет сценарий
   expect(await page.evaluate(() => JSON.stringify(sessionStorage))).not.toContain(SENSOR);
   await enter(page);
@@ -203,14 +199,25 @@ test("«Сбросить и выйти», а сервер не закрыл се
   await expect(field).toHaveValue("30");
 });
 
-test("Не применена только правка правила: она пропадёт и так, «Сбросить и выйти» нет", async ({ page, openApp }) => {
+test("Не применена правка правила: вопрос тот же, после входа правки нет", async ({ page, openApp }) => {
   await openApp();
-  await page.getByRole("navigation", { name: "Разделы", exact: true }).getByText("Автоматизация").click();
-  await page.getByRole("treeitem", { name: "Сирена по двери" }).click();
-  await page.getByLabel("Запусков в минуту").fill("9");
+  const rate = page.getByLabel("Запусков в минуту");
+  const openRule = async () => {
+    await page.getByRole("navigation", { name: "Разделы", exact: true }).getByText("Автоматизация").click();
+    await page.getByRole("treeitem", { name: "Сирена по двери" }).click();
+  };
+  await openRule();
+  const was = await rate.inputValue();
+  expect(was).not.toBe("9");
+  await rate.fill("9");
   await pressExit(page);
   const question = page.getByRole("dialog", { name: "Выйти без применения правок?" });
-  await expect(question.getByRole("button")).toHaveText(["Остаться", "Выйти"]);
+  await expect(question.getByRole("button")).toHaveText(["Остаться", "Сбросить и выйти"]);
+  await question.getByRole("button", { name: "Сбросить и выйти" }).click();
+  await expect(signInWindow(page)).toBeVisible();
+  await enter(page);
+  await openRule();
+  await expect(rate).toHaveValue(was);
 });
 
 test("Бездействие: консоль закрывает сессию и показывает окно входа", async ({ page, stand }) => {
@@ -240,6 +247,9 @@ test("Бездействие с непримененной правкой: во�
   await expect(page.getByText("Сессия закончилась.", { exact: false })).toBeVisible();
   expect(asked).toEqual([]);
   expect(await me(stand.url)).toBe(401);
+  // Человек выходить не просил: правка возвращается после входа с этим же логином
+  await enter(page);
+  await expect(page.getByText("Консоль вернула черновик вкладки: 1 объект")).toBeVisible();
 });
 
 test("Сервер закрыл сессию, но ответ на выход потерян: окно входа, а не консоль без сессии", async ({
@@ -257,14 +267,21 @@ test("Сервер закрыл сессию, но ответ на выход п
   await expect(signInWindow(page)).toBeVisible();
 });
 
-test("Сервер не отвечает на «Выйти»: консоль ждёт 5 с, остаётся и говорит об этом", async ({ page, stand }) => {
+test("Сервер не отвечает на «Сбросить и выйти»: консоль ждёт 5 с, остаётся и говорит об этом, правка на месте", async ({
+  page,
+  stand,
+}) => {
   await page.clock.install();
-  await page.goto(`${stand.url}${HOME}`);
+  await page.goto(`${stand.url}${HOME}#node=${SENSOR}`);
+  const field = page.getByRole("main").getByLabel(/Время сброса тревоги/);
+  await field.fill("30");
   await page.route("**/session", () => undefined);
   await pressExit(page);
+  await page.getByRole("dialog").getByRole("button", { name: "Сбросить и выйти" }).click();
   await page.clock.runFor(5_100);
   await expect(page.getByText("Консоль не вышла: сервер не закрыл сессию.", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: /root/ })).toBeVisible();
+  await expect(field).toHaveValue("30");
 });
 
 test("Исключили сервер, через который вошла консоль: сессия закрыта, окно входа", async ({ page, openApp, stand }) => {

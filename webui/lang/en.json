@@ -7775,7 +7775,7 @@
   "rail.automation": "Automation",
   "rail.exit": "Sign out",
   "rail.exitAsk.reset": "Discard and sign out",
-  "rail.exitAsk.text": "The console restores the changes to objects in this tab after you sign in with the same login. Other changes and passwords are lost.",
+  "rail.exitAsk.text": "Changes that are not applied are lost. The console does not restore them after you sign in.",
   "rail.exitAsk.title": "Sign out without applying the changes?",
   "rail.exitTip": "The console signs out of all domains",
   "rail.export": "Export",

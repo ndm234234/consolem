@@ -4,8 +4,6 @@ import { loginPage } from "../../core/api/loginPage";
 import { ApiError } from "../../core/api/problem";
 import { apiStatus } from "../../core/api/status";
 import { clearPlan } from "../../core/draft/clear";
-import { drafts } from "../../core/draft/drafts";
-import { comesBack } from "../../core/draft/keep";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { learning } from "../../core/learn/mode";
@@ -31,11 +29,10 @@ interface Exit {
  */
 export function useExit(): Exit | null {
   const t = useT();
-  const system = useSystem();
-  // Вопрос о правках; kept — среди них есть те, что следующий вход вернёт
-  const [asking, setAsking] = useState<{ kept: boolean } | null>(null);
+  const { can } = useSystem();
+  const [asking, setAsking] = useState(false);
   if (learning) return null;
-  if (!system.can("signIn")) {
+  if (!can("signIn")) {
     const page = loginPage();
     if (page === null) return null;
     const go = () => {
@@ -43,7 +40,7 @@ export function useExit(): Exit | null {
     };
     return { leave: go, expire: go, question: null };
   }
-  /** reset — правки не нужны: следующий вход их не вернёт */
+  /** reset — человек согласился потерять правки: следующий вход их не вернёт */
   const go = async (reset = false) => {
     if (leaving.getState().on) return;
     leaving.setState({ on: true });
@@ -62,7 +59,7 @@ export function useExit(): Exit | null {
     tip: t("rail.exitTip"),
     // Вопрос — до выхода: ответ «Остаться» после него оставил бы человека в консоли без сессии
     leave: () => {
-      if (unsaved()) setAsking({ kept: comesBack(system, drafts.getState()) });
+      if (unsaved()) setAsking(true);
       else void go();
     },
     expire: (closed) => {
@@ -84,11 +81,10 @@ export function useExit(): Exit | null {
     question: asking && (
       <Confirm
         title={t("rail.exitAsk.title")}
-        action={t("rail.exit")}
+        action={t("rail.exitAsk.reset")}
         cancel={t("rules.leave.stay")}
-        other={asking.kept ? { action: t("rail.exitAsk.reset"), onClick: () => void go(true) } : undefined}
-        onConfirm={() => void go()}
-        onClose={() => setAsking(null)}
+        onConfirm={() => void go(true)}
+        onClose={() => setAsking(false)}
       >
         {t("rail.exitAsk.text")}
       </Confirm>
