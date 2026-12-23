@@ -1,6 +1,7 @@
 import { Popover as Base } from "@base-ui/react/popover";
 import { PreviewCard } from "@base-ui/react/preview-card";
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
+import { WindowFrom } from "./WindowFrom";
 
 interface Props {
   button: ReactElement;
@@ -44,6 +45,7 @@ export function Popover({
           style={{ zIndex: 60 }}
         >
           <Base.Popup className={`${className} open`} style={{ position: "static" }}>
+            <WindowFrom />
             {children}
           </Base.Popup>
         </Base.Positioner>
@@ -95,6 +97,7 @@ export function PopoverAt({
       <Base.Portal>
         <Base.Positioner anchor={anchor} sideOffset={4} align="start" {...INSIDE} style={{ zIndex: 60 }}>
           <Base.Popup className={`${className} open`} style={{ position: "static" }}>
+            <WindowFrom />
             {children}
           </Base.Popup>
         </Base.Positioner>

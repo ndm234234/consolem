@@ -38,6 +38,7 @@ export function useBlockHeld(block: BlockRef | null): boolean {
   const key = block && keyOf(block);
   return useStore(held, (s) => Object.values(s).some((b) => keyOf(b) === key));
 }
+const isHeld = (key: string) => Object.values(held.getState()).some((b) => keyOf(b) === key);
 const ownOf = (s: State, owner: string) =>
   everything(s).flatMap(({ block }) => (block?.owner === owner ? [block] : []));
 
@@ -48,28 +49,32 @@ const timesOf = (block: BlockRef | null) => (s: Readonly<Record<string, number>>
   block ? (s[keyOf(block)] ?? 0) + (s[ALL] ?? 0) : 0;
 export const useUndone = (block: BlockRef | null) => useStore(undone, timesOf(block));
 export const undoneNow = (block: BlockRef) => timesOf(block)(undone.getState());
-const again = (key: string) => undone.setState((s) => ({ [key]: (s[key] ?? 0) + 1 }));
+/** Окна, панели и меню, открытые из блоков: сколько их у блока и пора ли рисовать его заново, когда их закроют. */
+const windows = createStore<Readonly<Record<string, { open: number; due: boolean }>>>(() => ({}));
+function again(key: string) {
+  undone.setState((s) => ({ [key]: (s[key] ?? 0) + 1 }));
+  windows.setState((s) =>
+    Object.fromEntries(Object.entries(s).map(([k, w]) => [k, key === ALL || key === k ? { ...w, due: false } : w])),
+  );
+}
 /** План изменили не в блоке: очистили или вернули. */
 export const renewBlocks = () => again(ALL);
-/** Окна, открытые из блоков: сколько их у блока и какие блоки ждут, пока окно закроют. */
-const windows = createStore<{ open: Readonly<Record<string, number>>; waiting: readonly string[] }>(() => ({
-  open: {},
-  waiting: [],
-}));
 /** Из блока открыли окно; ответ — окно закрыли. Блок, который пора нарисовать заново, ждёт этого: иначе окно исчезло бы
- * вместе с ним. true — дождался и рисуется. */
-export function windowFrom(key: string): () => boolean {
-  const count = (n: number) => {
-    windows.setState((s) => ({ open: { ...s.open, [key]: (s.open[key] ?? 0) + n } }));
-  };
+ * вместе с ним. draw рисует: до него и после — фокус. */
+export function windowFrom(key: string, draw: (again: () => void) => void) {
+  const count = (n: number) =>
+    windows.setState((s) => ({ [key]: { open: (s[key]?.open ?? 0) + n, due: s[key]?.due ?? false } }));
   count(1);
   return () => {
     count(-1);
-    const { open, waiting } = windows.getState();
-    if (open[key] || !waiting.includes(key)) return false;
-    windows.setState({ waiting: waiting.filter((x) => x !== key) });
-    again(key);
-    return true;
+    // Не сразу: вместо закрытого окна в тот же миг встаёт следующее («Загрузка…» → форма), а фокус ещё не вернулся
+    setTimeout(() => {
+      const { [key]: own, ...others } = windows.getState();
+      if (!own || own.open > 0) return;
+      windows.setState(others, true);
+      // Выбранное в окне в план ещё не пошло: новый рисунок его потерял бы
+      if (own.due && !isHeld(key)) draw(() => again(key));
+    });
   };
 }
 /** Блоки, чьих правок из was в плане больше нет: их применили или убрали. Остальные не трогаем: в них работают —
@@ -87,7 +92,8 @@ export function renewSince(was: State) {
   ];
   const keys = gone.flatMap(({ block }) => (block ? [keyOf(block)] : []));
   for (const key of new Set(keys)) {
-    if (windows.getState().open[key]) windows.setState((s) => ({ waiting: [...new Set([...s.waiting, key])] }));
+    const own = windows.getState()[key];
+    if (own?.open) windows.setState({ [key]: { ...own, due: true } });
     else again(key);
   }
 }

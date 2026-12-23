@@ -1,6 +1,6 @@
 import { workedIn, working } from "../../../core/draft/working";
 import { isRecord } from "../../../core/draft/draft";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { runUnitAction } from "../../../core/api/gen/contract";
 import type { Unit, WebCertificate } from "../../../core/api/gen/contract.schemas";
 import { ApiError } from "../../../core/api/problem";
@@ -56,6 +56,15 @@ export function useCertificate(unit: Unit, undone: number) {
   const step = useCertStep(unit.uid);
   // Пара не полная или не прошла проверку
   const [local, setLocal] = useState<Files | null>(null);
+  const chosen = useRef<Files | null>(null);
+  useEffect(() => {
+    chosen.current = local;
+    return () => {
+      chosen.current = null;
+    };
+  }, [local]);
+  // Где лежат файлы: выбор остаётся и после «Применить» — в это время может быть открыто окно «Обзор…»
+  const [onServer, setOnServer] = useState(false);
   const [keyName, setKeyName] = useState("");
   const [checked, setChecked] = useState<{ info?: WebCertificate; errors?: Errors } | null>(null);
   // Блок отменили, план очистили или применили — выбранных файлов больше нет, а итог проверки в план не идёт
@@ -64,11 +73,13 @@ export function useCertificate(unit: Unit, undone: number) {
     setSeen(undone);
     setLocal(null);
     setChecked(null);
+    setOnServer(false);
   }
   const stored = certificateOf(unit);
   const dropping = step?.item.action === REMOVE;
   const planned = step && !dropping ? filesOf({ ...step.item.params, privateKeyName: keyName }) : null;
-  const files = local ?? planned ?? { onServer: false };
+  const files = local ?? planned ?? { onServer };
+  if (files.onServer !== onServer) setOnServer(files.onServer);
   const picked = files.certificate !== undefined || files.privateKey !== undefined;
   const plan = (action: string, params: Record<string, unknown>, result: string) =>
     setOwnSteps(unit.uid, CERT, [
@@ -94,20 +105,13 @@ export function useCertificate(unit: Unit, undone: number) {
       const body = { idempotencyKey: uuid(), params: { ...params, check: true } };
       const answer = await runUnitAction(unit.uid, SET, body);
       const info = ("result" in answer ? answer.result : {}) as unknown as WebCertificate;
-      // Пока сервер проверял, выбрали другие файлы: этот итог уже не о них
-      setLocal((now) => {
-        if (now !== next) return now;
-        setChecked({ info });
-        workedIn(at, () =>
-          plan(SET, params, `${info.subject} (${next.onServer ? certificate.text : certificate.name})`),
-        );
-        return null;
-      });
+      // Пока сервер проверял, выбрали другие файлы или ушли с вкладки: этот итог уже не о них
+      if (chosen.current !== next) return;
+      setLocal(null);
+      setChecked({ info });
+      workedIn(at, () => plan(SET, params, `${info.subject} (${next.onServer ? certificate.text : certificate.name})`));
     } catch (e) {
-      setLocal((now) => {
-        if (now === next) setChecked({ errors: errorsOf(e) });
-        return now;
-      });
+      if (chosen.current === next) setChecked({ errors: errorsOf(e) });
     }
   };
   const errors: Errors = { ...checked?.errors };
@@ -127,6 +131,7 @@ export function useCertificate(unit: Unit, undone: number) {
     clear: () => {
       setLocal(null);
       setChecked(null);
+      setOnServer(false);
       if (stored) plan(REMOVE, {}, t("web.certToNone"));
       else setOwnSteps(unit.uid, CERT, []);
     },

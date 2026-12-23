@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type PointerEvent, type SyntheticEvent } from "react";
+import { createContext, useContext, useEffect, type PointerEvent, type SyntheticEvent } from "react";
 import { keyOf, useUndone, windowFrom } from "../core/draft/blocks";
 import type { BlockRef } from "../core/draft/draft";
 import { workIn } from "../core/draft/working";
@@ -10,25 +10,23 @@ export const CardPlace = createContext<Pick<BlockRef, "owner" | "tab"> | null>(n
 export const BlockAt = createContext<BlockRef | null>(null);
 
 const FOCUSABLE = "button, input, select, textarea, a[href]";
-/** Окно открыто из блока: пока оно открыто, «Применить» не рисует этот блок заново. Нарисовал после — кнопка, которая
- * открыла окно, уже другая: фокус встаёт на неё. */
+/** Нарисовать блок заново. Элемент с фокусом в новом рисунке уже другой: фокус встаёт на такой же по счёту. */
+function keepFocus(draw: () => void) {
+  const was = document.activeElement;
+  const card = was?.closest("[data-block]");
+  const all = () => [...(card?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
+  const at = all().findIndex((x) => x === was);
+  draw();
+  if (at < 0) return;
+  setTimeout(() => {
+    if (document.activeElement === document.body) all()[at]?.focus();
+  });
+}
+/** Окно, панель или меню из блока: пока оно открыто, «Применить» не рисует этот блок заново. */
 export function useWindowFrom() {
   const block = useContext(BlockAt);
   const key = block && keyOf(block);
-  const [opener] = useState(() => document.activeElement);
-  useEffect(() => {
-    if (key === null) return;
-    const close = windowFrom(key);
-    return () => {
-      const card = opener?.closest("[data-block]");
-      const all = () => [...(card?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
-      const at = all().findIndex((x) => x === opener);
-      if (!close() || at < 0) return;
-      setTimeout(() => {
-        if (document.activeElement === document.body) all()[at]?.focus();
-      });
-    };
-  }, [key, opener]);
+  useEffect(() => (key === null ? undefined : windowFrom(key, keepFocus)), [key]);
 }
 
 const handlers = (work: (e: SyntheticEvent) => void) => ({

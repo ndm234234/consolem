@@ -112,8 +112,7 @@ test("окно, открытое из блока, пока план примен
   const node = await map.elementHandle();
   free();
   await expect(page.getByText(/^Применено/)).toBeVisible();
-  // Плана больше нет. Под окном карточка скрыта от программ чтения с экрана
-  await expect(page.getByRole("button", { name: /^Показать план/, includeHidden: true })).toHaveCount(0);
+  await applied(page);
   // Окно то же самое, а не открытое снова
   expect(await node.isVisible()).toBe(true);
   await page.keyboard.press("Escape");
@@ -121,7 +120,94 @@ test("окно, открытое из блока, пока план примен
   await expect(open).toBeFocused();
   await expect(lat).toHaveValue("55.750000");
   // Окно закрыли — блок нарисован заново: набранное в его полях относилось к прежней правке
-  expect(await field.isVisible()).toBe(false);
+  await expect.poll(() => field.isVisible()).toBe(false);
+});
+
+/** План применён: его строки внизу карточки нет. Под окном карточка скрыта от программ чтения с экрана. */
+const applied = (page: Page) =>
+  expect(page.getByRole("button", { name: /^Показать план/, includeHidden: true })).toHaveCount(0);
+
+test("окно сменилось следующим («Загрузка…» → форма), а план применился раньше: форма открыта", async ({
+  page,
+  openApp,
+}) => {
+  let answer = () => {};
+  const wait = new Promise<void>((go) => (answer = go));
+  await page.route("**/units/*/creatable*", async (route) => {
+    await wait;
+    await route.continue();
+  });
+  await openApp(`#node=${CAMERA}&tab=vid`);
+  await page.getByRole("switch", { name: "Отправлять настройки устройству" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Включить" }).click();
+  const streams = page.getByRole("region", { name: "Параметры потоков" });
+  await streams.getByRole("group", { name: "Второй" }).getByLabel("Кадров в секунду").fill("10");
+  const free = await applyHeld(page);
+  await streams.getByRole("button", { name: "Поток", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Загрузка…")).toBeVisible();
+  free();
+  await applied(page);
+  answer();
+  await expect(dialog.getByRole("button", { name: "Создать" })).toBeVisible();
+  // Окно на месте и дальше: блок ждёт, пока его закроют
+  await page.waitForTimeout(300);
+  await expect(dialog.getByRole("button", { name: "Создать" })).toBeVisible();
+});
+
+test("меню строки открыто, пока план применяют: оно и вопрос из него не исчезают, фокус возвращается", async ({
+  page,
+  openApp,
+}) => {
+  await openApp(`#node=${CAMERA}&tab=rec`);
+  const storages = page.getByRole("region", { name: "Хранилища" });
+  await storages.getByRole("combobox").nth(1).selectOption({ index: 1 });
+  const free = await applyHeld(page);
+  const more = storages.getByRole("button", { name: /^Ещё · / }).first();
+  await more.press("Enter");
+  const drop = page.getByRole("menuitem", { name: "Отвязать от хранилища…" });
+  await expect(drop).toBeVisible();
+  const node = await drop.elementHandle();
+  free();
+  await applied(page);
+  expect(await node.isVisible()).toBe(true);
+  await drop.press("Enter");
+  const ask = page.getByRole("dialog", { name: "Отвязать от хранилища" });
+  await expect(ask).toBeVisible();
+  // Вопрос встал вместо меню: блок ждёт и его
+  await page.waitForTimeout(300);
+  await expect(ask).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  await expect(more).toBeFocused();
+});
+
+test("файл на сервере выбирают, пока применяют план: выбранное остаётся в поле", async ({ page, openApp }) => {
+  await openApp("#node=20000001-0000-4000-8000-000000000000&tab=web");
+  const card = page.getByRole("region", { name: "Сертификат HTTPS" });
+  await card.getByRole("radio", { name: "На сервере" }).check();
+  await card.getByLabel("Путь к сертификату").fill("D:\\Certs\\fullchain.pem");
+  await card.getByLabel("Путь к сертификату").press("Tab");
+  await expect(card.getByText("Указать файл ключа")).toBeVisible();
+  await card.getByLabel("Путь к ключу").fill("D:\\Certs\\privkey.pem");
+  await card.getByLabel("Путь к ключу").press("Tab");
+  await expect(card.getByText("В плане")).toBeVisible();
+  await page.getByLabel(/^Порт HTTP(?!S)/).fill("8080");
+  // Сертификат ушёл до операции, а блоки рисуются заново после неё
+  const free = await applyHeld(page);
+  await card.getByRole("button", { name: "Обзор…" }).first().click();
+  const files = page.getByRole("dialog", { name: /^Выбрать файл на сервере/ });
+  await expect(files).toBeVisible();
+  free();
+  await applied(page);
+  await files.getByRole("option", { name: /^D:/ }).dblclick();
+  await files.getByRole("option", { name: /^Certs/ }).dblclick();
+  await files.getByRole("option", { name: /^fullchain\.pem/ }).click();
+  await files.getByRole("button", { name: "Выбрать файл" }).click();
+  await expect(files).toHaveCount(0);
+  await expect(card.getByLabel("Путь к сертификату")).toHaveValue(/fullchain\.pem$/);
+  await page.waitForTimeout(300);
+  await expect(card.getByLabel("Путь к сертификату")).toHaveValue(/fullchain\.pem$/);
 });
 
 // Набранное с ошибкой в план не идёт, но его можно отменить

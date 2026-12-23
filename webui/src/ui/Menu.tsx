@@ -1,5 +1,6 @@
 import { Menu as Base } from "@base-ui/react/menu";
 import { useRef, type ReactElement, type ReactNode, type RefObject } from "react";
+import { WindowFrom } from "./WindowFrom";
 
 interface MenuItem {
   id: string;
@@ -127,6 +128,7 @@ export function MenuPopup({
             ...(choice === "domainPop" && { width: 260 }),
           })}
         >
+          <WindowFrom />
           <Entries items={items} look={look} />
         </Base.Popup>
       </Base.Positioner>

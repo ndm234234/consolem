@@ -1,6 +1,6 @@
-import { beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { Unit } from "../api/gen/contract.schemas";
-import { keyOf, renewSince, undoBlock, undoneNow, windowFrom } from "./blocks";
+import { holdIn, keyOf, renewSince, undoBlock, undoneNow, windowFrom } from "./blocks";
 import { clearPlan } from "./clear";
 import { draftRows, plan, type BlockRef } from "./draft";
 import {
@@ -63,7 +63,14 @@ test("«Отменить» блока убирает его правки и ша
   expect(labels("cam")).toEqual(["не блока"]);
 });
 
-test("правки применили, а из блока открыто окно: блок рисуется заново, когда закроют последнее", () => {
+describe("из блока открыто окно", () => {
+  const key = keyOf(conn);
+  const draw = (again: () => void) => again();
+  /** Окно закрыли, и всё, что ждало этого, прошло */
+  const closed = (...windows: (() => void)[]) => {
+    for (const close of windows) close();
+    vi.runAllTimers();
+  };
   const apply = (at: BlockRef) => {
     workIn(at);
     editUnit(unit("cam"), port, 81);
@@ -71,21 +78,59 @@ test("правки применили, а из блока открыто окн�
     dropApplied("cam", [{ path: port, from: 80, to: 81 }]);
     renewSince(was);
   };
-  const [first, other] = [undoneNow(conn), undoneNow(ident)];
-  const closeWindow = windowFrom(keyOf(conn));
-  const closeQuestion = windowFrom(keyOf(conn));
-  apply(conn);
-  apply(conn);
-  // Окно другого блока этому не мешает
-  apply(ident);
-  expect([undoneNow(conn), undoneNow(ident)]).toEqual([first, other + 1]);
-  expect(closeQuestion()).toBe(false);
-  expect(undoneNow(conn)).toBe(first);
-  expect(closeWindow()).toBe(true);
-  expect(undoneNow(conn)).toBe(first + 1);
-  // Ничего не применяли — окно закрыли, и блок тот же
-  expect(windowFrom(keyOf(conn))()).toBe(false);
-  expect(undoneNow(conn)).toBe(first + 1);
+  let [first, other] = [0, 0];
+  beforeEach(() => {
+    vi.useFakeTimers();
+    [first, other] = [undoneNow(conn), undoneNow(ident)];
+  });
+  afterEach(() => vi.useRealTimers());
+
+  test("правки применили: блок рисуется заново один раз, когда закроют последнее окно; другой блок — сразу", () => {
+    const closeWindow = windowFrom(key, draw);
+    const closeQuestion = windowFrom(key, draw);
+    apply(conn);
+    apply(conn);
+    apply(ident);
+    expect([undoneNow(conn), undoneNow(ident)]).toEqual([first, other + 1]);
+    closed(closeQuestion);
+    expect(undoneNow(conn)).toBe(first);
+    closed(closeWindow);
+    expect(undoneNow(conn)).toBe(first + 1);
+  });
+
+  test("ничего не применяли: окно закрыли, и блок тот же", () => {
+    closed(windowFrom(key, draw));
+    expect(undoneNow(conn)).toBe(first);
+  });
+
+  test("вместо закрытого окна в тот же миг открыли следующее: блок ждёт и его", () => {
+    const closeLoading = windowFrom(key, draw);
+    apply(conn);
+    closeLoading();
+    const closeForm = windowFrom(key, draw);
+    vi.runAllTimers();
+    expect(undoneNow(conn)).toBe(first);
+    closed(closeForm);
+    expect(undoneNow(conn)).toBe(first + 1);
+  });
+
+  test("выбранное в окне в план ещё не пошло: блок не рисуется, выбранное остаётся", () => {
+    const close = windowFrom(key, draw);
+    apply(conn);
+    const free = holdIn("file", conn);
+    closed(close);
+    free();
+    expect(undoneNow(conn)).toBe(first);
+  });
+
+  test("план очистили, пока окно открыто: блок уже нарисован заново, второй раз не нужно", () => {
+    const close = windowFrom(key, draw);
+    apply(conn);
+    clearPlan();
+    expect(undoneNow(conn)).toBe(first + 1);
+    closed(close);
+    expect(undoneNow(conn)).toBe(first + 1);
+  });
 });
 
 test("принятую сервером правку «Отменить» блока и «Сбросить» не трогают, «Вернуть» возвращает остальное", () => {
