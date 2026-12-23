@@ -51,6 +51,9 @@ export function AgtOverview() {
     queryKey: ["agt", "overview"],
     queryFn: fetchOverview,
     enabled: !demo,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
     refetchInterval: 15_000,
   });
 
@@ -69,6 +72,9 @@ export function AgtOverview() {
     queryKey: ["agt", "cli-session", openedCliId ?? ""],
     queryFn: () => fetchCliSession(openedCliId ?? ""),
     enabled: !demo && openedCliId !== null,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
     retry: false,
     refetchInterval: (q) => {
       const st = q.state.data?.state ?? inOverviewSession?.state;

@@ -48,27 +48,42 @@ export function AgtSettingsPage() {
     queryKey: ["agt", "assistant-config"],
     queryFn: fetchAssistantConfig,
     enabled: !demo,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
   const inferQ = useQuery({
     queryKey: ["agt", "infer-models"],
     queryFn: fetchInferModels,
     enabled: !demo,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
   const aiQ = useQuery({
     queryKey: ["agt", "ai-accounts"],
     queryFn: fetchAiAccounts,
     enabled: !demo,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
   const gitQ = useQuery({
     queryKey: ["agt", "git-accounts"],
     queryFn: fetchGitAccounts,
     enabled: !demo,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
   const { accounts: mailAccounts } = useMailAccounts();
   const skillsQ = useQuery({
     queryKey: ["agt", "skill-files"],
     queryFn: fetchSkillFiles,
     enabled: !demo,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
 
   const assistantConfig = demo ? demoSnap.assistantConfig : assistantQ.data;

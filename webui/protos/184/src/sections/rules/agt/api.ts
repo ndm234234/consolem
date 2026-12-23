@@ -2286,6 +2286,9 @@ export function useMailAccounts(): { accounts: MailAccount[]; isPending: boolean
     queryKey: ["agt", "mail-accounts"],
     queryFn: fetchMailAccounts,
     enabled: !demo,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
   return {
     accounts: demo ? demoSnap.mailAccounts : (q.data ?? []),

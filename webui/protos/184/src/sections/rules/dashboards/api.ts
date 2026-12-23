@@ -449,6 +449,9 @@ export function useDashboardsList() {
     queryKey: ["agt", "dashboards"],
     queryFn: listDashboards,
     enabled: !demo,
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
   return {
     items: demo ? demoList.map(toDashboardSummary) : (query.data ?? []),
@@ -465,6 +468,9 @@ export function useDashboard(id: string | null) {
     queryKey: ["agt", "dashboards", id],
     queryFn: () => getDashboard(id ?? ""),
     enabled: !demo && id !== null && id !== "",
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
   });
   const demoFound = id ? (demoList.find((d) => d.id === id) ?? null) : null;
   return {

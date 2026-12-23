@@ -175,6 +175,9 @@ function CliStepInlineView({
   const cliQuery = useQuery({
     queryKey,
     queryFn: () => fetchCliSession(cliId),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
     retry: false,
     refetchInterval: (q) => {
       if (demo || !q.state.data) return false;
