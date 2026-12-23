@@ -1,6 +1,6 @@
 {
  "id": "vms.detector/1",
- "version": "1.25",
+ "version": "1.26",
  "label": "Детектор",
  "owner": "mockup",
  "reviewers": [
@@ -1813,6 +1813,10 @@
   }
  },
  "changes": [
+  {
+   "version": "1.26",
+   "what": "Необязательные подписи x-enum-labels у значений frameWidth (enum.frameWidth.*): «Все параметры» и план называют ширину кадра словами, а не числом пикселей. Значения, типы и проверки не менялись; система без подписей работает как раньше"
+  },
   {
    "version": "1.25",
    "what": "Запрос владельца 192440Z (п. 4 запроса w2c 165526Z), согласован mockup, w2c и ngp: значение analyticsKind rulePipeline — составной детектор; необязательное свойство-объект pipeline (prompts, detectBackend, attribute, dwellSec, maxGapSec, cooldownSec, verify); раздел status с faultText — причина сбоя детектора. Зона и порог — прежние zone и confidence. Отказы — только на новом виде и новом поле. Система, у которой вида нет, значение и поле не объявляет"
