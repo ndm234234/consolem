@@ -1088,6 +1088,12 @@
         "do": "click"
       },
       {
+        "ru": "Переключаем ход правила на «Список»: в нём видны все поля сразу.",
+        "en": "Switch the rule flow to “List”: it shows all the fields at once.",
+        "at": "css:#main > radio Список",
+        "do": "click"
+      },
+      {
         "ru": "Режимы, которые выключают правило, отмечены флажками.",
         "en": "The modes that turn the rule off have check marks.",
         "at": "css:#main > label Рабочее время"

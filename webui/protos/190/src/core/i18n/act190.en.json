@@ -1,9 +1,9 @@
 {
-  "rules.undo.back": "Undo",
+  "rules.undo.back": "Undo edit",
   "rules.undo.backNo": "Nothing to undo",
-  "rules.undo.forward": "Redo",
+  "rules.undo.forward": "Redo edit",
   "rules.undo.forwardNo": "Nothing to redo",
-  "rules.undo.can": "You can use “Undo” to get it back.",
+  "rules.undo.can": "You can use “Undo edit” to get it back.",
   "rules.insert.before": "Insert an action before step {n}",
   "rules.insert.beforeWork": "Insert a task or an action before item {n}",
   "rules.insert.at": "{of, select, work {Insert a task or an action here: item {n}} other {Insert an action here: step {n}}}",

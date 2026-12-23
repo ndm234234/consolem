@@ -187,7 +187,8 @@ test("число вне предела системы: поле и предел�
     const refusal = `«Проверить архив»: значение поля «${name}» может быть от 0 до 3600.`;
     await field.fill("3601");
     await expect(step.getByRole("alert")).toHaveText("Введите число от 0 до 3600.");
-    await expect(main.getByText(refusal)).toBeVisible();
+    // Причина — над карточкой и у самого шага
+    await expect(main.getByText(refusal)).toHaveCount(2);
     await showPlan.click();
     await expect(plan.getByText(refusal)).toBeVisible();
     await expect(plan).not.toContainText("не заполнено");

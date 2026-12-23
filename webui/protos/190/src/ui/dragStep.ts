@@ -30,14 +30,16 @@ export function dragStep(from: { x: number; y: number; el: HTMLElement }, { onSt
     }
     frame = requestAnimationFrame(scroll);
   };
-  const end = (dropped: boolean) => {
+  const end = (dropped: boolean, held = false) => {
     off.abort();
     cancelAnimationFrame(frame);
     if (!on) return;
-    // Отпустили над кнопкой, с которой начали, — щелчка не было
+    // Отпустили над кнопкой, с которой начали, — щелчка не было. После Esc кнопку мыши ещё держат: щелчок придёт позже
     const stop = new AbortController();
     window.addEventListener("click", (e) => e.stopPropagation(), { capture: true, signal: stop.signal });
-    setTimeout(() => stop.abort());
+    const release = () => setTimeout(() => stop.abort());
+    if (held) window.addEventListener("pointerup", release, { capture: true, signal: stop.signal });
+    else release();
     onEnd(dropped);
   };
   window.addEventListener(
@@ -62,7 +64,7 @@ export function dragStep(from: { x: number; y: number; el: HTMLElement }, { onSt
       if (e.key !== "Escape" || !on) return;
       e.preventDefault();
       e.stopPropagation();
-      end(false);
+      end(false, true);
     },
     { signal, capture: true },
   );

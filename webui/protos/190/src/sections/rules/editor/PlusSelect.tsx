@@ -19,6 +19,12 @@ export function PlusSelect({ label, first, className, ...list }: Props) {
     </span>
   );
 }
+/** «+» между строками списка. Стоит над своей строкой, а не в ней: в группе «Действие 2» — только поля этого действия. */
+export const InsertSelect = (props: Omit<Props, "className">) => (
+  <span className="rl-gap">
+    <PlusSelect {...props} className="rl-ins" />
+  </span>
+);
 /** Кнопка «+ Событие»: прозрачный список children лежит поверх неё и открывается с поиском. */
 export function AddPill({ text, children }: { text: string; children: ReactNode }) {
   return (

@@ -53,8 +53,10 @@
 }
 
 /* Список: «+» стоит на линии над строкой, под номером прежней */
-.rl-own {
+.rl-gap {
+  display: block;
   position: relative;
+  height: 0;
 }
 .rl-ins {
   position: absolute;

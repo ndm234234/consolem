@@ -6,7 +6,7 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Icon } from "../../../ui/Icon";
 import type { StepContext } from "../editor/context";
 import { GroupedSelect } from "../editor/GroupedSelect";
-import { PlusSelect } from "../editor/PlusSelect";
+import { InsertSelect } from "../editor/PlusSelect";
 import { StepFields } from "../editor/StepFields";
 import { keepTarget, optionId } from "../editor/StepKind";
 import { useDropQuestion } from "../editor/useDropQuestion";
@@ -98,13 +98,12 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
         const outcomes = isTask(step) && (opened.includes(step) || Object.keys(step.on ?? {}).length > 0);
         return (
           <Fragment key={i}>
+            <InsertSelect
+              label={t("rules.insert.beforeWork", { n: num })}
+              options={toAdd}
+              onChange={(id) => add(i, id)}
+            />
             <Row at={`then:${num}`} className="rl-row" role="group" aria-label={t("rules.work.item", { n: num })}>
-              <PlusSelect
-                className="rl-ins"
-                label={t("rules.insert.beforeWork", { n: num })}
-                options={toAdd}
-                onChange={(id) => add(i, id)}
-              />
               <div className="rl-n">{num}</div>
               {isLoop(step) ? (
                 <div className="wk-loop">

@@ -285,7 +285,9 @@ function Editor(props: Props & Maker) {
     spot: (slot) => (el) => {
       const key = pathOf(slot);
       if (el) spots.current.set(key, { slot, el });
-      return () => spots.current.delete(key);
+      return () => {
+        spots.current.delete(key);
+      };
     },
     fresh,
   };

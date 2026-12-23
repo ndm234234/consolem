@@ -7,7 +7,7 @@ import { Row } from "../scheme/Row";
 import type { StepContext } from "./context";
 import { StepFields } from "./StepFields";
 import { GroupedSelect } from "./GroupedSelect";
-import { PlusSelect } from "./PlusSelect";
+import { InsertSelect } from "./PlusSelect";
 import { StepKind } from "./StepKind";
 import { useDropQuestion } from "./useDropQuestion";
 import { useMoves } from "./useMoves";
@@ -43,13 +43,12 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
         const checks = isControl(step) && step.control === "check" ? [...ctx.checks, step.what] : ctx.checks;
         return (
           <Fragment key={i}>
+            <InsertSelect
+              label={t("rules.insert.before", { n: num })}
+              options={options}
+              onChange={(id) => add(i, id)}
+            />
             <Row at={`then:${num}`} className="rl-row" role="group" aria-label={t("rules.stepN", { n: num })}>
-              <PlusSelect
-                className="rl-ins"
-                label={t("rules.insert.before", { n: num })}
-                options={options}
-                onChange={(id) => add(i, id)}
-              />
               <div className="rl-n">{num}</div>
               <div className="rl-f">
                 <StepKind

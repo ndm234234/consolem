@@ -1,9 +1,9 @@
 {
-  "rules.undo.back": "Отменить",
+  "rules.undo.back": "Отменить правку",
   "rules.undo.backNo": "Отменять нечего",
-  "rules.undo.forward": "Повторить",
+  "rules.undo.forward": "Повторить правку",
   "rules.undo.forwardNo": "Повторять нечего",
-  "rules.undo.can": "Это можно вернуть кнопкой «Отменить».",
+  "rules.undo.can": "Это можно вернуть кнопкой «Отменить правку».",
   "rules.insert.before": "Вставить действие перед шагом {n}",
   "rules.insert.beforeWork": "Вставить задание или действие перед пунктом {n}",
   "rules.insert.at": "{of, select, work {Вставить задание или действие сюда: пункт {n}} other {Вставить действие сюда: шаг {n}}}",

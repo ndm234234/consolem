@@ -15,7 +15,7 @@ interface Props {
   /** Что ещё не так с узлом */
   problem?: string | undefined;
   /** Вид узла меняют в этом же окне: steady — высота от него не зависит, low — не меньше обычной для события */
-  size?: "steady" | "low";
+  size?: "steady" | "low" | undefined;
   onClose: () => void;
   children: ReactNode;
 }

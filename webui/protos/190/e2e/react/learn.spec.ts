@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { CHAPTERS, topicOf } from "../../src/sections/learn/chapters.ts";
 import { expect, test } from "../stand.ts";
 
-test.use({ ui: "new" });
+test.use({ ui: "new", look: "asIs" });
 const panel = (page: Page) => page.locator("#tourPanel");
 const act = (page: Page, name: string) => page.locator(`[data-show=${name}]`);
 

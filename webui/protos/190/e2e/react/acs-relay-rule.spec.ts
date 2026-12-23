@@ -129,7 +129,8 @@ test("реле СКУД осталось в шаге после смены де�
   const first = page.getByRole("group", { name: "Действие 1", exact: true });
   const alert = first.getByRole("alert").filter({ hasText: fact });
   await expect(alert).toContainText(`Консоль заменит его на «${UNIT}». Реле выбирать заново не нужно.`);
-  await expect(page.locator("main").getByText(why)).toBeVisible();
+  // Причина — над карточкой и у самого шага
+  await expect(page.locator("main").getByText(why)).toHaveCount(2);
   const plan = page.getByRole("button", { name: /^Показать план/ });
   const dialog = page.getByRole("dialog");
   const apply = dialog.getByRole("button", { name: /^Применить/ });
