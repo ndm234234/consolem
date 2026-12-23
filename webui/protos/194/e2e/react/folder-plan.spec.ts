@@ -113,7 +113,7 @@ test("на сервере папка-цель ещё внутри перенос
   await row(page, "Ангар").click();
   await page.keyboard.press("ControlOrMeta+v");
   await expect(
-    page.getByText("Сначала применить план: на сервере эта папка ещё лежит внутри переносимой"),
+    page.getByText("Сначала применить план. На сервере эта папка ещё лежит внутри той, которую вы переносите"),
   ).toBeVisible();
   await apply(page);
   await expect(row(page, "Ангар", 2)).not.toContainText("не применено");
@@ -136,7 +136,9 @@ test("папку-цель удалили: перенос снят, папка с
   await expect(row(page, "Ночной обход", 2)).toBeVisible();
   await plan(page).click();
   await expect(
-    page.getByText("Перенос папки «Ночной обход» снят: папки, в которую её переносили, больше нет"),
+    page.getByText(
+      "Консоль убрала из плана перенос папки «Ночной обход». Папки, в которую вы её переносили, больше нет",
+    ),
   ).toBeVisible();
   await expect(plan(page)).toHaveCount(0);
   expect(await parentOf(stand.url, NIGHT)).toBeNull();
