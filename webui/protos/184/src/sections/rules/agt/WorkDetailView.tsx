@@ -17,7 +17,6 @@ interface Props {
   onAnswerQuestion: (uid: string, choice: "agree" | "other", text?: string) => Promise<void>;
   onAction: (workId: string, action: "pause" | "resume" | "stop" | "message", text?: string) => Promise<void>;
   onTakeover: (workId: string) => Promise<void>;
-  assistantSessionId: string | undefined;
 }
 
 export function WorkDetailView({
@@ -32,7 +31,6 @@ export function WorkDetailView({
   onAnswerQuestion,
   onAction,
   onTakeover,
-  assistantSessionId,
 }: Props) {
   const t = useT();
   const [confirmTakeover, setConfirmTakeover] = useState(false);
@@ -61,12 +59,7 @@ export function WorkDetailView({
   const stepSession = (st: AgtWorkStep): AgtCliSession | undefined =>
     cliSessions.find((s) => s.id === st.id || s.id === st.uid || s.work_uid === st.uid || s.work_uid === st.id);
   const stepHasCli = (st: AgtWorkStep): boolean => Boolean(st.has_cli || stepSession(st));
-  const cliSteps = work.steps.filter(stepHasCli);
-  const showStepCliCol = cliSteps.length > 0;
-  const lastCliStep = cliSteps[cliSteps.length - 1];
-  const closedCliId =
-    session?.id ??
-    (work.has_cli ? work.id : lastCliStep ? (stepSession(lastCliStep)?.id ?? lastCliStep.id) : undefined);
+  const showStepCliCol = work.steps.some(stepHasCli);
 
   const fireAction = async (action: "pause" | "resume" | "stop" | "message", text?: string) => {
     await onAction(work.id, action, text);
@@ -164,60 +157,49 @@ export function WorkDetailView({
             </div>
           )}
 
-          <div className="agt-row">
-            {closed ? (
-              <>
-                {assistantSessionId && (
-                  <Button small onClick={() => onOpenCli(assistantSessionId, `${work.name}: `)}>
-                    {t("agt.work.basedOn")}
-                  </Button>
-                )}
-                {closedCliId && (
-                  <Button small onClick={() => onOpenCli(closedCliId, undefined, work.uid)}>
-                    {t("agt.work.openCli")}
-                  </Button>
-                )}
-              </>
-            ) : work.human_intervened ? (
-              <>
-                <span className="agt-badge warn">{t("agt.closed.humanBadge")}</span>
-                {session && (
-                  <Button small primary onClick={() => onOpenCli(session.id, undefined, work.uid)}>
-                    {t("agt.work.openCli")}
-                  </Button>
-                )}
-              </>
-            ) : session ? (
-              <Button small primary onClick={() => onOpenCli(session.id, undefined, work.uid)}>
-                {t("agt.work.openCli")}
-              </Button>
-            ) : isProtectedReview && currentStep ? (
-              <p className="sub">{t("agt.work.takeoverBlocked", { step: currentStep.name })}</p>
-            ) : !confirmTakeover ? (
-              <Button small onClick={() => setConfirmTakeover(true)}>
-                {t("agt.work.takeover")}
-              </Button>
-            ) : (
-              <div className="agt-card-item ask">
-                <p>{t("agt.work.takeoverConfirm", { name: work.name })}</p>
-                <div className="agt-row">
-                  <Button
-                    small
-                    primary
-                    onClick={() => {
-                      setConfirmTakeover(false);
-                      void onTakeover(work.id);
-                    }}
-                  >
-                    {t("agt.work.takeoverYes")}
-                  </Button>
-                  <Button small onClick={() => setConfirmTakeover(false)}>
-                    {t("agt.common.cancel")}
-                  </Button>
+          {!closed && (
+            <div className="agt-row">
+              {work.human_intervened ? (
+                <>
+                  <span className="agt-badge warn">{t("agt.closed.humanBadge")}</span>
+                  {session && (
+                    <Button small primary onClick={() => onOpenCli(session.id, undefined, work.uid)}>
+                      {t("agt.work.openCli")}
+                    </Button>
+                  )}
+                </>
+              ) : session ? (
+                <Button small primary onClick={() => onOpenCli(session.id, undefined, work.uid)}>
+                  {t("agt.work.openCli")}
+                </Button>
+              ) : isProtectedReview && currentStep ? (
+                <p className="sub">{t("agt.work.takeoverBlocked", { step: currentStep.name })}</p>
+              ) : !confirmTakeover ? (
+                <Button small onClick={() => setConfirmTakeover(true)}>
+                  {t("agt.work.takeover")}
+                </Button>
+              ) : (
+                <div className="agt-card-item ask">
+                  <p>{t("agt.work.takeoverConfirm", { name: work.name })}</p>
+                  <div className="agt-row">
+                    <Button
+                      small
+                      primary
+                      onClick={() => {
+                        setConfirmTakeover(false);
+                        void onTakeover(work.id);
+                      }}
+                    >
+                      {t("agt.work.takeoverYes")}
+                    </Button>
+                    <Button small onClick={() => setConfirmTakeover(false)}>
+                      {t("agt.common.cancel")}
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+          )}
 
           {notice && <div className="nt ok">{notice}</div>}
 

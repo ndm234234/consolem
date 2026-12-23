@@ -245,7 +245,6 @@ export function AgtOverview() {
               (s) => s.work_uid === opened.uid || (openedWork ? s.id === openedWork.id : false),
             )}
             cliSessions={data.cli_sessions}
-            assistantSessionId={assistantSession?.id}
             onBack={() => setOpened(null)}
             onOpenCli={(id, draft, backToWorkUid) =>
               setOpened({
