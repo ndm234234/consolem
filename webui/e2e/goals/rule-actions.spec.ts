@@ -131,7 +131,7 @@ interface Field {
   getAttribute: (name: string) => string | null;
   getClientRects: () => { length: number };
 }
-/** Всё, что можно изменить в шаге, по порядку. Вид самого шага — не поле */
+/** Всё, что можно изменить в шаге, по порядку */
 const readControls = (step: Locator): Promise<Control[]> =>
   step.locator(FIELD).evaluateAll((all) =>
     (all as unknown as Field[]).flatMap((e, at) => {
@@ -148,7 +148,8 @@ const readControls = (step: Locator): Promise<Control[]> =>
       const type = e.getAttribute("type") ?? "";
       // Поиск — не поле действия, закрытое окошко (inert) человеку недоступно
       if (e.disabled || type === "search" || e.closest("[inert]") || !e.getClientRects().length) return [];
-      if (/^Вид пункта/.test(label)) return [];
+      // Вид самого шага и список переменных у текста — не поля
+      if (/^(Вид пункта|Вставить переменную)/.test(label)) return [];
       const toggle = e.getAttribute("role") === "switch" || type === "checkbox";
       const on = type === "checkbox" || type === "radio" ? e.checked : e.getAttribute("aria-checked") === "true";
       const what =
@@ -339,6 +340,8 @@ class Filler {
 const main = (page: Page) => page.getByRole("main");
 async function controlsOf(step: Locator) {
   await quiet(step.page());
+  // «Ещё параметры» закрыты, пока в них пусто: человек их раскрывает
+  for (const more of await step.locator("details:not([open]) > summary").all()) await more.click();
   return readControls(step);
 }
 const stepOf = (page: Page) => page.getByRole("group", { name: "Действие 1", exact: true });
@@ -857,7 +860,9 @@ test.describe("действия правил", () => {
   if (RUN === "write" && PARTS > 1) throw new Error("GOALS_FIELDS=write — с GOALS_PARTS=1");
 
   for (let part = 0; part < PARTS; part++)
-    test(`каждое действие правила, часть ${String(part + 1)}`, async ({ stand, api, context }, info) => {
+    test(`каждое действие правила, часть ${String(part + 1)}`, async ({ stand, api, context, page: first }, info) => {
+      // Вкладки сценарий открывает сам, а показать правило списком (look, stand.ts) их контексту велит page
+      await first.goto("about:blank");
       await api.need("createRule", "putRule", "deleteObjects");
       const all = await actionsOf(api);
       const mine = all.filter((a, i) => i % PARTS === part && (!ONLY || ONLY.includes(a.name) || ONLY.includes(a.id)));
