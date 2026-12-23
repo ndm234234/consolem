@@ -19,7 +19,7 @@ description: "Как перенести прототип consolem в основ�
      ```bash
      P=webui/protos/NN; R=src/shell/Rail.tsx; T=$(mktemp)
      C=$(git log --diff-filter=A --format=%h -1 -- $P/$R)
-     git show $C:webui/$R > $T && git merge-file webui/$R $T $P/$R
+     git show ${C}:webui/$R > $T && git merge-file webui/$R $T $P/$R
      ```
 
      `C` — коммит, который добавил копию: у файла, взятого в прототип позже, он свой. Код выхода больше нуля — число конфликтов: сведи их руками, сохрани обе правки (несовместимы — спроси пользователя). Один `git apply` на всю папку не годится: он конфликтует на копиях, взятых позже, и удаляет из консоли файл, копию которого прототип убрал.
