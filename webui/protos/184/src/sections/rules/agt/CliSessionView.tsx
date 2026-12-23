@@ -6,8 +6,9 @@ import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
 import { Card } from "../parts";
 import { decodeUtf8Base64, fetchCliPty, formatFeedAsAnsi, sendCliPtyInput } from "./api";
-import { CliTerminal } from "./CliTerminal";
+import { CliTerminal, type CliTerminalHandle } from "./CliTerminal";
 import { cliStateKey, cliStateTone, formatTokens } from "./format";
+import { buildApiWsUrl, parsePtyWsMessage } from "./ptyWs";
 import type { AgtCliSession, AgtWork, CliFeedItem } from "./types";
 
 export interface ResumeCliOpts {
@@ -30,9 +31,9 @@ interface Props {
   onApproval: (sessionId: string, qid: string, allow: boolean) => Promise<void>;
 }
 
-interface PtyBufferState {
+interface PtyStatusState {
   sessionId: string;
-  text: string;
+  hasStream: boolean;
   live: boolean;
   loaded: boolean;
   failed: boolean;
@@ -67,9 +68,11 @@ export function CliSessionView({
   const [busy, setBusy] = useState(false);
   const [resumingForId, setResumingForId] = useState<string | null>(null);
   const [resumeErrState, setResumeErrState] = useState<{ id: string; text: string } | null>(null);
-  const [ptyState, setPtyState] = useState<PtyBufferState | null>(null);
+  const [ptyState, setPtyState] = useState<PtyStatusState | null>(null);
   const [ptyPollNonce, setPtyPollNonce] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const termRef = useRef<CliTerminalHandle | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
   const termDimsRef = useRef<{ cols: number; rows: number }>({ cols: 100, rows: 28 });
 
   const sessionId = session?.id ?? null;
@@ -88,55 +91,158 @@ export function CliSessionView({
   useEffect(() => {
     if (!sessionId || viewMode !== "terminal") return;
     let cancelled = false;
+    let ended = false;
     let offset = 0;
-    let acc = "";
+    let hasStream = false;
+    let isCurrentlyLive = false;
+    let reconnectAttempts = 0;
     let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
 
-    const poll = async () => {
-      try {
-        const chunk = await fetchCliPty(sessionId, offset);
-        if (cancelled) return;
-        const decoded = decodeUtf8Base64(chunk.data_b64);
-        if (offset === 0) {
-          acc = decoded;
-        } else if (decoded) {
-          acc += decoded;
+    const pushChunk = (decoded: string, live: boolean) => {
+      if (decoded) {
+        if (!hasStream) {
+          hasStream = true;
+          termRef.current?.reset();
         }
-        offset = chunk.next_offset;
-        setPtyState({
-          sessionId,
-          text: acc,
-          live: chunk.live,
-          loaded: true,
-          failed: false,
-        });
-        const activeState =
-          chunk.state === "running" ||
-          chunk.state === "waking" ||
-          chunk.state === "interrupting" ||
-          sessionState === "running" ||
-          sessionState === "waking" ||
-          sessionState === "interrupting";
-        if (chunk.live || activeState) {
-          timer = globalThis.setTimeout(() => {
-            void poll();
-          }, 300);
-        }
-      } catch {
-        if (cancelled) return;
-        setPtyState((prev) =>
-          prev && prev.sessionId === sessionId
-            ? { ...prev, live: false, loaded: true, failed: true }
-            : { sessionId, text: "", live: false, loaded: true, failed: true },
-        );
+        termRef.current?.write(decoded);
+      } else if (live && !hasStream) {
+        hasStream = true;
+        termRef.current?.reset();
       }
+      isCurrentlyLive = live;
+      setPtyState({
+        sessionId,
+        hasStream,
+        live,
+        loaded: true,
+        failed: false,
+      });
     };
 
-    void poll();
+    const startHttpPoll = () => {
+      if (cancelled || ended) return;
+      const poll = async () => {
+        try {
+          const chunk = await fetchCliPty(sessionId, offset);
+          if (cancelled) return;
+          const decoded = decodeUtf8Base64(chunk.data_b64);
+          offset = chunk.next_offset;
+          pushChunk(decoded, chunk.live);
+          const activeState =
+            chunk.state === "running" ||
+            chunk.state === "waking" ||
+            chunk.state === "interrupting" ||
+            sessionState === "running" ||
+            sessionState === "waking" ||
+            sessionState === "interrupting";
+          if (chunk.live || activeState) {
+            timer = globalThis.setTimeout(() => {
+              void poll();
+            }, 300);
+          }
+        } catch {
+          if (cancelled) return;
+          setPtyState((prev) =>
+            prev && prev.sessionId === sessionId
+              ? { ...prev, live: false, loaded: true, failed: true }
+              : { sessionId, hasStream, live: false, loaded: true, failed: true },
+          );
+        }
+      };
+      void poll();
+    };
+
+    const connectWs = () => {
+      if (cancelled || ended) return;
+      const wsUrl = buildApiWsUrl(`/agt/cli-sessions/${encodeURIComponent(sessionId)}/pty/ws`, { offset });
+      if (!wsUrl) {
+        startHttpPoll();
+        return;
+      }
+      let opened = false;
+      let ws: WebSocket;
+      try {
+        ws = new globalThis.WebSocket(wsUrl);
+      } catch {
+        startHttpPoll();
+        return;
+      }
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (cancelled) {
+          ws.close();
+          return;
+        }
+        opened = true;
+        reconnectAttempts = 0;
+        const { cols, rows } = termDimsRef.current;
+        try {
+          ws.send(JSON.stringify({ type: "resize", cols, rows }));
+        } catch {
+          // Ignore send errors on closing socket
+        }
+      };
+
+      ws.onmessage = (ev) => {
+        if (cancelled) return;
+        const msg = parsePtyWsMessage(ev.data);
+        if (!msg) return;
+        if (msg.offset !== undefined && msg.offset >= offset) {
+          offset = msg.offset;
+        }
+        if (msg.type === "data") {
+          const decoded = msg.data_b64 ? decodeUtf8Base64(msg.data_b64) : "";
+          pushChunk(decoded, msg.live ?? isCurrentlyLive);
+        } else if (msg.type === "meta") {
+          const live = msg.live ?? isCurrentlyLive;
+          isCurrentlyLive = live;
+          setPtyState({ sessionId, hasStream, live, loaded: true, failed: false });
+        } else {
+          ended = true;
+          isCurrentlyLive = false;
+          setPtyState({ sessionId, hasStream, live: false, loaded: true, failed: false });
+          ws.close();
+        }
+      };
+
+      ws.onerror = () => {
+        // Handled in onclose
+      };
+
+      ws.onclose = () => {
+        if (wsRef.current === ws) wsRef.current = null;
+        if (cancelled || ended) return;
+        if (!opened) {
+          startHttpPoll();
+          return;
+        }
+        const shouldReconnect =
+          isCurrentlyLive || sessionState === "running" || sessionState === "waking" || sessionState === "interrupting";
+        if (shouldReconnect && reconnectAttempts < 5) {
+          reconnectAttempts += 1;
+          const backoffMs = Math.min(3000, 500 * reconnectAttempts);
+          timer = globalThis.setTimeout(connectWs, backoffMs);
+        } else if (shouldReconnect) {
+          startHttpPoll();
+        }
+      };
+    };
+
+    connectWs();
 
     return () => {
       cancelled = true;
       if (timer !== undefined) globalThis.clearTimeout(timer);
+      const activeWs = wsRef.current;
+      if (activeWs) {
+        wsRef.current = null;
+        try {
+          activeWs.close();
+        } catch {
+          // Ignore close errors
+        }
+      }
     };
   }, [sessionId, sessionState, viewMode, ptyPollNonce]);
 
@@ -155,6 +261,7 @@ export function CliSessionView({
 
   const activePty = ptyState && ptyState.sessionId === session.id ? ptyState : null;
   const ptyLive = activePty?.live ?? false;
+  const hasPtyStream = activePty?.hasStream ?? false;
   const isFinished = (session.state === "closed" || session.state === "failed") && !ptyLive;
   const canResume = isFinished && Boolean(onResume) && session.can_resume !== false;
   const canWrite = !session.auto && !isFinished;
@@ -163,8 +270,6 @@ export function CliSessionView({
   const tone = cliStateTone(ptyLive ? "running" : session.state);
   const hasFeed = session.feed.length > 0;
   const effectiveMode: ViewMode = hasFeed ? viewMode : "terminal";
-  const terminalData =
-    activePty && (activePty.text.length > 0 || (activePty.live && !activePty.failed)) ? activePty.text : fallbackAnsi;
   const pendingAsks = session.feed.filter(
     (item): item is Extract<CliFeedItem, { t: "ask" }> => item.t === "ask" && !item.answer,
   );
@@ -209,11 +314,21 @@ export function CliSessionView({
 
   const handleTerminalInput = (raw: string) => {
     if (!ptyLive) return;
+    const ws = wsRef.current;
+    if (ws && ws.readyState === globalThis.WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "input", data: raw }));
+      return;
+    }
     void sendCliPtyInput(session.id, { data: raw });
   };
 
   const handleTerminalResize = (cols: number, rows: number) => {
     termDimsRef.current = { cols, rows };
+    const ws = wsRef.current;
+    if (ws && ws.readyState === globalThis.WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "resize", cols, rows }));
+      return;
+    }
     if (ptyLive) {
       void sendCliPtyInput(session.id, { cols, rows });
     }
@@ -297,8 +412,11 @@ export function CliSessionView({
           {effectiveMode === "terminal" ? (
             <>
               <CliTerminal
-                data={terminalData}
-                height={420}
+                terminalRef={termRef}
+                sessionKey={session.id}
+                data={hasPtyStream ? undefined : fallbackAnsi}
+                rawPty={hasPtyStream}
+                height={520}
                 title={session.source_label || session.engine}
                 live={ptyLive}
                 readOnly={!ptyLive}
@@ -414,7 +532,7 @@ function FeedEntry({
       return (
         <div className="agt-say me">
           <div className="agt-meta">{t("agt.cli.you")}</div>
-          <div>{item.text}</div>
+          <MarkdownText text={item.text} />
         </div>
       );
     case "agent":

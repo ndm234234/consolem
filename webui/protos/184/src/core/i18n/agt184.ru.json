@@ -575,7 +575,7 @@
   "agt.cli.readOnlyClosed": "Сессия завершена — просмотр хода выполнения.",
   "agt.run.backToRun": "← К запуску",
   "agt.cli.loadError": "Не удалось загрузить сессию CLI: {reason}",
-  "agt.cli.resume": "Продолжить (Resume)",
+  "agt.cli.resume": "Продолжить",
   "agt.cli.resumePlaceholder": "Напишите сообщение, чтобы продолжить эту сессию (Ctrl+Enter — отправить)…",
   "agt.cli.resumeSend": "Продолжить и отправить",
   "agt.ai.engine.custom": "Свой CLI",
@@ -642,5 +642,7 @@
   "agt.assistant.planNote": "Изменения применятся сразу без перезапуска.",
   "agt.mail.oauthReconnecting": "Временная потеря связи, повтор…",
   "agt.mail.oauthNetError": "Нет связи с сервером (повторите вход).",
-  "agt.cli.finishedCanResume": "Сессия завершена — можно продолжить."
+  "agt.cli.finishedCanResume": "Сессия завершена — можно продолжить.",
+  "agt.term.expand": "Развернуть",
+  "agt.term.collapse": "Свернуть"
 }

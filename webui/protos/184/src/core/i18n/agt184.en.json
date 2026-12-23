@@ -575,7 +575,7 @@
   "agt.cli.readOnlyClosed": "Session finished — read-only execution log.",
   "agt.run.backToRun": "← Back to run",
   "agt.cli.loadError": "Failed to load CLI session: {reason}",
-  "agt.cli.resume": "Resume session",
+  "agt.cli.resume": "Resume",
   "agt.cli.resumePlaceholder": "Write a message to resume this session (Ctrl+Enter to send)…",
   "agt.cli.resumeSend": "Resume & send",
   "agt.ai.engine.custom": "Custom CLI",
@@ -642,5 +642,7 @@
   "agt.assistant.planNote": "Changes apply immediately without restart.",
   "agt.mail.oauthReconnecting": "Temporary connection loss, retrying…",
   "agt.mail.oauthNetError": "Cannot reach the server (please sign in again).",
-  "agt.cli.finishedCanResume": "Session finished — you can resume it."
+  "agt.cli.finishedCanResume": "Session finished — you can resume it.",
+  "agt.term.expand": "Expand",
+  "agt.term.collapse": "Collapse"
 }

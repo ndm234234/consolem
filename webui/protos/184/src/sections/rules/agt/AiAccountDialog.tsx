@@ -13,7 +13,8 @@ import {
   sendAiCliLoginInput,
   startAiCliLogin,
 } from "./api";
-import { CliTerminal } from "./CliTerminal";
+import { CliTerminal, type CliTerminalHandle } from "./CliTerminal";
+import { buildApiWsUrl, parsePtyWsMessage } from "./ptyWs";
 import {
   allowedEnginesFor,
   allowedKindsFor,
@@ -279,6 +280,10 @@ export function AiAccountDialog({ editing, availableInferModels = [], onClose, o
   const [cliLoginStartError, setCliLoginStartError] = useState("");
   const [cliLoginCancelling, setCliLoginCancelling] = useState(false);
   const [copiedDeviceCode, setCopiedDeviceCode] = useState(false);
+  const [cliLoginUsingWs, setCliLoginUsingWs] = useState(false);
+  const loginTermRef = useRef<CliTerminalHandle | null>(null);
+  const loginWsRef = useRef<WebSocket | null>(null);
+  const loginDimsRef = useRef<{ cols: number; rows: number }>({ cols: 100, rows: 20 });
   const onCliLoginDoneRef = useRef(onCliLoginDone);
   useEffect(() => {
     onCliLoginDoneRef.current = onCliLoginDone;
@@ -354,44 +359,159 @@ export function AiAccountDialog({ editing, availableInferModels = [], onClose, o
   useEffect(() => {
     if (!cliLoginSession) return;
     let cancelled = false;
+    let finished = false;
+    let offset = 0;
+    let reconnectAttempts = 0;
     let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
     const { accountId, loginId } = cliLoginSession;
 
-    const tick = async () => {
-      try {
-        const res = await pollAiCliLogin(accountId, loginId);
-        if (cancelled) return;
-        setCliLoginStatus(res);
-        if (res.state === "running") {
-          timer = globalThis.setTimeout(() => {
-            void tick();
-          }, 500);
-          return;
+    const startHttpPoll = () => {
+      if (cancelled || finished) return;
+      setCliLoginUsingWs(false);
+      const tick = async () => {
+        try {
+          const res = await pollAiCliLogin(accountId, loginId);
+          if (cancelled) return;
+          setCliLoginStatus(res);
+          if (res.state === "running") {
+            timer = globalThis.setTimeout(() => {
+              void tick();
+            }, 500);
+            return;
+          }
+          finished = true;
+          setCliLoginSession(null);
+          if (res.state === "done") {
+            refreshAccountAfterCliLogin(accountId);
+          }
+        } catch (e) {
+          if (cancelled) return;
+          finished = true;
+          setCliLoginSession(null);
+          setCliLoginStatus((prev) => ({
+            login_id: loginId,
+            state: "failed",
+            output: prev?.output ?? "",
+            urls: prev?.urls ?? [],
+            device_code: prev?.device_code ?? "",
+            profile_dir: prev?.profile_dir ?? "",
+            error: formatError(e),
+          }));
         }
-        setCliLoginSession(null);
-        if (res.state === "done") {
-          refreshAccountAfterCliLogin(accountId);
-        }
-      } catch (e) {
-        if (cancelled) return;
-        setCliLoginSession(null);
-        setCliLoginStatus((prev) => ({
-          login_id: loginId,
-          state: "failed",
-          output: prev?.output ?? "",
-          urls: prev?.urls ?? [],
-          device_code: prev?.device_code ?? "",
-          profile_dir: prev?.profile_dir ?? "",
-          error: formatError(e),
-        }));
-      }
+      };
+      void tick();
     };
 
-    void tick();
+    const connectWs = () => {
+      if (cancelled || finished) return;
+      const wsUrl = buildApiWsUrl(
+        `/assist/accounts/${encodeURIComponent(accountId)}/cli-login/${encodeURIComponent(loginId)}/ws`,
+        { offset },
+      );
+      if (!wsUrl) {
+        startHttpPoll();
+        return;
+      }
+      let opened = false;
+      let ws: WebSocket;
+      try {
+        ws = new globalThis.WebSocket(wsUrl);
+      } catch {
+        startHttpPoll();
+        return;
+      }
+      loginWsRef.current = ws;
+
+      ws.onopen = () => {
+        if (cancelled) {
+          ws.close();
+          return;
+        }
+        opened = true;
+        reconnectAttempts = 0;
+        setCliLoginUsingWs(true);
+        const { cols, rows } = loginDimsRef.current;
+        try {
+          ws.send(JSON.stringify({ type: "resize", cols, rows }));
+        } catch {
+          // Ignore send errors on closing socket
+        }
+      };
+
+      ws.onmessage = (ev) => {
+        if (cancelled) return;
+        const msg = parsePtyWsMessage(ev.data);
+        if (!msg) return;
+        if (msg.offset !== undefined && msg.offset >= offset) {
+          offset = msg.offset;
+        }
+        if (msg.type === "data" && msg.data_b64) {
+          const decoded = decodeUtf8Base64(msg.data_b64);
+          if (decoded) loginTermRef.current?.write(decoded);
+        }
+        const rawState = (msg.state ?? "").trim().toLowerCase();
+        const nextState: AiCliLoginStatus["state"] =
+          rawState === "done" || rawState === "failed"
+            ? rawState
+            : msg.type === "exit"
+              ? msg.error
+                ? "failed"
+                : "done"
+              : "running";
+        setCliLoginStatus((prev) => ({
+          login_id: loginId,
+          state: nextState,
+          output: prev?.output ?? "",
+          urls: msg.urls ? [...msg.urls] : (prev?.urls ?? []),
+          device_code: msg.device_code !== undefined ? msg.device_code : (prev?.device_code ?? ""),
+          profile_dir: msg.profile_dir !== undefined ? msg.profile_dir : (prev?.profile_dir ?? ""),
+          error: msg.error !== undefined ? msg.error : (prev?.error ?? ""),
+        }));
+        if (msg.type === "exit" || nextState !== "running") {
+          finished = true;
+          setCliLoginSession(null);
+          ws.close();
+          if (nextState === "done") {
+            refreshAccountAfterCliLogin(accountId);
+          }
+        }
+      };
+
+      ws.onerror = () => {
+        // Handled in onclose
+      };
+
+      ws.onclose = () => {
+        if (loginWsRef.current === ws) loginWsRef.current = null;
+        if (cancelled || finished) return;
+        if (!opened) {
+          startHttpPoll();
+          return;
+        }
+        if (reconnectAttempts < 5) {
+          reconnectAttempts += 1;
+          const backoffMs = Math.min(3000, 500 * reconnectAttempts);
+          timer = globalThis.setTimeout(connectWs, backoffMs);
+        } else {
+          startHttpPoll();
+        }
+      };
+    };
+
+    connectWs();
 
     return () => {
       cancelled = true;
       if (timer !== undefined) globalThis.clearTimeout(timer);
+      const activeWs = loginWsRef.current;
+      if (activeWs) {
+        loginWsRef.current = null;
+        try {
+          activeWs.close();
+        } catch {
+          // Ignore close errors
+        }
+      }
     };
   }, [cliLoginSession]);
 
@@ -399,6 +519,8 @@ export function AiAccountDialog({ editing, availableInferModels = [], onClose, o
     setCliLoginSession(null);
     setCliLoginStatus(null);
     setCliLoginStartError("");
+    setCliLoginUsingWs(false);
+    loginTermRef.current?.reset();
   };
 
   const handleRefreshModels = async () => {
@@ -1051,17 +1173,28 @@ export function AiAccountDialog({ editing, availableInferModels = [], onClose, o
                       )}
 
                       <CliTerminal
-                        height={240}
+                        terminalRef={loginTermRef}
+                        sessionKey={cliLoginStatus.login_id}
+                        height={320}
+                        expandable={false}
                         title={t("agt.ai.cliLoginTitle")}
                         live={cliLoginStatus.state === "running"}
                         readOnly={cliLoginStatus.state !== "running"}
                         data={
-                          (cliLoginStatus.pty_b64 ? decodeUtf8Base64(cliLoginStatus.pty_b64) : "") ||
-                          cliLoginStatus.output
+                          cliLoginUsingWs
+                            ? undefined
+                            : (cliLoginStatus.pty_b64 ? decodeUtf8Base64(cliLoginStatus.pty_b64) : "") ||
+                              cliLoginStatus.output
                         }
+                        rawPty={Boolean(cliLoginUsingWs || cliLoginStatus.pty_b64)}
                         onInput={
                           cliLoginSession && cliLoginStatus.state === "running"
                             ? (raw) => {
+                                const ws = loginWsRef.current;
+                                if (ws && ws.readyState === globalThis.WebSocket.OPEN) {
+                                  ws.send(JSON.stringify({ type: "input", data: raw }));
+                                  return;
+                                }
                                 void sendAiCliLoginInput(
                                   cliLoginSession.accountId,
                                   cliLoginSession.loginId,
@@ -1075,6 +1208,12 @@ export function AiAccountDialog({ editing, availableInferModels = [], onClose, o
                         onResize={
                           cliLoginSession && cliLoginStatus.state === "running"
                             ? (cols, rows) => {
+                                loginDimsRef.current = { cols, rows };
+                                const ws = loginWsRef.current;
+                                if (ws && ws.readyState === globalThis.WebSocket.OPEN) {
+                                  ws.send(JSON.stringify({ type: "resize", cols, rows }));
+                                  return;
+                                }
                                 void sendAiCliLoginInput(
                                   cliLoginSession.accountId,
                                   cliLoginSession.loginId,
