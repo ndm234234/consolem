@@ -1,0 +1,5 @@
+/* Крестик в шапке закрыт, пока итог возврата неизвестен */
+.hd-status .rs-x:disabled {
+  opacity: 0.3;
+  cursor: default;
+}

@@ -2,11 +2,23 @@ import { useMemo } from "react";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { getOperation } from "../api/gen/contract";
-import type { Operation, OperationItem } from "../api/gen/contract.schemas";
+import type { Operation, OperationItem, OperationItemRequest, Unit } from "../api/gen/contract.schemas";
 import { isKept } from "../api/problem";
+import type { Edit } from "../draft/draft";
+import type { DraftStep } from "../draft/drafts";
 import type { Place } from "../nav/link";
 import type { Want } from "./kept";
 
+/** Запрос шага и что о его объекте знали до него: по ним видно, чего сервер назад не вернёт. */
+export interface Sent {
+  item: OperationItemRequest;
+  kind?: string;
+  secrets?: Unit["secrets"];
+}
+/** Что строка плана унесла из черновика: правки объекта (base — он до них) или шаг. */
+export type Planned = { base: Unit; edits: readonly Edit[]; follows?: string } | { step: DraftStep };
+/** Почему выполненное назад не вернуть. */
+export type Stays = "delete" | "action" | "folders" | "secret" | "size" | "place" | "later" | "after";
 /** Строка отчёта: что сделали с объектом. */
 export interface JobRow {
   uid: string;
@@ -17,7 +29,12 @@ export interface JobRow {
   item?: number;
   left?: { state: "skip" | "excl"; reason: string };
   /** Строка не операции — шаг после неё своим запросом (Job.after): состояние и отказ ведёт очередь */
-  own?: { state: RowState; error?: unknown; /** Что ещё сказать в «Подробностях» */ note?: string };
+  own?: {
+    state: RowState;
+    error?: unknown;
+    /** Что ещё сказать в «Подробностях» */ note?: string;
+    /** Обратный запрос выполненного шага */ undo?: Undo;
+  };
   /** Строка — правило, а не объект: uid у неё пустой. id — правило уже есть на сервере */
   rule?: { id?: string };
   /** Строка — настройка всей системы, а не объект: где её правят */
@@ -28,6 +45,11 @@ export interface JobRow {
   accepted?: true;
   /** Принятый шаг сервер уже применил */
   applied?: boolean;
+  sent?: Sent;
+  /** Вернуть в черновик вместе с выполненным. Групповая правка черновика не ведёт: у её строк этого нет */
+  plan?: Planned;
+  /** Отчёт о возврате: почему строку вернуть нельзя */
+  stays?: Stays;
 }
 type Undo = () => Promise<void>;
 /** Правило, которое записал шаг. */
@@ -48,8 +70,22 @@ export interface AfterStep {
   /** Выполнен, но не до конца: повтор неудачных строк зовёт его снова */
   more?: () => boolean;
 }
+/** Возврат выполненного, который не дошёл до конца: нажать ещё раз — консоль продолжит, а не начнёт заново. */
+export interface Back {
+  /** По id операции: её откат на сервере и, когда он кончился, строки его итога */
+  made: ReadonlyMap<string, { operation?: Operation; rows?: readonly JobRow[] }>;
+  /** Итог отката не прочитался: вернулось ли, неизвестно */
+  unread?: true;
+  /** Почему возврат не прошёл */
+  error?: unknown;
+  /** Что не легло в план, когда возврат останавливался: сказать об этом в конце */
+  lost?: readonly string[];
+  gone?: readonly string[];
+}
 /** Операция, которую выполняет сервер. */
 export interface Job {
+  /** О чём отчёт; нет — о применении */
+  kind?: "return" | "delete";
   title: string;
   operation: Operation;
   rows: readonly JobRow[];
@@ -57,6 +93,19 @@ export interface Job {
   refused?: { error: unknown; again: (title: string) => Promise<unknown> };
   /** Шаги после операции (правило детектора) */
   after?: readonly AfterStep[];
+  /** Повтор: операции до него, от новой к старой. Возвращают их вместе */
+  earlier?: readonly Job[];
+  /** Что консоль применила своими запросами до операции: их возврат не касается */
+  before?: readonly string[];
+  /** Что ещё сказать над таблицей отчёта о возврате */
+  notes?: readonly string[];
+  /** Отчёт о возврате, который остановился на середине: исходный отчёт, из него консоль возвращает остальное */
+  rest?: Job;
+  /** Удаление: повторить его для неудалённых */
+  repeat?: () => Promise<void>;
+  /** Операция кончилась, а консоль ещё занята: пишет итог повтора в черновик, возвращает выполненное, повторяет удаление */
+  busy?: "settle" | "return" | "delete" | undefined;
+  back?: Back | undefined;
 }
 interface Queue {
   job: Job | null;
@@ -89,20 +138,27 @@ export function tally(job: Job): Record<RowState, number> {
 export const isDone = (job: Job) =>
   job.operation.state === "done" && !job.rows.some((r) => r.own && ["wait", "run"].includes(rowState(job, r)));
 
-/** Идёт операция: вторую консоль не начинает (старая — js/queue.js, startQueue). */
-export const isRunning = (job: Job | null) => job !== null && !isDone(job);
+/** Консоль сама ещё занята операцией. */
+export const isActive = (job: Job | null) => job !== null && (!isDone(job) || job.busy !== undefined);
+/** Чем кончился возврат, неизвестно. Правки, которые он вернёт в план, есть только здесь: убрать операцию с экрана
+ * нельзя, пока человек не узнал итог. */
+export const isUnread = (job: Job | null) => job?.back?.unread === true;
+/** Место в шапке занято: вторую операцию консоль не начинает (старая — js/queue.js, startQueue). */
+export const isRunning = (job: Job | null) => isActive(job) || isUnread(job);
+/** О чём отчёт. Откат, начатый из уведомления или журнала, — тоже возврат. */
+export const kindOf = ({ kind, operation }: Job) => kind ?? (operation.revertOf ? "return" : "apply");
 
 const NOBODY: ReadonlySet<string> = new Set();
 /** Объекты, которые сейчас меняет операция. */
 export const busyOf = (job: Job | null): ReadonlySet<string> =>
-  job && !isDone(job) ? new Set(job.operation.items.map((i) => i.targetId)) : NOBODY;
+  job && (!isDone(job) || job.busy === "return") ? new Set(job.operation.items.map((i) => i.targetId)) : NOBODY;
 export function useBusy(): ReadonlySet<string> {
   const job = useQueue((s) => s.job);
   return useMemo(() => busyOf(job), [job]);
 }
 
 /** Операцию на экране ведут двое: её ход и принятые шаги (settleKept). Каждый меняет своё в том, что там сейчас. */
-function update(id: string, change: (job: Job) => Job) {
+export function updateJob(id: string, change: (job: Job) => Job) {
   queue.setState((s) => (s.job?.operation.id === id ? { job: change(s.job) } : s));
 }
 
@@ -116,6 +172,8 @@ export async function track(
   read: Read = getOperation,
 ): Promise<Operation> {
   if (operation.state === "done") return operation;
+  // Место в шапке занято: эту операцию ждём молча
+  if (isRunning(queue.getState().job)) return untilDone(operation, pause, read);
   const rows = operation.items.map(({ targetId, index }) => ({
     uid: targetId,
     name: names.get(targetId) ?? targetId,
@@ -128,7 +186,7 @@ export async function track(
 export async function showJob(job: Job, pause = 400, read: Read = getOperation): Promise<Operation> {
   queue.setState({ job, hushed: new Set() });
   return untilDone(job.operation, pause, read, (operation) => {
-    update(operation.id, (now) => ({ ...now, operation }));
+    updateJob(operation.id, (now) => ({ ...now, operation }));
   });
 }
 /** Дождаться конца операции. */
@@ -154,7 +212,7 @@ export async function untilDone(
   }
   return op;
 }
-const NO_OPERATION: Operation = {
+export const NO_OPERATION: Operation = {
   id: "",
   state: "done",
   createdAt: "",
@@ -172,9 +230,15 @@ const NO_OPERATION: Operation = {
   revertible: false,
   redoable: false,
 };
-/** Сервер операцию не принял: отчёт, из которого её отправляют снова. */
-export function showRefused(title: string, rows: readonly JobRow[], refused: NonNullable<Job["refused"]>) {
-  queue.setState({ job: { title, operation: NO_OPERATION, rows, refused }, open: true, hushed: new Set() });
+/** Сервер операцию не принял: отчёт, из которого её отправляют снова. before — что консоль применила отдельно до неё. */
+export function showRefused(
+  title: string,
+  rows: readonly JobRow[],
+  refused: NonNullable<Job["refused"]>,
+  before: readonly string[] = [],
+) {
+  const job: Job = { title, operation: NO_OPERATION, rows, refused, ...(before.length && { before }) };
+  queue.setState({ job, open: true, hushed: new Set() });
 }
 /** Шаги после законченной операции: по одному, если в ней нет отказов (принятый шаг — не отказ); иначе они «отменены до выполнения».
  * Ход — в строках очереди. Ответ — итог и обратные запросы выполненных шагов. */
@@ -187,7 +251,7 @@ export async function runAfter(start: Job): Promise<{ job: Job; undos: (() => Pr
       rows: of.rows.map((r, i) => (i === row ? { ...r, own, ...(rule && { rule }) } : r)),
     });
     job = marked(job);
-    update(job.operation.id, marked);
+    updateJob(job.operation.id, marked);
   };
   const passed = !job.refused && job.operation.items.every((i) => i.state === "ok" || isKept(i));
   for (const step of job.after ?? []) {
@@ -202,7 +266,11 @@ export async function runAfter(start: Job): Promise<{ job: Job; undos: (() => Pr
       const rule = typeof made === "object" ? made : undefined;
       const undo = typeof made === "function" ? made : rule?.undo;
       if (undo) undos.push(undo);
-      mark(step.row, { state: "ok", ...(rule?.note !== undefined && { note: rule.note }) }, rule && { id: rule.rule });
+      mark(
+        step.row,
+        { state: "ok", ...(rule?.note !== undefined && { note: rule.note }), ...(undo && { undo }) },
+        rule && { id: rule.rule },
+      );
     } catch (error) {
       mark(step.row, { state: "fail", error });
     }

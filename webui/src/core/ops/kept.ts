@@ -7,16 +7,24 @@ export interface Want {
   version: string;
   values: readonly Pick<Edit, "path" | "value">[];
 }
-/** Строкам отчёта — что просил их шаг. Без patch (команда, состав папок) ждать нечего. */
+/** Строкам отчёта — запрос их шага и чего ждать, если сервер его только принял. Без patch (команда, состав папок)
+ * ждать нечего. */
 export const withWants = (
   rows: readonly JobRow[],
   items: readonly OperationItemRequest[],
-  objects: readonly Pick<Unit, "uid" | "version">[],
+  objects: readonly (Pick<Unit, "uid" | "version"> & Partial<Pick<Unit, "kind" | "secrets">>)[],
 ): JobRow[] =>
   rows.map((row) => {
-    const patch = row.item === undefined ? undefined : items[row.item]?.patch;
-    const version = objects.find((u) => u.uid === row.uid)?.version;
-    return patch && version !== undefined ? { ...row, want: { version, values: editsOf(patch) } } : row;
+    const item = row.item === undefined ? undefined : items[row.item];
+    if (!item) return row;
+    const unit = objects.find((u) => u.uid === row.uid);
+    const { version, kind, secrets } = unit ?? {};
+    const sent = { item, ...(kind !== undefined && { kind }), ...(secrets && { secrets }) };
+    return {
+      ...row,
+      sent,
+      ...(item.patch && version !== undefined && { want: { version, values: editsOf(item.patch) } }),
+    };
   });
 
 /** Сервер записал всё, что просил шаг. Секрета он не отдаёт: что его сменили, видно только по версии. */

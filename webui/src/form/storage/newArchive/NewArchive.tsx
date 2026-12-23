@@ -16,6 +16,7 @@ import { toast } from "../../../ui/toasts";
 import { WizardWindow } from "../../../ui/WizardWindow";
 import { useNames } from "../../RefField";
 import { useArchiveWords } from "../archive";
+import { useVolumeRefusal } from "../useVolumeRefusal";
 import { checkSpec } from "../checkSpec";
 import { str } from "../volume";
 import {
@@ -103,6 +104,7 @@ function Window({ draft, onDrop }: { draft: ArchiveDraft; onDrop: () => void }) 
   const t = useT();
   const system = useSystem();
   const problemText = useProblemText();
+  const volumeRefusal = useVolumeRefusal();
   const client = useQueryClient();
   const go = useNav((s) => s.go);
   const [busy, setBusy] = useState(false);
@@ -131,12 +133,14 @@ function Window({ draft, onDrop }: { draft: ArchiveDraft; onDrop: () => void }) 
   const create = async () => {
     setBusy(true);
     try {
-      const { done, failed } = await send({ items: [archive.item()] });
+      const item = archive.item();
+      const { done, failed } = await send({ items: [item] });
       const refused = failed[0];
       if (refused) {
         const attach = refused.field?.endsWith("attachExisting");
         const mismatch = refused.params?.["reason"] === "storageMismatch";
-        toast(attach ? t(mismatch ? "anew.attach.mismatch" : "anew.attach.gone") : problemText(refused));
+        const why = volumeRefusal(item.children[0], refused, "anew.notMade") ?? problemText(refused);
+        toast(attach ? t(mismatch ? "anew.attach.mismatch" : "anew.attach.gone") : why);
         if (attach) editArchive({ volume: { ...draft.volume, found: null } });
         return;
       }

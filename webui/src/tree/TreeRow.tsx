@@ -12,6 +12,7 @@ import { Icon, type IconName } from "../ui/Icon";
 import { kindIcon } from "../ui/kindIcon";
 import { Marked } from "../ui/Marked";
 import { StatusTip } from "../ui/StatusTip";
+import { useRowLook } from "./drag/dragStore";
 import { useTreeFilter } from "./filter";
 import { RenameField } from "./RenameField";
 import { useCut } from "./cutPaste";
@@ -123,6 +124,7 @@ function Node({
   const pending = usePending(node.id);
   const busy = useQueue((s) => busyOf(s.job).has(node.id));
   const cut = useCut().includes(node.id);
+  const look = useRowLook(row.key);
   const status = nodeStatus(node);
   // Выключатель виден сразу, до применения
   const off = useDrafts((s) => {
@@ -144,6 +146,7 @@ function Node({
     (hollow || pale) && "n-slice-empty",
     pending && "pending",
     off && "off",
+    look,
   ];
   return (
     <div

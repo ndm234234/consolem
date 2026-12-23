@@ -1,6 +1,6 @@
 import { useEffectEvent, useLayoutEffect } from "react";
 import { useT } from "../core/i18n/I18n";
-import { isRunning, queue } from "../core/ops/queue";
+import { isRunning, isUnread, queue } from "../core/ops/queue";
 import { toast } from "../ui/toasts";
 
 /**
@@ -11,8 +11,12 @@ import { toast } from "../ui/toasts";
 export function useQueueFree() {
   const t = useT();
   return (say: "queue.wait" | "queue.busy" = "queue.wait") => {
-    if (!isRunning(queue.getState().job)) return true;
-    toast(t(say));
+    const { job } = queue.getState();
+    if (!isRunning(job)) return true;
+    // Ждать нечего: итог возврата узнаёт человек, из отчёта
+    if (isUnread(job))
+      toast(t("queue.back.first"), { label: t("queue.report"), run: () => queue.setState({ open: true }) });
+    else toast(t(say));
     return false;
   };
 }

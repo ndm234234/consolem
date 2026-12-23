@@ -111,7 +111,9 @@
 | Выборка детекторов: «Нарисовать зоны»                                                        | `tree/bulk/ZonesButton.tsx`                                             | `e2e/react/detector-frame.spec.ts`                  |
 | Выборка: галочки дерева и таблиц, карточка, «Применить к», план, отчёт, «Ещё», CSV           | `tree/bulk/`, `tree/useTreeMarks.ts`                                    | `e2e/react/bulk.spec.ts`                            |
 | План, ход операции в шапке, отчёт, «Повторить», «Отменить»                                   | `shell/PlanDialog.tsx`, `shell/queue/`, `form/useJob.ts`                | `e2e/react/form.spec.ts`, `acceptance.spec.ts`      |
+| Отчёт: общий итог, «Вернуть выполненное», «Узнать итог», отказ удаления                      | `shell/queue/`, `form/useGiveBack.ts`, `core/ops/giveBack.ts`           | `e2e/react/return-done.spec.ts`                     |
 | Отсчёт удаления: уведомление, строка дерева, карточка только для чтения                      | `shell/DeleteToasts.tsx`, `shell/DeleteNote.tsx`                        | `e2e/react/menu.spec.ts`                            |
+| Дерево: перенос объектов и папок мышью, «Отменить»                                           | `tree/drag/`, `ui/dragStep.ts`                                          | `e2e/react/tree-drag.spec.ts`                       |
 | Дерево: путь к открытому объекту во всех папках, метки строк                                 | `tree/useReveal.ts`, `tree/TreeRow.tsx`                                 | `e2e/react/tree.spec.ts`                            |
 | Видеокарта сервера: строка дерева и страница                                                 | `tree/gpu.ts`, `shell/GpuPage.tsx`                                      | `e2e/react/gpu.spec.ts`                             |
 | Календари и расписания — в часовом поясе системы                                             | `core/zone.ts`                                                          | `core/zone.test.ts`                                 |
@@ -278,6 +280,8 @@
 | ЦП-32, ЦП-33               | `cloud-bind`          |
 | ЦП-34                      | `server-certificate`  |
 | ЦП-35, ЦП-36, ЦП-37, ЦП-38 | `rule-messages`       |
+| ЦП-39, ЦП-40               | `tree-drag`           |
+| ЦП-41                      | `give-back`           |
 | ЦП-22                      | `rename-enable`       |
 | ЦП-23                      | `create-delete`       |
 | ЦП-24                      | `fields`              |
