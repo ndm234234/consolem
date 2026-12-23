@@ -566,8 +566,8 @@
     const isFolder = (kind) => kinds.profileOf(kind, "core.folder/1");
     const hDevice = Profiles.DEVICE, hCamera = HOOKS["vms.camera/1"], hDetector = HOOKS["vms.detector/1"], hAcs = HOOKS["vms.acs/1"];
     const hLive = HOOKS["vms.live/1"], hPtz = HOOKS["vms.ptz/1"], hTalk = HOOKS["vms.talk/1"], hTimeline = HOOKS["vms.timeline/1"], hPos = HOOKS["vms.pos/1"], hEdge = HOOKS["vms.edge/1"];
-    // Профили, у которых время идёт само: срок вопроса агента, пауза учётной записи ИИ, подключение домена к облаку
-    const timed = [hEdge, HOOKS["agent.question/1"], HOOKS["agent.account/1"], HOOKS["vms.cloud/1"]];
+    // Хуки, у которых время идёт само: срок вопроса агента, пауза учётной записи ИИ, подключение домена к облаку, состояние демо-плагина
+    const timed = [hEdge, HOOKS["agent.question/1"], HOOKS["agent.account/1"], HOOKS["vms.cloud/1"], Profiles.KINDS["demo_gateway/GATEWAY"]];
     const pctx = {
       get units() { return store; },
       get kinds() { return kinds; },
@@ -4792,10 +4792,15 @@
       // Профиль vms.camera/1 1.14 (пункт F110): репликация архивов — камера, у которой основная запись или строка
       // extraArchives в режиме replica (со встроенного хранилища или из другого архива)
       archiveReplication: (u) => kinds.profileOf(u.kind, "vms.camera/1") && ((u.properties || {}).recordMode === "replica" || ((u.properties || {}).extraArchives || []).some((x) => x.recordMode === "replica")),
+      // Плагин под сервером (пункт F381): включён, и лицензия у него есть. Кому её дать, решает хук демо-плагина
+      plugins: (u) => u.kind === "demo_gateway/GATEWAY" && (u.properties || {}).enabled !== false && !((u.status || {}).observed || {}).licenseExceeded,
     };
     // Функции, у которых «занято» стенд считает по складу, а не берёт из набора (с 0.62.0): число меняется, когда сервер
     // принимают в домен и исключают. Остальные функции — как в наборе
-    const LIC_LIVE = { servers: (dom) => kinds.implementers("vms.server/1").flatMap((k) => store.byKind(k)).filter((u) => u.domainId === dom && LIC_OWNERS.servers(u)).length };
+    const LIC_LIVE = {
+      servers: (dom) => kinds.implementers("vms.server/1").flatMap((k) => store.byKind(k)).filter((u) => u.domainId === dom && LIC_OWNERS.servers(u)).length,
+      plugins: (dom) => store.byKind("demo_gateway/GATEWAY").filter((u) => u.domainId === dom && LIC_OWNERS.plugins(u)).length,
+    };
     const licUsed = (code, d) => (LIC_LIVE[code] ? LIC_LIVE[code](d.domainId) : d.used);
     // Шаг move с checkLicense (с 0.62.0): функции, которые объект займёт в домене после переноса. Стенд знает одну — servers:
     // сервер (не камера w2c), которого принимают в домен (родитель — домен). Уже занимает в этом домене — проверки нет. Места нет

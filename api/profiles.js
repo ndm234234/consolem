@@ -4430,7 +4430,89 @@
     for (let p = u.parentId ? ctx.units.get(u.parentId) : null; p; p = p.parentId ? ctx.units.get(p.parentId) : null) if (p.kind === "server") return ctx.byId("servers", p.uid);
     return null;
   }
+  // Состояние плагина (пункт F381): условие Ready говорит, работает ли плагин, и если нет — почему. reason: Started — работает,
+  // Disabled — выключен, LicenseExceeded — не хватило лицензии (функция plugins ключа), Failed — не запустился (message — текст
+  // плагина, fields — поле с причиной), ServerOffline — сервер без связи, состояния никто не знает (status: unknown)
+  const GATEWAY = "demo_gateway/GATEWAY", GATEWAY_PORT = 5060;
+  const readyOf = (u) => (statusOf(u).conditions || []).find((c) => c.type === "Ready");
+  const gatewayPort = (u) => (props(u).port == null ? GATEWAY_PORT : props(u).port);
+  const gatewayOn = (u) => props(u).enabled !== false;
+  // Лицензию держит включённый плагин, которому её дали. Дали раньше — остаётся у него, остальным — по порядку создания
+  function gatewayLicensed(all, ctx) {
+    const held = (u) => { const r = readyOf(u); return !!r && r.reason !== "Disabled" && !(statusOf(u).observed || {}).licenseExceeded; };
+    const on = all.filter(gatewayOn), out = new Set(), inDomain = new Map(), inPool = new Map();
+    on.filter(held).concat(on.filter((u) => !held(u))).forEach((u) => {
+      const key = (ctx.db.licenseKeys || []).find((k) => k.domainIds.includes(u.domainId)), f = key && key.features.find((x) => x.code === "plugins");
+      // Ключ о плагинах не говорит — предела нет
+      if (!f) return out.add(u.uid);
+      const limit = (f.domains.find((d) => d.domainId === u.domainId) || {}).limit, mine = inDomain.get(u.domainId) || 0, pool = inPool.get(key.id) || 0;
+      if ((limit != null && mine >= limit) || (f.total != null && pool >= f.total)) return;
+      inDomain.set(u.domainId, mine + 1);
+      inPool.set(key.id, pool + 1);
+      out.add(u.uid);
+    });
+    return out;
+  }
+  // Пересчитать состояние всех шлюзов и устройств под ними. Выключили один — лицензию или порт получает другой. skip — объект,
+  // о котором событие пошлёт сама правка
+  function gatewayStates(ctx, skip) {
+    const all = ctx.units.byKind(GATEWAY);
+    if (!all.length) return;
+    const licensed = gatewayLicensed(all, ctx), ports = new Map(), next = new Map();
+    // Порт — у того, кто его уже слушает: и после потери связи с сервером, и когда на этот порт переводят другой плагин. Набор
+    // этого не говорит: до первого пересчёта порт у работающего
+    const listens = ctx.state.gatewayPorts || (ctx.state.gatewayPorts = new Map(all.filter((u) => (readyOf(u) || {}).reason === "Started").map((u) => [u.uid, `${u.parentId} ${gatewayPort(u)}`])));
+    const portOf = (u) => `${u.parentId} ${gatewayPort(u)}`, holds = (u) => listens.get(u.uid) === portOf(u);
+    all.filter(holds).concat(all.filter((u) => !holds(u))).forEach((u) => {
+      const port = gatewayPort(u), at = portOf(u), exceeded = !licensed.has(u.uid) && { observed: { licenseExceeded: true } };
+      if (!gatewayOn(u) || exceeded) listens.delete(u.uid);
+      if (!gatewayOn(u)) return next.set(u, { link: "unknown", ready: { status: "false", reason: "Disabled" } });
+      // Лицензии раздаёт домен: что её не хватило, известно и без сервера
+      if (offline(hostServer(u, ctx))) return next.set(u, { link: "unknown", ready: { status: "unknown", reason: "ServerOffline" }, ...exceeded });
+      if (exceeded) return next.set(u, { link: "unknown", ready: { status: "false", reason: "LicenseExceeded" }, ...exceeded });
+      const other = ports.get(at);
+      if (other) {
+        listens.delete(u.uid);
+        return next.set(u, { link: "offline", observed: { fault: "drv" }, ready: { status: "false", reason: "Failed", message: `Порт ${port} уже занят: его слушает «${other.name}»`, fields: ["/properties/port"] } });
+      }
+      ports.set(at, u);
+      listens.set(u.uid, at);
+      next.set(u, { link: "online", ready: { status: "true", reason: "Started" } });
+    });
+    const tell = (u) => u.uid !== skip && ctx.send("entity.changed", { kind: u.kind, entityId: u.uid, version: u.version, payload: { status: true } });
+    next.forEach(({ link, observed, ready }, u) => {
+      const st = u.status || (u.status = {}), was = readyOf(u), { since, type, ...said } = was || {};
+      const seen = { fault: (st.observed || {}).fault, licenseExceeded: (st.observed || {}).licenseExceeded };
+      const want = { fault: (observed || {}).fault, licenseExceeded: (observed || {}).licenseExceeded };
+      if (st.link !== link || JSON.stringify(said) !== JSON.stringify(ready) || seen.fault !== want.fault || seen.licenseExceeded !== want.licenseExceeded) {
+        const { fault, licenseExceeded, ...rest } = st.observed || {}, seenNow = Object.assign(rest, observed);
+        st.link = link;
+        if (Object.keys(seenNow).length) st.observed = seenNow;
+        else delete st.observed;
+        // since — с какого времени состояние такое: меняется только вместе с ним
+        const keep = was && was.status === ready.status && was.reason === ready.reason;
+        st.conditions = (st.conditions || []).filter((c) => c.type !== "Ready").concat({ type: "Ready", status: ready.status, reason: ready.reason, since: keep ? since : ctx.iso(ctx.now()), ...ready });
+        tell(u);
+      }
+      // Устройство под шлюзом работает, пока работает шлюз
+      const under = ready.status === "true" ? "online" : "unknown";
+      ctx.units.byParent(u.uid).filter((x) => statusOf(x).link !== under).forEach((x) => {
+        (x.status || (x.status = {})).link = under;
+        tell(x);
+      });
+    });
+  }
   const gateway = {
+    // Номер не прислали — следующий свободный на этом сервере
+    beforeCreate(u, parent, ctx) {
+      if (props(u).short) return;
+      const taken = parent && !parent.fresh ? ctx.units.byParent(parent.uid).filter((x) => x.kind === GATEWAY).map((x) => Number(props(x).short) || 0) : [];
+      u.properties.short = String(1 + Math.max(0, ...taken));
+    },
+    afterSet: (u, before, ctx) => gatewayStates(ctx, u.uid),
+    // Удалили плагин, пропала связь с сервером, сменился ключ — состояние пересчитывает такт
+    due: () => [],
+    tick: (ctx) => gatewayStates(ctx),
     actions: {
       // Поиск устройств плагином на сервере шлюза: сервер без связи — 409 SERVER_OFFLINE, шлюз выключен — 409 DEVICE_REFUSED
       discover(u, params, ctx) {
@@ -4632,7 +4714,7 @@
     statusOf(u).link = p.enabled === true && (p.address === undefined || (typeof p.address === "string" && p.address.trim() !== "")) ? "online" : "unknown";
   };
   const recognizer = { beforeCreate(u) { recognizerLink(u); return null; }, afterSet(u) { recognizerLink(u); } };
-  const KINDS = { "demo_gateway/GATEWAY": gateway, "recognizer.ext": recognizer, "agent.package": agentPackage };
+  const KINDS = { [GATEWAY]: gateway, "recognizer.ext": recognizer, "agent.package": agentPackage };
 
   const HOOKS = {
     "vms.domain.storage/1": {}, "vms.domain.ptz/1": {}, "vms.domain.time/1": {}, "vms.domain.video/1": domainVideo,

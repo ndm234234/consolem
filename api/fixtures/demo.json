@@ -38581,6 +38581,17 @@
       "default": true,
       "x-ui-order": 1
      },
+     "short": {
+      "x-label": {
+       "key": "field.short",
+       "text": "Короткое имя",
+       "lang": "ru"
+      },
+      "type": "string",
+      "description": "Номер для показа в дереве. Пусто при создании — сервер ставит следующий свободный номер на своём сервере",
+      "x-search": true,
+      "x-ui-order": 2
+     },
      "ip": {
       "x-label": {
        "key": "demo_gateway.param.ip",
@@ -38588,7 +38599,7 @@
        "lang": "ru"
       },
       "type": "string",
-      "x-ui-order": 2,
+      "x-ui-order": 3,
       "maxLength": 255,
       "description": "Адрес шлюза в сети",
       "x-search": true
@@ -38603,7 +38614,38 @@
       "minimum": 1,
       "maximum": 65535,
       "default": 5060,
-      "x-ui-order": 3
+      "x-ui-order": 4
+     }
+    }
+   },
+   "statusSchema": {
+    "type": "object",
+    "properties": {
+     "fault": {
+      "type": "string",
+      "enum": [
+       "drv"
+      ],
+      "x-label": {
+       "key": "demo_gateway.status.fault",
+       "text": "Сбой",
+       "lang": "ru"
+      },
+      "x-enum-labels": {
+       "drv": {
+        "key": "demo_gateway.status.fault.drv",
+        "text": "Плагин не запустился",
+        "lang": "ru"
+       }
+      }
+     },
+     "licenseExceeded": {
+      "type": "boolean",
+      "x-label": {
+       "key": "demo_gateway.status.licenseExceeded",
+       "text": "Не хватает лицензии",
+       "lang": "ru"
+      }
      }
     }
    },
@@ -67553,11 +67595,20 @@
    "version": "1",
    "properties": {
     "enabled": true,
+    "short": "1",
     "ip": "192.168.1.200",
     "port": 5060
    },
    "status": {
-    "link": "online"
+    "link": "online",
+    "conditions": [
+     {
+      "type": "Ready",
+      "status": "true",
+      "reason": "Started",
+      "since": "2026-10-29T07:40:00Z"
+     }
+    ]
    }
   },
   {
@@ -67577,6 +67628,91 @@
    },
    "status": {
     "link": "online"
+   }
+  },
+  {
+   "uid": "30000341-0000-4000-8000-000000000000",
+   "kind": "demo_gateway/GATEWAY",
+   "parentId": "20000002-0000-4000-8000-000000000000",
+   "domainId": "10000002-0000-4000-8000-000000000000",
+   "name": "Шлюз вызывных панелей — рампа",
+   "version": "1",
+   "properties": {
+    "enabled": true,
+    "short": "1",
+    "ip": "192.168.2.200",
+    "port": 5060
+   },
+   "status": {
+    "link": "online",
+    "conditions": [
+     {
+      "type": "Ready",
+      "status": "true",
+      "reason": "Started",
+      "since": "2026-10-29T07:40:00Z"
+     }
+    ]
+   }
+  },
+  {
+   "uid": "30000342-0000-4000-8000-000000000000",
+   "kind": "demo_gateway/GATEWAY",
+   "parentId": "20000002-0000-4000-8000-000000000000",
+   "domainId": "10000002-0000-4000-8000-000000000000",
+   "name": "Шлюз вызывных панелей — ворота",
+   "version": "1",
+   "properties": {
+    "enabled": true,
+    "short": "2",
+    "ip": "192.168.2.201",
+    "port": 5060
+   },
+   "status": {
+    "link": "offline",
+    "observed": {
+     "fault": "drv"
+    },
+    "conditions": [
+     {
+      "type": "Ready",
+      "status": "false",
+      "reason": "Failed",
+      "since": "2026-10-29T07:40:00Z",
+      "message": "Порт 5060 уже занят: его слушает «Шлюз вызывных панелей — рампа»",
+      "fields": [
+       "/properties/port"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "uid": "30000343-0000-4000-8000-000000000000",
+   "kind": "demo_gateway/GATEWAY",
+   "parentId": "20000002-0000-4000-8000-000000000000",
+   "domainId": "10000002-0000-4000-8000-000000000000",
+   "name": "Шлюз вызывных панелей — парковка",
+   "version": "1",
+   "properties": {
+    "enabled": true,
+    "short": "3",
+    "ip": "192.168.2.202",
+    "port": 5062
+   },
+   "status": {
+    "link": "unknown",
+    "observed": {
+     "licenseExceeded": true
+    },
+    "conditions": [
+     {
+      "type": "Ready",
+      "status": "false",
+      "reason": "LicenseExceeded",
+      "since": "2026-10-29T07:40:00Z"
+     }
+    ]
    }
   }
  ],
@@ -88767,6 +88903,16 @@
    "total": 32
   },
   {
+   "kind": "plugins",
+   "label": {
+    "key": "license.plugins",
+    "text": "Система плагинов",
+    "lang": "ru"
+   },
+   "used": 3,
+   "total": 5
+  },
+  {
    "kind": "ldap",
    "label": {
     "key": "license.ldap",
@@ -88959,6 +89105,28 @@
        "domainId": "10000002-0000-4000-8000-000000000000",
        "used": 1,
        "limit": null
+      }
+     ]
+    },
+    {
+     "code": "plugins",
+     "label": {
+      "key": "license.plugins",
+      "text": "Система плагинов",
+      "lang": "ru"
+     },
+     "used": 3,
+     "total": 5,
+     "domains": [
+      {
+       "domainId": "10000001-0000-4000-8000-000000000000",
+       "used": 1,
+       "limit": null
+      },
+      {
+       "domainId": "10000002-0000-4000-8000-000000000000",
+       "used": 2,
+       "limit": 2
       }
      ]
     },

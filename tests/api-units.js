@@ -399,6 +399,61 @@
     assert.eq(Object.keys(ping.result), ["rttMs"], "ping — прежний итог");
   }, { needs: ["getKind", "runUnitAction", "createUnits", "patchUnit", "kind:test.unknown"] });
 
+  // Пункт F381: состояние плагина — условие Ready объекта (reason: Started, Disabled, LicenseExceeded, Failed, ServerOffline).
+  // Состояние считает хук демо-плагина, поэтому тест — только для встроенного сервера
+  test("Состояние плагина (F381): Ready говорит, работает ли плагин и почему нет; выключили — лицензию и порт получает другой, устройство под ним без связи; удалили — место свободно; номер при создании ставит сервер", async () => {
+    if (ApiTest.external) return "стенд бэкенда: состояние считает хук встроенного сервера, не проверялось";
+    const env = await makeEnv();
+    const read = (uid) => env.ok("GET", unitPath(uid));
+    const said = async (uid) => {
+      const { link, observed = {}, conditions } = (await read(uid)).status, r = conditions.find((c) => c.type === "Ready");
+      return [r.status, r.reason, link, observed.fault || null, !!observed.licenseExceeded];
+    };
+    const set = async (uid, properties) => assert.status(await env.call("PATCH", unitPath(uid), { properties }, { "If-Match": await env.etag(unitPath(uid)) }), 200, null, "правка плагина");
+    const RUNS = ["true", "Started", "online", null, false], OFF = ["false", "Disabled", "unknown", null, false];
+    const NO_LICENSE = ["false", "LicenseExceeded", "unknown", null, true], FAILED = ["false", "Failed", "offline", "drv", false];
+    const [main, first, second, third] = ofKind(GATEWAY).map((u) => u.uid), panel = ofKind(PANEL)[0].uid;
+    const place = async () => { const l = (await env.list(`/licenses?domainId=${(await read(first)).domainId}`)).find((x) => x.kind === "plugins"); return [l.used, l.total, sorted(l.owners)]; };
+
+    assert.eq([await said(main), await said(first), await said(second), await said(third)], [RUNS, RUNS, FAILED, NO_LICENSE], "набор: работает, работает, порт занят, нет лицензии");
+    const why = (await read(second)).status.conditions.find((c) => c.type === "Ready");
+    assert.ok(why.message.includes((await read(first)).name) && why.fields[0] === "/properties/port", "причина — словами плагина, поле — порт");
+    assert.eq(await place(), [2, 2, sorted([first, second])], "лицензию занимают включённые, которым её дали");
+
+    // Выключить: состояние — в ответе следующего чтения, панель под шлюзом — без связи
+    await set(main, { enabled: false });
+    assert.eq([await said(main), (await read(panel)).status.link], [OFF, "unknown"], "выключен: панель не работает");
+    await set(main, { enabled: true });
+    assert.eq([await said(main), (await read(panel)).status.link], [RUNS, "online"], "включён снова");
+
+    // Место первого получает третий, порт первого — второй
+    await set(first, { enabled: false });
+    assert.eq([await said(first), await said(second), await said(third)], [OFF, RUNS, RUNS], "лицензия и порт перешли");
+    await set(first, { enabled: true });
+    assert.eq([await said(first), await said(second), await said(third)], [NO_LICENSE, RUNS, RUNS], "лицензия остаётся у того, кто её держит");
+    assert.status(await env.call("DELETE", unitPath(second), undefined, { "If-Match": await env.etag(unitPath(second)) }), 204, null, "удалить плагин");
+    assert.eq([await said(first), (await place())[0]], [RUNS, 2], "место удалённого получил первый");
+
+    // Сервер без связи: состояние неизвестно. Номер — следующий свободный на своём сервере
+    const off = units().find((u) => u.kind === "server" && u.domainId && (u.status || {}).link === "offline" && u.properties.allocated);
+    const made = (await env.ok("POST", "/units", { items: [{ kind: GATEWAY, parentId: off.uid, properties: {} }, { kind: GATEWAY, parentId: (await read(main)).parentId, properties: { port: 5070 } }] })).done.map((x) => x.units[0]);
+    assert.eq([(await said(made[0].uid)).slice(0, 3), await said(made[1].uid)], [["unknown", "ServerOffline", "unknown"], RUNS], "сервер без связи — неизвестно; свободный порт — работает");
+    assert.eq(made.map((u) => u.properties.short), ["1", "2"], "номер на своём сервере");
+
+    // Порт — у того, кто его слушает: не запустится тот, кого на этот порт перевели
+    await set(main, { port: 5070 });
+    assert.eq([await said(main), await said(made[1].uid)], [FAILED, RUNS], "порт занят: виноват тот, кого правили");
+    // Пропала связь с сервером: лицензию никто не отдал и не получил, после — всё как было
+    const extra = (await env.ok("POST", "/units", { items: [{ kind: GATEWAY, parentId: (await read(first)).parentId, properties: { port: 5090 } }] })).done[0].units[0].uid;
+    const server = (await read(first)).parentId, link = async (to) => assert.status(await env.call("POST", "/test/events", { type: "unit.link", deviceId: server, online: to }), 200, null, "связь сервера");
+    const before = [await said(first), await said(third), await said(extra)];
+    assert.eq(before, [RUNS, RUNS, NO_LICENSE], "новому лицензии не хватило");
+    await link(false);
+    assert.eq([await said(third), await said(extra), (await place())[0]], [["unknown", "ServerOffline", "unknown", null, false], ["unknown", "ServerOffline", "unknown", null, true], 2], "сервер без связи: лицензии те же");
+    await link(true);
+    assert.eq([await said(first), await said(third), await said(extra)], before, "связь вернулась — всё как было");
+  }, { needs: ["getUnit", "patchUnit", "deleteUnit", "createUnits", "listLicenses"] });
+
   test("/units/{uid}/schema — схема объекта у вида со schemaPerUnit, у остальных — 422", async () => {
     const env = await makeEnv();
     const [a, b] = ofKind("test.perunit");
