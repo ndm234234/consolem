@@ -20,8 +20,8 @@ interface Props {
   cross?: boolean;
   /** Куда встаёт фокус; нет — на первый элемент окна */
   focus?: RefObject<HTMLElement | null>;
-  /** Фокус после закрытия: true — туда, где он был; false — его уже переставили */
-  back?: () => boolean;
+  /** Фокус после закрытия: true — туда, где он был; false — его уже переставили; ref — на этот элемент */
+  back?: (() => boolean) | RefObject<HTMLElement | null>;
   /** Enter не на кнопке */
   onEnter?: () => void;
   foot: ReactNode;

@@ -528,3 +528,34 @@ test("«Выключить» не стирает «Только журнал», 
   await expect.poll(rule).toMatchObject({ enabled: true, logOnly: true });
   expect(await versions()).toBe(before);
 });
+
+test("окна выбора в правиле: фокус в поиске до первого кадра, после закрытия — на кнопке", async ({
+  page,
+  openApp,
+}) => {
+  await openApp();
+  await openRules(page);
+  await row(page, "Сирена по двери").click();
+  const main = page.locator("main");
+  await expect(main.getByRole("heading", { name: "Сирена по двери" })).toBeVisible();
+  // Пока окно открывается, кадров нет: фокус, который ставят со следующим кадром, не придёт, и набранное пропадёт
+  const frames = (on: boolean) =>
+    page.evaluate(`window.frame ??= requestAnimationFrame; window.requestAnimationFrame = ${on ? "frame" : "() => 0"}`);
+  for (const [opener, search] of [
+    [main.locator(".rl-pick").first(), "Поиск областей и устройств"],
+    [main.getByRole("button", { name: "Несколько событий…" }), "Поиск событий"],
+  ] as const) {
+    // С клавиатуры: щелчок в WebKit не ставит фокус на кнопку, и возвращать его некуда
+    await opener.focus();
+    await frames(false);
+    await page.keyboard.press("Enter");
+    const field = page.getByRole("dialog").getByLabel(search);
+    await expect(field).toBeFocused();
+    await page.keyboard.type("вход");
+    await expect(field).toHaveValue("вход");
+    await frames(true);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  }
+});

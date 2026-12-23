@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { RuleTarget, Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useSettled } from "../../../form/export/useOrder";
@@ -18,6 +18,7 @@ import { usePickRows, type WhyNot } from "./pickRows";
 import { ptzOnly } from "../kindMarks";
 import { PickSummary, PickTail } from "./PickSummary";
 import { tokOf, usePick } from "./usePick";
+import { useSearchFocus } from "./useSearchFocus";
 
 interface Props {
   target: RuleTarget | null;
@@ -94,9 +95,7 @@ function PickDialog({
   const [all, setAll] = useState(false);
   const [typed, setTyped] = useState("");
   const q = useSettled(typed.trim().toLowerCase());
-  const search = useRef<HTMLInputElement>(null);
-  // Фокус в поиске сразу, а не после появления окна: ввод сразу после щелчка иначе терялся (68cef2e5)
-  useLayoutEffect(() => search.current?.focus(), []);
+  const { search, back } = useSearchFocus();
   // Как поиск остальных списков: каждое слово — в любом из полей (имя, вид, сервер, путь), раскладка прощается
   const hit = (...texts: string[]) => matches(q, ...texts);
   const fold = (key: string) =>
@@ -115,6 +114,7 @@ function PickDialog({
       className="bbox-pick"
       title={t("rules.target.title", { what: t(`rules.noun.all.${words.noun(kinds)}`) })}
       focus={search}
+      back={back}
       onClose={onClose}
       foot={
         <>
@@ -138,6 +138,7 @@ function PickDialog({
         <div className="rl-pq-row">
           <input
             ref={search}
+            autoFocus
             type="text"
             className="rl-pq"
             placeholder={t(servers ? "rules.target.findServer" : "rules.target.find")}
