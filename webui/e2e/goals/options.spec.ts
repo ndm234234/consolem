@@ -320,12 +320,6 @@ const NOT_HERE: Record<string, string> = {
       .map((x) => [`map${x}`, "страница «Карты»: map-providers.spec.ts"]),
   ),
 };
-/** Ошибки консоли, которые сценарий уже нашёл (docs/tests-reorg.md, Ц-6, часть 2). Консоль должна ошибаться именно
- * так; повела себя верно — ошибку исправили, строку снимите. */
-const KNOWN = {
-  "pwdMinLength · новый пользователь":
-    "мастер берёт прежнюю длину пароля, пока страницу не перезагрузили; сервер такого пользователя потом не принимает",
-};
 /** Опции, которых нет в таблице, и кто их проверяет */
 const ELSEWHERE = ["Язык интерфейса"];
 // ── Состояние сервера ──
@@ -813,14 +807,10 @@ test.describe("опции", () => {
       await settled(api, want, `«${label}» = «${value}»`);
     }
 
+    // Без перезагрузки страницы
     await start();
-    await stillWrong(
-      "pwdMinLength · новый пользователь",
-      async () => (await wizard.innerText()).includes("не короче 12 знаков"),
-      async () => (await wizard.innerText()).includes("не короче 8 знаков"),
-    );
-    await page.reload();
-    await start();
+    await expect(wizard).toContainText("не короче 12 знаков");
+    await expect(wizard).toContainText("без логина внутри");
     const next = wizard.getByRole("button", { name: "Далее" });
     const fill = async (name: string, password: string) => {
       await wizard.getByLabel("Логин").fill(name);
@@ -852,6 +842,8 @@ test.describe("опции", () => {
     await wizard.getByRole("checkbox", { name: new RegExp(`^${role.name}`) }).check();
     await next.click();
     await wizard.getByRole("button", { name: /^В черновик/ }).click();
+    // Уведомления об опциях с «Отменить» ещё висят и закрыли бы кнопку окна
+    await expect(page.locator(".ttu")).toHaveCount(0, { timeout: wait(12_000) });
     await page.getByRole("button", { name: "Применить…" }).click();
     await wizard.getByRole("button", { name: "Применить", exact: true }).click();
     const users = () => api.all<{ login: string; roleIds?: string[] }>("/access/users?limit=1000");
@@ -873,16 +865,6 @@ test.describe("опции", () => {
     await expect(next, "логин отличается от имени роли: дальше можно").toBeEnabled();
   });
 });
-
-/** Известная ошибка: за секунду консоль верно себя не повела и ошибается так, как записано в KNOWN. */
-async function stillWrong(name: keyof typeof KNOWN, right: () => Promise<boolean>, wrong: () => Promise<boolean>) {
-  for (let i = 0; i < 10; i++) {
-    if (await right()) throw new Error(`«${name}» — в KNOWN, а консоль работает верно: снимите строку`);
-    await new Promise((done) => setTimeout(done, wait(100)));
-  }
-  if (!(await wrong())) throw new Error(`«${name}»: консоль ошибается не так, как записано в KNOWN`);
-  test.info().annotations.push({ type: "известная ошибка", description: `${name}: ${KNOWN[name]}` });
-}
 
 /** «Как в первом» у флажка: каждый домен меняет только свой элемент списка, остальные его элементы на месте */
 function alignMember(left: State, f: Field, item: string, first: Unit, online: Unit[]): State {

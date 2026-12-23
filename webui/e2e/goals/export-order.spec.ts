@@ -27,6 +27,8 @@ interface Job {
   state: string;
   request: Tree;
   retryOf?: string;
+  /** С контракта 0.107.0; нет — сервер о пароле не говорит */
+  hasPassword?: boolean;
 }
 const FORMATS = ["mkv", "mp4", "avi", "jpg", "pdf"] as const;
 /** Заказов у формата: признаки-флажки различимы за три, четвёртый — без титров и дополнений */
@@ -77,27 +79,6 @@ const NOT_HERE: Record<string, string> = {
   destination: "облака на стенде нет: destinations — только download",
   "special.player": "плеера нет ни у одного формата стенда",
 };
-
-/** Ошибки консоли, которые сценарий уже нашёл (docs/tests-reorg.md, Ц-6, часть 2). Консоль должна ошибаться именно
- * так; повела себя верно — ошибку исправили, строку снимите. */
-const KNOWN = {
-  "titles · Ещё раз": "заказ был без титров, а «Ещё раз с этими настройками» включает титр «Дата и время»",
-  "password · Повторить неудачные":
-    "у заказа был пароль, а повтор уходит без него: консоль о пароле не спрашивает, новый файл не защищён",
-  "quality.speed=0.5": "скорость меньше 1 стоит в поле, а в заказ не попадает: видео будет с обычной скоростью",
-  "quality.speed=0": "скорость 0 стоит в поле, а в заказ не попадает: видео будет с обычной скоростью",
-  "quality.maxFps=12.6": "в поле 12.6, а в заказе 13",
-  "titles.backgroundAlpha=150": "после 100 в поле остаётся 150, а в заказе 100",
-} as const;
-/** Число, которое при этом уходит в заказ */
-const SENT: Partial<Record<keyof typeof KNOWN, number>> = {
-  "quality.speed=0.5": 1,
-  "quality.speed=0": 1,
-  "quality.maxFps=12.6": 13,
-  "titles.backgroundAlpha=150": 100,
-};
-const known = (name: keyof typeof KNOWN) =>
-  test.info().annotations.push({ type: "известная ошибка", description: `${name}: ${KNOWN[name]}` });
 
 const label = ({ id, label: text }: Named) => text ?? id;
 /** n-й заказ: включён ли признак с этим номером. Коды разные — перепутанные признаки видны; четвёртый заказ — без всех */
@@ -696,6 +677,7 @@ test.describe("заказ экспорта", () => {
       test.setTimeout(wait(120_000));
       const { ref, time, has, orders: all, first, second, detectors, from } = await start(api);
       const orders = all.filter((o) => o.format.id === id);
+      const { passwordRequired } = await api.get<{ passwordRequired: boolean }>("/me/export");
       api.absent(!orders.length, `сервер не выгружает ${id}`);
       if (strict) expect(detectors.length, "у камеры есть детекторы").toBeGreaterThan(2);
       let asked: Tree = {};
@@ -718,7 +700,8 @@ test.describe("заказ экспорта", () => {
             : [],
           name: api.mark("заказ"),
           comment: `Комментарий ${String(i + 1)}: «кавычки», 50 %`,
-          password: has("exportPassword") ? `Пароль-${String(i + 1)}` : "",
+          // Четвёртый заказ — без пароля: напоминать о нём незачем
+          password: has("exportPassword") && (passwordRequired || i % ORDERS < 3) ? `Пароль-${String(i + 1)}` : "",
         };
         const what = `${id}, заказ ${String(i + 1)}`;
         await fillOrder(page, entered, time);
@@ -740,27 +723,29 @@ test.describe("заказ экспорта", () => {
         await finish(page, api, job);
         asked = {};
         await main(page).getByRole("button", { name: "Ещё раз с этими настройками" }).click();
-        const wrong = await expectForm(page, entered, time);
-        const untitled = has("exportTitles") && want["titles"] === null && "titles · Ещё раз" in KNOWN;
-        if (untitled) {
-          expect(wrong, `${what}: «Ещё раз» верно или ошибается иначе — проверьте KNOWN`).toEqual([
-            "«Дата и время»: on, а было off",
-          ]);
-          known("titles · Ещё раз");
-        } else expect(wrong, `${what}: «Ещё раз» — та же форма`).toEqual([]);
-        // Известная ошибка — только в титрах: остальное повтор шлёт как было
-        const same = (x: Tree) => (untitled ? omit(x, "titles") : x);
+        expect(await expectForm(page, entered, time), `${what}: «Ещё раз» — та же форма`).toEqual([]);
+        // Пароля сервер не отдаёт: консоль говорит, что он был, и не забывает о нём молча
+        await tab(page, /^Основное/).click();
+        const { hasPassword } = saved;
+        const lost = main(page).getByText(/прежней выгрузки.* пароль/);
+        if (hasPassword !== undefined) expect(hasPassword, `${what}: признак пароля`).toBe(!!entered.password);
+        if (has("exportPassword") && hasPassword !== false)
+          await expect(lost, `${what}: «Ещё раз» напоминает о пароле`).toBeVisible();
+        else await expect(lost, `${what}: пароля не было`).toBeHidden();
         if (await api.can("checkExport"))
           await expect
-            .poll(() => diff(same(want), same(whole(asked, ref))), { message: `${what}: «Ещё раз» — тот же заказ` })
+            .poll(() => diff(want, whole(asked, ref)), { message: `${what}: «Ещё раз» — тот же заказ` })
             .toEqual([]);
         await main(page).getByRole("button", { name: "Отмена", exact: true }).click();
         await expect(main(page).locator(".exp-cam")).toHaveCount(0);
-        await tab(page, /^Основное/).click();
       }
     });
 
-  test("число вне предела: ошибка у поля или то же число в заказе", async ({ page, api, stand }) => {
+  test("число вне предела: ошибка под полем и закрытая кнопка; годное — то же число в заказе", async ({
+    page,
+    api,
+    stand,
+  }) => {
     test.setTimeout(wait(60_000));
     await api.need("checkExport");
     const { ref, time, has, sound, first, from } = await start(api);
@@ -778,15 +763,15 @@ test.describe("заказ экспорта", () => {
     await enterTime(main(page).getByLabel("Начало", { exact: true }), time(from));
     await enterTime(main(page).getByLabel("Конец", { exact: true }), time(from + 300_000));
     await expect(send(page)).toBeEnabled();
-    const refused = async () => (await main(page).locator(".exp-err").count()) > 0 && !(await send(page).isEnabled());
-    const cases: [at: string, values: string[]][] = [
-      ["special.maxFileMb", ["4001", "0", "10.5"]],
-      ["quality.speed", ["0.5", "0"]],
-      ["quality.maxFps", ["0.4", "12.6"]],
-      ["titles.backgroundAlpha", ["33.5", "100", "0", "150"]],
+    const { maxFileMbMax: most } = ref.limits;
+    const cases: { at: string; good: string[]; bad: string[]; why: string }[] = [
+      { at: "special.maxFileMb", good: ["1"], bad: [String(most + 1), "0", "10.5"], why: `от 1 до ${String(most)}` },
+      { at: "quality.speed", good: ["1.5"], bad: ["0.5", "0"], why: "Ввести 1 или больше" },
+      { at: "quality.maxFps", good: ["12"], bad: ["0.4", "12.6"], why: "Ввести целое число" },
+      { at: "titles.backgroundAlpha", good: ["100", "0"], bad: ["33.5", "150"], why: "от 0 до 100" },
     ];
     const table = fieldsOf(ref);
-    for (const [at, values] of cases) {
+    for (const { at, good, bad, why } of cases) {
       const f = table.find((x) => x.at === at);
       if (!f) throw new Error(`в таблице нет ${at}`);
       if (!usable(f, { has, sound, pair: false })) continue;
@@ -801,23 +786,28 @@ test.describe("заказ экспорта", () => {
         await enter(page, f, text);
         expect(await shown(page, f), `«${f.label}»: «${text}» — вернулось прежнее`).toBe(was);
       }
-      for (const text of values) {
-        // Прежняя ошибка стоит на экране, пока сервер не ответит о новом заказе: каждое число — после годного
-        await enter(page, f, was);
-        await expect.poll(sent, { message: `«${f.label}»: прежнее значение ушло` }).toBe(Number(was));
-        await expect(main(page).locator(".exp-err")).toHaveCount(0);
-        await expect(send(page), `«${f.label}»: прежнее значение годится`).toBeEnabled();
-        if (text === "150") await enter(page, f, "100");
+      const error = main(page).locator(".exp-err");
+      for (const text of good) {
         await enter(page, f, text);
-        const honest = async () => (await refused()) || Number(await shown(page, f)) === sent();
-        const name = `${at}=${text}`;
-        if (name in KNOWN) {
-          // Заказ проверяют через 250 мс после правки
-          await page.waitForTimeout(wait(700));
-          expect(await honest(), `${name} — в KNOWN, а консоль работает верно: снимите строку`).toBe(false);
-          expect(sent(), `${name}: в заказе не то число, что записано в KNOWN`).toBe(SENT[name as keyof typeof KNOWN]);
-          known(name as keyof typeof KNOWN);
-        } else await expect.poll(honest, { message: `«${f.label}» = «${text}»: ошибка или то же число` }).toBe(true);
+        expect(await shown(page, f), `«${f.label}»: в поле — что ввели`).toBe(text);
+        await expect.poll(sent, { message: `«${f.label}» = «${text}»: то же число в заказе` }).toBe(Number(text));
+        await expect(error).toHaveCount(0);
+        await expect(send(page), `«${f.label}» = «${text}» годится`).toBeEnabled();
+      }
+      for (const text of bad) {
+        // Каждое негодное — после годного: ошибка не осталась от прежнего
+        await enter(page, f, was);
+        await expect(error).toHaveCount(0);
+        await enter(page, f, text);
+        expect(await shown(page, f), `«${f.label}»: в поле — что ввели`).toBe(text);
+        await expect(error, `«${f.label}» = «${text}»: одна ошибка`).toHaveCount(1);
+        await expect(error).toContainText(why);
+        // Сервер ответил о том же поле: ошибка по-прежнему одна
+        await expect.poll(sent, { message: `«${f.label}» = «${text}»: число консоль не правит` }).toBe(Number(text));
+        await expect(error).toHaveCount(1);
+        const mark = main(page).getByRole("tab", { name: f.tab }).getByRole("img", { name: "Есть ошибка" });
+        await expect(mark, `«${f.label}» = «${text}»: вкладка с ошибкой отмечена`).toBeVisible();
+        await expect(send(page), `«${f.label}» = «${text}»: заказать нельзя`).toBeDisabled();
       }
       await enter(page, f, was);
       await expect(send(page), `«${f.label}»: прежнее значение снова годится`).toBeEnabled();
@@ -851,12 +841,19 @@ test.describe("заказ экспорта", () => {
     if (!job) throw new Error("заказа нет на сервере");
     const retried = page.waitForRequest((r) => r.url().endsWith(`/exports/${job.id}/retry-failed`));
     await main(page).getByRole("button", { name: "Повторить неудачные" }).click();
-    // Пароля сервер не хранит: консоль должна спросить его снова. Пока она этого не делает — KNOWN
+    if (entered.password) {
+      // Пароля сервер не хранит: консоль говорит, что он был, и спрашивает его снова
+      const ask = page.getByRole("dialog");
+      await expect(ask).toContainText(/пароль/);
+      await ask.getByLabel("Пароль", { exact: true }).fill("Пароль-2");
+      await ask.getByRole("button", { name: "Повторить", exact: true }).click();
+    }
     const body = (await retried).postDataJSON() as Tree | null;
-    expect(body?.["password"], "повтор с паролем — ошибку исправили: снимите строку в KNOWN").toBeUndefined();
-    if (entered.password) known("password · Повторить неудачные");
+    expect(body?.["password"] ?? "", "пароль ушёл с повтором").toBe(entered.password && "Пароль-2");
     const again = async () => (await jobsOf(api)).find((x) => x.retryOf === job.id);
     await expect.poll(again, { message: "на сервере новое задание" }).toBeTruthy();
+    if (job.hasPassword !== undefined)
+      expect((await again())?.hasPassword, "новые файлы тоже под паролем").toBe(!!entered.password);
     expect(diff(wanted(entered, ref), whole((await again())?.request ?? {}, ref)), "заказ тот же").toEqual([]);
     await expect(main(page).getByText("повтор неудачных")).toBeVisible();
   });

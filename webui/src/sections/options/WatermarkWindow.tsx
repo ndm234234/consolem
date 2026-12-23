@@ -33,7 +33,7 @@ export function WatermarkWindow({ onClose }: { onClose: () => void }) {
   const setting = SETTINGS.find((s) => s.id === "sec.watermark");
   const policy = usePolicy();
   const domains = useShownDomains();
-  const save = useSave("sec.watermark");
+  const save = useSave();
   const login = useQuery(meQuery).data?.login ?? "";
   const online = watermarkDomains(domains);
   const read = (d: Unit) => (setting ? valueOf(setting, d, policy) : undefined);

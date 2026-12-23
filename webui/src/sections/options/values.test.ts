@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import type { Setting } from "./settings";
-import { declared, parsePoint, parseRanges, rangeText, unitOf, unitPatch, valueOf } from "./values";
+import { declared, parsePoint, parseRanges, rangeText, relist, unitOf, unitPatch, valueOf } from "./values";
 
 const base = { id: "x", page: "keep", card: "opt.card.meta", label: "opt.metaDays" } as const;
 const days: Setting = {
@@ -92,4 +92,12 @@ test("адреса клиентов — диапазоны контракта", 
   expect(parseRanges("10.0.0.0/33")).toBeNull();
   expect(rangeText({ address: "10.0.0.0", prefix: 8 })).toBe("10.0.0.0/8");
   expect(rangeText({ address: "192.168.1.5", prefix: 32 })).toBe("192.168.1.5");
+});
+
+test("отметки в списке: вторая правка не стирает первую", () => {
+  expect(relist(["a"], ["a", "b"], ["a"])).toEqual(["a", "b"]);
+  expect(relist(["a"], ["a", "c"], ["a", "b"]), "b отметили раньше, она уже на сервере").toEqual(["a", "b", "c"]);
+  expect(relist(["a"], [], ["a", "b"])).toEqual(["b"]);
+  expect(relist(undefined, ["b"], undefined)).toEqual(["b"]);
+  expect(relist(["a"], ["a", "b"], ["a", "b"]), "второй раз не добавляем").toEqual(["a", "b"]);
 });

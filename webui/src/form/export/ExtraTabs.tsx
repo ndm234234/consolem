@@ -4,7 +4,7 @@ import { Icon } from "../../ui/Icon";
 import { Popover } from "../../ui/Popover";
 import { Card, Check, Errors, Line, NumberInput, Select } from "./fields";
 import { PopoverFoot } from "./PopoverFoot";
-import { formatOf } from "./order";
+import { formatOf, NUMBERS, tabOfField } from "./order";
 import type { Ordering } from "./useOrder";
 
 interface Props {
@@ -66,7 +66,7 @@ export function QualityTab({ ordering }: Props) {
         />
       </Line>
       {frame && <p className="sub">{t("exp.frameQualityNote")}</p>}
-      <Errors ordering={ordering} list={errorsAt("/quality")} />
+      <Errors ordering={ordering} list={errorsAt("/quality").filter((e) => tabOfField(e.field) === "quality")} />
     </Card>
   );
 }
@@ -110,7 +110,7 @@ export function SpecialTab({ ordering }: Props) {
           <p className="sub">{t("exp.audioNote")}</p>
         </>
       )}
-      <Line label={t("exp.maxFile")}>
+      <Line label={t("exp.maxFile")} error={<Errors ordering={ordering} list={errorsAt(NUMBERS.maxFile)} />}>
         <NumberInput
           label={t("exp.maxFile")}
           value={order.maxFileMb}
@@ -121,7 +121,11 @@ export function SpecialTab({ ordering }: Props) {
       </Line>
       {feature("exportTranscode") && (
         <>
-          <Line label={t("exp.maxFps")} help={t("exp.maxFpsNote")}>
+          <Line
+            label={t("exp.maxFps")}
+            help={t("exp.maxFpsNote")}
+            error={<Errors ordering={ordering} list={errorsAt(NUMBERS.maxFps)} />}
+          >
             <NumberInput
               label={t("exp.maxFps")}
               value={order.maxFps}
@@ -130,7 +134,7 @@ export function SpecialTab({ ordering }: Props) {
               }}
             />
           </Line>
-          <Line label={t("exp.speed")}>
+          <Line label={t("exp.speed")} error={<Errors ordering={ordering} list={errorsAt(NUMBERS.speed)} />}>
             <NumberInput
               label={t("exp.speed")}
               value={order.speed}
@@ -141,7 +145,7 @@ export function SpecialTab({ ordering }: Props) {
           </Line>
         </>
       )}
-      <Errors ordering={ordering} list={[...errorsAt("/special"), ...errorsAt("/quality")]} />
+      <Errors ordering={ordering} list={errorsAt("/special").filter((e) => e.field !== NUMBERS.maxFile)} />
     </Card>
   );
 }

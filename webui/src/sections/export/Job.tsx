@@ -10,7 +10,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { dropExport, isRunning, upsertExport } from "../../form/export/exports";
 import { Card } from "../../form/export/fields";
-import { fromRequest } from "../../form/export/order";
+import { fromRequest, hadPassword } from "../../form/export/order";
 import { useSizeText } from "../../form/export/words";
 import { Button } from "../../ui/Button";
 import { Confirm } from "../../ui/Confirm";
@@ -138,7 +138,7 @@ interface ActionsProps {
 }
 function Actions({ job, reference, title }: ActionsProps) {
   const t = useT();
-  const { can } = useSystem();
+  const { can, feature } = useSystem();
   const problem = useProblemText();
   const client = useQueryClient();
   const go = useNav((s) => s.go);
@@ -184,7 +184,10 @@ function Actions({ job, reference, title }: ActionsProps) {
         <Button
           small
           onClick={() => {
-            startDraft(fromRequest(job.request, t("exp.againFrom"), reference, Date.now()));
+            startDraft({
+              ...fromRequest(job.request, t("exp.againFrom"), reference, Date.now()),
+              hadPassword: hadPassword(job, feature),
+            });
             go({ app: "exp" });
           }}
         >

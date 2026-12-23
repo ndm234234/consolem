@@ -1,10 +1,12 @@
 import { inputMs, wallIso } from "../../core/zone";
 import type {
+  Export,
   ExportCamera,
   ExportCreate,
   ExportQuality,
   ExportReference,
   ExportCreateSpecial,
+  Problem,
 } from "../../core/api/gen/contract.schemas";
 
 type Titles = NonNullable<ExportCreate["titles"]>;
@@ -13,6 +15,8 @@ export interface Period {
   from: number;
   to: number;
 }
+/** unknown — система о пароле не говорит (Export.hasPassword — с 0.107.0) */
+export type HadPassword = "yes" | "no" | "unknown";
 /** Заказ выгрузки, пока его заполняют. */
 export interface Order {
   live: boolean;
@@ -26,6 +30,8 @@ export interface Order {
   /** null — имя даёт сервер */
   name: string | null;
   password: string;
+  /** У прежней выгрузки, по которой заказ собран, был пароль: его вводят снова */
+  hadPassword: HadPassword;
   comment: string;
   supervisor: { login: string; password: string };
   codec: string;
@@ -93,6 +99,7 @@ export function newOrder(start: OrderStart, { limits, fonts }: ExportReference, 
     single: true,
     name: null,
     ...NO_SECRETS,
+    hadPassword: "no",
     comment: "",
     codec: "source",
     compression: "default",
@@ -144,8 +151,8 @@ export function toRequest(order: Order, reference: ExportReference, has: Has): E
         ...(!frame && order.codec !== "source" && format?.codecs.includes(order.codec) && { codec: order.codec }),
         ...(!frame && order.compression !== "default" && { compression: order.compression }),
         ...(!frame && order.fpsDivisor > 1 && { fpsDivisor: order.fpsDivisor }),
-        ...(!frame && order.maxFps > 0 && { maxFps: Math.round(order.maxFps) }),
-        ...(!frame && order.speed > 1 && { speed: order.speed }),
+        ...(!frame && order.maxFps > 0 && { maxFps: order.maxFps }),
+        ...(!frame && order.speed !== 1 && { speed: order.speed }),
         ...(order.resolution !== "source" && { resolution: order.resolution }),
       }
     : {};
@@ -186,7 +193,7 @@ export function toRequest(order: Order, reference: ExportReference, has: Has): E
           fields: [...order.titles],
           color: order.color,
           background: order.background,
-          backgroundAlpha: Math.max(0, Math.min(100, order.alpha)),
+          backgroundAlpha: order.alpha,
           overlay: soft ? order.overlay : "burned",
           ...(order.font && { font: order.font }),
           ...(order.eventTitles &&
@@ -196,6 +203,35 @@ export function toRequest(order: Order, reference: ExportReference, has: Has): E
         },
       }),
   };
+}
+
+const MAX_FPS = "/quality/maxFps";
+const SPEED = "/quality/speed";
+const MAX_FILE = "/special/maxFileMb";
+const ALPHA = "/titles/backgroundAlpha";
+/** Поля с числом: ошибка стоит под самим полем */
+export const NUMBERS = { maxFps: MAX_FPS, speed: SPEED, maxFile: MAX_FILE, alpha: ALPHA } as const;
+
+/** Числа заказа, которых контракт не примет. Консоль их не правит: человек видит ошибку у поля. */
+export function numberProblems(order: Order, reference: ExportReference, has: Has): Problem[] {
+  const { quality, special } = toRequest(order, reference, has);
+  const { maxFileMbMax } = reference.limits;
+  const whole = (n: number, min: number, max = Infinity) => Number.isInteger(n) && n >= min && n <= max;
+  const wrong = (field: string, ok: boolean): Problem[] =>
+    ok ? [] : [{ code: "VALIDATION_FAILED", message: "", field, params: { max: maxFileMbMax } }];
+  return [
+    ...wrong(MAX_FILE, special?.maxFileMb === undefined || whole(special.maxFileMb, 1, maxFileMbMax)),
+    ...wrong(MAX_FPS, quality?.maxFps === undefined || whole(quality.maxFps, 1)),
+    ...wrong(SPEED, quality?.speed === undefined || (Number.isFinite(quality.speed) && quality.speed >= 1)),
+    // Титров в заказе может и не быть, но поле на экране открыто: негодное число в нём видно сразу
+    ...wrong(ALPHA, !has("exportTitles") || whole(order.alpha, 0, 100)),
+  ];
+}
+
+/** Был ли у выгрузки пароль. Самого пароля сервер не отдаёт. */
+export function hadPassword({ hasPassword, enforced }: Export, has: Has): HadPassword {
+  if (hasPassword || enforced?.password) return "yes";
+  return hasPassword === false || !has("exportPassword") ? "no" : "unknown";
 }
 
 /** Заказ по прежнему запросу. Пароля сервер не отдаёт. */
@@ -230,7 +266,7 @@ export function fromRequest(request: ExportCreate, origin: string, reference: Ex
     detectorIds: highlight.detectorIds ?? [],
     bookmarks: highlight.bookmarks ?? false,
     privacy: request.privacy?.mode ?? "none",
-    titles: titles?.fields ?? (titles ? [] : start.titles),
+    titles: titles?.fields ?? [],
     font: family !== undefined && size !== undefined ? { family, size } : start.font,
     color: titles?.color ?? start.color,
     background: titles?.background ?? start.background,
@@ -259,6 +295,7 @@ export function parseTime(text: string): number | null {
 export type TabId = "main" | "quality" | "special" | "highlight" | "privacy" | "titles";
 /** Вкладка поля, на котором ошибка. Поле — JSON Pointer по телу запроса. */
 export function tabOfField(field = ""): TabId {
+  if (field === MAX_FPS || field === SPEED) return "special";
   const root = field.split("/")[1];
   switch (root) {
     case "quality":

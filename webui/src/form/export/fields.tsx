@@ -23,11 +23,14 @@ export function Card({ title, note, children }: { title: string; note?: string; 
 export function Line({
   label,
   help,
+  error,
   off = false,
   children,
 }: {
   label: string;
   help?: string;
+  /** Ошибка поля — в его же строке: под чертой её приняли бы за ошибку соседа */
+  error?: ReactNode;
   off?: boolean;
   children: ReactNode;
 }) {
@@ -36,6 +39,7 @@ export function Line({
       <div>
         {label}
         {help && <small>{help}</small>}
+        {error}
       </div>
       {children}
     </div>

@@ -5,6 +5,14 @@ import type { Setting } from "./settings";
 
 export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
+/** Отметки в списке: человек видел shown и сделал wanted, а на сервере уже now — меняем только то, что он отметил и снял. */
+export function relist(shown: unknown, wanted: unknown, now: unknown): unknown[] {
+  const [seen, next, current] = [listOf(shown), listOf(wanted), listOf(now)];
+  const kept = current.filter((v) => next.includes(v) || !seen.includes(v));
+  return [...kept, ...next.filter((v) => !seen.includes(v) && !kept.includes(v))];
+}
+
 const dig = (from: unknown, path: readonly string[]): unknown =>
   path.reduce<unknown>((v, key) => (isRecord(v) ? v[key] : undefined), from);
 

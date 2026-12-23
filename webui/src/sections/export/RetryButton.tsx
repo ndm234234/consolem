@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { getExportGrant, retryExport } from "../../core/api/gen/contract";
-import type { Export, RetryExportBody } from "../../core/api/gen/contract.schemas";
+import type { Export, ExportGrant, RetryExportBody } from "../../core/api/gen/contract.schemas";
 import { ApiError } from "../../core/api/problem";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
@@ -9,20 +9,27 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { upsertExport } from "../../form/export/exports";
 import { Labelled } from "../../form/export/fields";
+import { hadPassword } from "../../form/export/order";
 import { useErrorText } from "../../form/export/useErrorText";
 import { Button } from "../../ui/Button";
 import { Confirm } from "../../ui/Confirm";
 import { toast } from "../../ui/toasts";
 
+const WHY = {
+  required: "exp.retryPassword.required",
+  yes: "exp.retryPassword.yes",
+  unknown: "exp.retryPassword.unknown",
+} as const;
 interface Needs {
-  password: boolean;
+  /** Почему спрашиваем пароль; null — не спрашиваем */
+  password: keyof typeof WHY | null;
   supervisor: boolean;
 }
 
 /** Повторить неудачные части. Пароль и супервизора сервер не хранит, поэтому их спрашивают снова. */
 export function RetryButton({ job }: { job: Export }) {
   const t = useT();
-  const { can } = useSystem();
+  const { can, feature } = useSystem();
   const client = useQueryClient();
   const go = useNav((s) => s.go);
   const problemText = useProblemText();
@@ -30,18 +37,24 @@ export function RetryButton({ job }: { job: Export }) {
   const [ask, setAsk] = useState<Needs | null>(null);
   const [password, setPassword] = useState("");
   const [supervisor, setSupervisor] = useState({ login: "", password: "" });
+  const first = useRef<HTMLInputElement>(null);
+  const whyPassword = (grant: ExportGrant | null): Needs["password"] => {
+    // Маски, которая обязательна, система не делает: пароль повтору не поможет
+    if (grant?.privacyForced && grant.refusal !== undefined) return null;
+    if (grant ? grant.passwordRequired : job.enforced?.password) return "required";
+    const had = hadPassword(job, feature);
+    return had === "no" ? null : had;
+  };
   const retry = useMutation({
     mutationFn: async (body: RetryExportBody | null) => {
       if (!body) {
         const ids = job.parts.filter((p) => p.state === "fail" || p.state === "cancel").map((p) => p.uid);
         const grant = can("getExportGrant") ? await getExportGrant({ ids: [...new Set(ids)].join(",") }) : null;
-        const needs = {
-          password:
-            !(grant?.privacyForced && grant.refusal !== undefined) &&
-            (grant?.passwordRequired === true || job.enforced?.password === true),
+        const needs: Needs = {
+          password: whyPassword(grant),
           supervisor: grant?.supervisorRequired === true || job.supervisedBy !== undefined,
         };
-        if (needs.password || needs.supervisor) {
+        if (needs.password !== null || needs.supervisor) {
           setAsk(needs);
           return null;
         }
@@ -59,7 +72,7 @@ export function RetryButton({ job }: { job: Export }) {
       const field = problem?.field;
       if (field === "/supervisor" || field === "/password")
         setAsk((was) => ({
-          password: field === "/password" || !!was?.password,
+          password: field === "/password" ? "required" : (was?.password ?? null),
           supervisor: field === "/supervisor" || !!was?.supervisor,
         }));
     },
@@ -79,6 +92,7 @@ export function RetryButton({ job }: { job: Export }) {
         <Confirm
           title={t("exp.retry")}
           action={t("common.retry")}
+          focus={first}
           onConfirm={() => {
             const { login, password: secret } = supervisor;
             retry.mutate({ ...(password && { password }), ...(login && secret && { supervisor }) });
@@ -87,10 +101,12 @@ export function RetryButton({ job }: { job: Export }) {
             setAsk(null);
           }}
         >
+          {ask.password && <p>{t(WHY[ask.password])}</p>}
           {ask.password && (
             <Labelled label={t("exp.password")}>
               {(id) => (
                 <input
+                  ref={first}
                   id={id}
                   type="password"
                   autoComplete="new-password"
@@ -107,6 +123,7 @@ export function RetryButton({ job }: { job: Export }) {
               <Labelled key={field} label={t(field === "login" ? "exp.supervisorLogin" : "exp.supervisorPassword")}>
                 {(id) => (
                   <input
+                    ref={field === "login" && !ask.password ? first : undefined}
                     id={id}
                     type={field === "login" ? "text" : "password"}
                     autoComplete="off"

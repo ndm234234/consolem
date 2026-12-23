@@ -9,7 +9,7 @@ import { useProblemText } from "../../core/i18n/useProblemText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { toast } from "../../ui/toasts";
 import { upsertExport } from "./exports";
-import { isFrame, NO_REFERENCE, tabOfField, toRequest, type Order, type TabId } from "./order";
+import { isFrame, NO_REFERENCE, numberProblems, tabOfField, toRequest, type Order, type TabId } from "./order";
 import { useErrorText } from "./useErrorText";
 
 const PAUSE = 250;
@@ -142,8 +142,11 @@ export function useOrder({ order, tabName, reference, onChange, onDone }: Option
     },
   });
 
-  const errors: Problem[] =
+  const answered: Problem[] =
     rejected?.order === order ? [rejected.problem] : order.cameras.length ? (check?.errors ?? []) : [];
+  // О числе консоль говорит сразу и точнее сервера: он назвал бы то же поле ещё раз
+  const numbers = numberProblems(order, reference, feature);
+  const errors = [...numbers, ...answered.filter((e) => !numbers.some((n) => n.field === e.field))];
   const noName = order.name?.trim() === "";
   return {
     order,

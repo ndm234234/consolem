@@ -269,6 +269,26 @@
     assert.ok(!("password" in again.body.request), "пароля в новом задании нет");
   }, { needs: ["createExport", "retryExport", "getExport", "feature:exportMultiCamera", "feature:exportPassword"] });
 
+  test("hasPassword (0.107.0): задание говорит, был ли пароль; повтор без пароля проходит и отвечает false, с паролем — true", async () => {
+    const env = await makeEnv({ fixturePatch: { stand: { exportFail: { [cam2.id]: "unreachable" } } } });
+    const cameras = [{ uid: cam.id }, { uid: cam2.id }];
+    const plain = await env.ok("POST", "/exports", video(env, { cameras }));
+    // Поле необязательное: система вправе его не отдавать
+    if (plain.hasPassword === undefined) return;
+    assert.eq(plain.hasPassword, false, "без пароля");
+    const x = await env.ok("POST", "/exports", video(env, { cameras, password: "секрет-1" }));
+    assert.eq(x.hasPassword, true, "с паролем");
+    const end = await done(env, x.id);
+    assert.eq([end.hasPassword, "password" in end.request], [true, false], "признак есть, самого пароля нет");
+    assert.eq((await env.ok("GET", "/exports")).items.find((j) => j.id === x.id).hasPassword, true, "признак и в списке");
+    const open = await env.call("POST", `/exports/${x.id}/retry-failed`, {});
+    assert.status(open, 202);
+    assert.eq([open.body.retryOf, open.body.hasPassword], [x.id, false], "повтор без пароля, как раньше");
+    const closed = await env.call("POST", `/exports/${x.id}/retry-failed`, { password: "секрет-2" });
+    assert.status(closed, 202);
+    assert.eq([closed.body.retryOf, closed.body.hasPassword], [x.id, true], "повтор с паролем");
+  }, { needs: ["createExport", "retryExport", "getExport", "listExports", "feature:exportMultiCamera", "feature:exportPassword"] });
+
   test("Надзор: без supervisor — 403 SUPERVISOR_REQUIRED, чужой пароль и сам автор — SUPERVISOR_REJECTED, верный — 202 и supervisedBy; в проверке те же коды; от accessSupervision не зависит", async () => {
     const noFeature = { reference: { capabilities: { features: FX.reference.capabilities.features.filter((f) => f !== "accessSupervision") } } };
     const stand = { exportGrant: { supervisorRequired: true }, exportSupervisor: { login: "boss", password: "верный" } };

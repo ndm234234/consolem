@@ -1,5 +1,5 @@
 import type { InfiniteData, Query, QueryClient, QueryFilters } from "@tanstack/react-query";
-import type { GetTreeChildren200, Me, StreamMessage, TreeNode, Unit } from "../api/gen/contract.schemas";
+import type { AccessPolicy, GetTreeChildren200, Me, StreamMessage, TreeNode, Unit } from "../api/gen/contract.schemas";
 import { noteClosed } from "./closedPrompts";
 import { countsTouched } from "./liveCounts";
 import { createPacedReads, groupNews, isGroup } from "./liveGroups";
@@ -83,6 +83,11 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
     for (const kind of ["access", "accessKeys"])
       if (batch.some((m) => m.type === "entity.changed" && m.kind === kind))
         void client.invalidateQueries({ queryKey: [kind] });
+
+    // Длину и сложность пароля показывает и справочник. Своя правка политики уже пришла ответом
+    const policy = batch.findLast((m) => m.type === "entity.changed" && m.kind === "accessPolicy");
+    if (policy && client.getQueryData<AccessPolicy>(["access", "policy"])?.version !== policy.version)
+      for (const queryKey of [["access", "policy"], ["reference"]]) void client.invalidateQueries({ queryKey });
 
     const servers = homes.changedIn(batch);
     const branches = new Set<string>();

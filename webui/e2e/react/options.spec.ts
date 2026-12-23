@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
@@ -5,8 +6,11 @@ test.use({ ui: "new" });
 interface Domain {
   uid: string;
   name: string;
+  status?: { link?: string };
   properties: {
     keep?: { eventsDays?: number };
+    alarm?: { domainEvents?: string[] };
+    ntp?: { server?: string | null };
     export?: { orientation?: string; fontSize?: number; blocks?: unknown };
   };
 }
@@ -53,6 +57,147 @@ test("опция домена пишется во все показанные д
   await expect(page.getByText("разные значения")).toBeVisible();
   await page.getByRole("button", { name: "Всем доменам как в «Домен 1»" }).click();
   await expect(page.getByText("разные значения")).toBeHidden();
+});
+
+/** Сервер отвечает медленно: домены меняются по одному, события о них приходят между ответами. */
+async function slowServer(page: Page, ms: number) {
+  const seen = { patched: 0 };
+  await page.route(/\/units\/[^/]+$/, async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    const response = await route.fetch();
+    await new Promise((done) => setTimeout(done, ms));
+    seen.patched += 1;
+    return route.fulfill({ response });
+  });
+  return seen;
+}
+/** Сколько полей было на странице у строки за всё время: `window.seen`. */
+const watchFields = (label: string) => `{
+  const count = () => {
+    const row = [...document.querySelectorAll(".op-row")].find((r) => r.textContent.includes("${label}"));
+    return row ? row.querySelectorAll("input[type=number]").length : null;
+  };
+  window.seen = [count()];
+  new MutationObserver(() => {
+    const now = count();
+    if (now !== null && now !== window.seen.at(-1)) window.seen.push(now);
+  }).observe(document.body, { subtree: true, childList: true });
+}`;
+
+test("опция трёх доменов меняется на экране один раз", async ({ page, openApp }) => {
+  await openApp("#opt=keep");
+  const field = page.locator(".op-row").filter({ hasText: "Хранить события" }).locator("input[type=number]");
+  await expect(field).toHaveValue("90");
+  const server = await slowServer(page, 700);
+  await page.evaluate(watchFields("Хранить события"));
+  await field.fill("60");
+  await field.press("Enter");
+  // Ушли и вернулись посреди записи: строка та же
+  await expect.poll(() => server.patched, { intervals: [20] }).toBeGreaterThan(0);
+  await page.locator("#aside").getByText("Время", { exact: true }).click();
+  await page.locator("#aside").getByText("Хранение данных", { exact: true }).click();
+  await expect(field).toHaveValue("90");
+  await expect(page.getByText(/^Хранить события: 60/)).toBeVisible();
+  expect(server.patched, "запись — в несколько доменов").toBeGreaterThan(1);
+  await expect(field).toHaveValue("60");
+  expect(await page.evaluate("window.seen"), "поля на каждый домен не появлялись").toEqual([1]);
+});
+
+test("вторая правка, пока идёт первая, не теряется", async ({ page, openApp, stand }) => {
+  const domains = async () =>
+    ((await (await fetch(`${stand.url}/units?kind=domain`)).json()) as { items: Domain[] }).items.filter(
+      (d) => d.status?.link !== "offline",
+    );
+  await openApp("#opt=keep");
+  await slowServer(page, 250);
+  const field = page.locator(".op-row").filter({ hasText: "Хранить события" }).locator("input[type=number]");
+  const put = async (days: string) => {
+    await field.fill(days);
+    await field.press("Enter");
+  };
+  const done = (days: string) => page.locator(".ttu").filter({ hasText: `Хранить события: ${days}` });
+  const days = async () => [...new Set((await domains()).map((d) => d.properties.keep?.eventsDays))];
+  // Вернули прежнее число, пока новое ещё пишется
+  await put("60");
+  await put("90");
+  await expect(done("90")).toBeVisible();
+  expect(await days()).toEqual([90]);
+  // «Отменить» у второй правки возвращает первую, а не то, что было до обеих
+  await put("50");
+  await put("45");
+  await done("45").getByRole("button", { name: "Отменить" }).click();
+  await expect.poll(days).toEqual([50]);
+
+  await page.locator("#aside").getByText("Обработка тревог", { exact: true }).click();
+  const events = page.locator(".op-row").filter({ hasText: "События, которые поднимают тревогу" }).locator(".pf-chip");
+  const free = events.and(page.locator("[aria-pressed=false]"));
+  const [first, second] = [await free.nth(0).innerText(), await free.nth(1).innerText()];
+  await events.filter({ hasText: first }).click();
+  await events.filter({ hasText: second }).click();
+  await expect(events.filter({ hasText: first })).toHaveAttribute("aria-pressed", "true");
+  await expect(events.filter({ hasText: second })).toHaveAttribute("aria-pressed", "true");
+  expect(new Set((await domains()).map((d) => d.properties.alarm?.domainEvents?.length))).toEqual(new Set([2]));
+});
+
+test("у первого домена значения нет: «Всем доменам как в…» снимает его у остальных, «Отменить» возвращает", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const read = async () =>
+    ((await (await fetch(`${stand.url}/units?kind=domain`)).json()) as { items: (Domain & { version: string })[] })
+      .items;
+  const servers = async () =>
+    (await read()).filter((d) => d.status?.link !== "offline").map((d) => d.properties.ntp?.server ?? null);
+  // openApp начинает с чистого набора, поэтому значение снимаем после него
+  await openApp("#opt=ntp");
+  const first = (await read()).find((d) => d.name === "Домен 1");
+  if (!first) throw new Error("В наборе нет «Домена 1»");
+  const answer = await fetch(`${stand.url}/units/${first.uid}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/merge-patch+json", "If-Match": `"${first.version}"` },
+    body: JSON.stringify({ properties: { ntp: { server: null } } }),
+  });
+  expect(answer.status).toBe(200);
+  const before = await servers();
+  expect(before).toContain(null);
+  expect(before.filter(Boolean).length, "у других доменов значение есть").toBeGreaterThan(1);
+
+  const row = page.locator(".op-row").filter({ hasText: "Сервер времени" });
+  await row.getByRole("button", { name: `Всем доменам как в «${first.name}»` }).click();
+  await expect.poll(servers).toEqual(before.map(() => null));
+  await expect(row).not.toContainText("разные значения");
+  await page.getByRole("button", { name: "Отменить" }).click();
+  await expect.poll(servers).toEqual(before);
+  await expect(row).toContainText("разные значения");
+});
+
+test("длина пароля: окно пароля показывает новую сразу, и когда её сменил другой человек", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp("#opt=sec");
+  const field = page.locator(".op-page input[type=number]").first();
+  await expect(field).toHaveValue("8");
+  await field.fill("12");
+  await field.press("Enter");
+  await expect(page.getByText(/^Длина пароля, не меньше: 12/)).toBeVisible();
+  await page.getByRole("tab", { name: "Права", exact: true }).click();
+  const tree = page.getByRole("tree", { name: "Права" });
+  await tree.getByRole("treeitem").filter({ hasText: "Пользователи" }).first().click();
+  await page.getByRole("button", { name: "Пользователь", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("не короче 12 знаков");
+
+  const policy = (await (await fetch(`${stand.url}/access/policy`)).json()) as { version: string };
+  const answer = await fetch(`${stand.url}/access/policy`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/merge-patch+json", "If-Match": `"${policy.version}"` },
+    body: JSON.stringify({ pwdMinLength: 10 }),
+  });
+  expect(answer.status).toBe(200);
+  await expect(dialog).toContainText("не короче 10 знаков");
 });
 
 test("опция находится в общем поиске", async ({ page, openApp }) => {

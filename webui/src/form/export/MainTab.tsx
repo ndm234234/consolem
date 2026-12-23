@@ -7,9 +7,17 @@ import { Periods } from "./Periods";
 import type { Ordering } from "./useOrder";
 
 export function MainTab({ ordering }: { ordering: Ordering }) {
+  const t = useT();
   const { order, grant, errorsAt } = ordering;
+  const takesPassword = useTakesPassword(ordering);
   return (
     <>
+      {/* Наверху: до поля «Пароль» на небольшом экране надо прокрутить, а кнопка заказа видна сразу */}
+      {order.hadPassword !== "no" && takesPassword && (
+        <div className="nt bk-warn" style={{ marginBlock: "0 12px" }}>
+          {t(order.hadPassword === "yes" ? "exp.hadPassword" : "exp.hadPassword.unknown")}
+        </div>
+      )}
       <Cameras ordering={ordering} />
       {!order.live && <Periods ordering={ordering} />}
       <FileCard ordering={ordering} />
@@ -18,6 +26,18 @@ export function MainTab({ ordering }: { ordering: Ordering }) {
         <Supervisor ordering={ordering} />
       )}
     </>
+  );
+}
+
+/** Файл этого заказа можно закрыть паролем. */
+function useTakesPassword({ order, reference, grant }: Ordering): boolean {
+  const { feature } = useSystem();
+  const format = formatOf(order, reference);
+  return (
+    feature("exportPassword") &&
+    !!format &&
+    format.password !== "none" &&
+    !(grant?.privacyForced && grant.refusal !== undefined)
   );
 }
 
@@ -35,11 +55,7 @@ function FileCard({ ordering }: { ordering: Ordering }) {
   const files = order.cameras.length > 1 && !(glue && order.single) ? (check?.files ?? []) : [];
   const ownName = check?.files[0]?.name.replace(/\.[^.]+$/, "") ?? "";
   const passwordErrors = errorsAt("/password");
-  const hasPassword =
-    feature("exportPassword") &&
-    format &&
-    format.password !== "none" &&
-    !(grant?.privacyForced && grant.refusal !== undefined);
+  const hasPassword = useTakesPassword(ordering);
   return (
     <Card title={t("exp.file")}>
       <div className="g">
@@ -134,7 +150,7 @@ function FileCard({ ordering }: { ordering: Ordering }) {
                   <Errors ordering={ordering} list={passwordErrors} />
                 ) : (
                   <p className="sub">
-                    {t(order.password && format.password === "zip" ? "exp.zipNote" : "exp.passwordNote")}
+                    {t(order.password && format?.password === "zip" ? "exp.zipNote" : "exp.passwordNote")}
                   </p>
                 )}
               </>

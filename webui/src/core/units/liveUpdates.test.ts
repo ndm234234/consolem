@@ -602,6 +602,20 @@ describe("события потока", () => {
     expect(client.getQueryState(other)?.isInvalidated).toBe(false);
   });
 
+  test("политику паролей изменил другой: перечитать её и справочник; своя правка уже пришла ответом", async () => {
+    const { client, live } = setup(["c1"]);
+    const keys = [["access", "policy"], ["reference"]];
+    const stale = () => keys.map((key) => client.getQueryState(key)?.isInvalidated);
+    client.setQueryData(["access", "policy"], { version: "v2" });
+    client.setQueryData(["reference"], {});
+    live.push(event("entity.changed", { kind: "accessPolicy", version: "v2" }));
+    await vi.runAllTimersAsync();
+    expect(stale()).toEqual([false, false]);
+    live.push(event("entity.changed", { kind: "accessPolicy", version: "v3" }));
+    await vi.runAllTimersAsync();
+    expect(stale()).toEqual([true, true]);
+  });
+
   test("stream.reset перечитывает открытое", async () => {
     const { client, key, live } = setup(["c1"]);
     live.push(event("stream.reset"));

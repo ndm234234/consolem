@@ -145,7 +145,43 @@ test("убрали камеру — её детекторов в заказе н
   await expect(page.getByRole("button", { name: "Выбрать детекторы" })).toBeVisible();
 });
 
-// Второй человек и пароль по политике: права задаёт стенд, поэтому это не сценарий цели (e2e/goals)
+test("сервер не говорит, был ли пароль: консоль спрашивает о нём и в повторе, и в «Ещё раз»", async ({
+  page,
+  openApp,
+}) => {
+  // Сервер до контракта 0.107.0: признака hasPassword нет
+  const strip = (x: unknown): unknown =>
+    Array.isArray(x)
+      ? x.map(strip)
+      : x && typeof x === "object"
+        ? Object.fromEntries(
+            Object.entries(x)
+              .filter(([key]) => key !== "hasPassword")
+              .map(([key, value]) => [key, strip(value)]),
+          )
+        : x;
+  await page.route(/\/exports(\?|\/|$)/, async (route) => {
+    const response = await route.fetch();
+    const text = await response.text();
+    return route.fulfill({ response, body: text && JSON.stringify(strip(JSON.parse(text))) });
+  });
+  await openApp();
+  await order(page, 1);
+  await go(page).click();
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: "Отменить", exact: true }).click();
+  await main.getByRole("button", { name: "Повторить неудачные" }).click();
+  const ask = page.getByRole("dialog");
+  await expect(ask).toContainText("Сервер не сообщает, был ли у этой выгрузки пароль");
+  await expect(ask.getByLabel("Пароль", { exact: true })).toBeFocused();
+  await ask.getByRole("button", { name: "Отменить", exact: true }).click();
+  await main.getByRole("button", { name: "Ещё раз с этими настройками" }).click();
+  await expect(main).toContainText("Сервер не сообщает, был ли у прежней выгрузки пароль");
+  await main.getByRole("button", { name: "Отмена", exact: true }).click();
+  await expect(main).not.toContainText("Сервер не сообщает");
+});
+
+// Права задаёт стенд, поэтому это не сценарий цели (e2e/goals)
 test("второй человек и пароль по политике: в заказе и в повторе неудачных", async ({ page, openApp, stand }) => {
   await openApp();
   const { items } = (await (await fetch(`${stand.url}/units?implements=vms.camera/1&limit=200`)).json()) as {

@@ -8,7 +8,7 @@ import { Control } from "./Controls";
 import { EXTRAS } from "./extras";
 import { OptionRow } from "./OptionRow";
 import { SETTINGS, type Setting } from "./settings";
-import { isOffline, usePolicy, useSave, useSaving, useShownDomains } from "./useSettings";
+import { isOffline, usePolicy, useRowDomains, useSave, useSaving } from "./useSettings";
 import { useSettingText } from "./useSettingText";
 import { same, valueOf } from "./values";
 
@@ -18,8 +18,8 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
   const { can } = useSystem();
   const textOf = useSettingText();
   const policy = usePolicy();
-  const domains = useShownDomains();
-  const save = useSave(setting.id);
+  const domains = useRowDomains(setting.id);
+  const save = useSave();
   const saving = useSaving(setting.id);
   const online = domains.filter((d) => !isOffline(d));
   const offline = domains.filter(isOffline);
@@ -93,6 +93,7 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
                 setting={setting}
                 value={read(d)}
                 readOnly={readOnly}
+                saving={saving}
                 browse={browse([d], read(d))}
                 onChange={set([d])}
               />
@@ -116,7 +117,14 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
   else
     control = (
       <>
-        <Control setting={setting} value={value} readOnly={readOnly} browse={browse(all, value)} onChange={set(all)} />
+        <Control
+          setting={setting}
+          value={value}
+          readOnly={readOnly}
+          saving={saving}
+          browse={browse(all, value)}
+          onChange={set(all)}
+        />
         {changed && !readOnly && (
           <button
             type="button"

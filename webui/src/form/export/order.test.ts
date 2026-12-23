@@ -1,6 +1,16 @@
 import { expect, test } from "vitest";
-import type { ExportReference } from "../../core/api/gen/contract.schemas";
-import { fromRequest, newOrder, parseTime, tabOfField, timeText, toRequest } from "./order";
+import type { Export, ExportReference } from "../../core/api/gen/contract.schemas";
+import {
+  fromRequest,
+  hadPassword,
+  newOrder,
+  numberProblems,
+  parseTime,
+  tabOfField,
+  timeText,
+  toRequest,
+  type Order,
+} from "./order";
 
 const format = (id: string, kind: "video" | "frame", singleFile: "tracks" | "none" = "none") => ({
   id,
@@ -71,6 +81,43 @@ test("повтор: заказ по запросу даёт тот же запр
   expect(toRequest(fromRequest(request, "", reference, now), reference, all)).toEqual(request);
 });
 
+test("повтор заказа без титров — без титров", () => {
+  const request = toRequest({ ...order, titles: [] }, reference, all);
+  expect(request).not.toHaveProperty("titles");
+  expect(fromRequest(request, "", reference, now).titles).toEqual([]);
+});
+
+test("число уходит в заказ, как его ввели; негодное консоль называет сама", () => {
+  const wrong = (more: Partial<Order>, has = all) =>
+    numberProblems({ ...order, ...more }, reference, has).map((p) => p.field);
+  expect(toRequest({ ...order, speed: 0.5, maxFps: 12.6, alpha: 150 }, reference, all)).toMatchObject({
+    quality: { speed: 0.5, maxFps: 12.6 },
+    titles: { backgroundAlpha: 150 },
+  });
+  expect(wrong({})).toEqual([]);
+  expect(wrong({ speed: 1.5, maxFps: 12, alpha: 0, maxFileMb: 1 })).toEqual([]);
+  expect([0, 0.5, Infinity].flatMap((speed) => wrong({ speed }))).toEqual(Array(3).fill("/quality/speed"));
+  expect([0.4, 12.6].flatMap((maxFps) => wrong({ maxFps }))).toEqual(Array(2).fill("/quality/maxFps"));
+  expect([0, 1.5, 4001].flatMap((maxFileMb) => wrong({ maxFileMb }))).toEqual(Array(3).fill("/special/maxFileMb"));
+  expect([0.5, 101].flatMap((alpha) => wrong({ alpha }))).toEqual(Array(2).fill("/titles/backgroundAlpha"));
+  expect(wrong({ alpha: 150, titles: [] }), "поле на экране и без титров").toEqual(["/titles/backgroundAlpha"]);
+  // Что в заказ не уходит, то ему не мешает
+  expect(wrong({ speed: 0, maxFps: 0.4, maxFileMb: 0, format: "jpg" })).toEqual([]);
+  expect(wrong({ speed: 0, alpha: 150, titles: [] }, () => false)).toEqual([]);
+});
+
+test("был ли пароль: признак сервера, политика, старый сервер", () => {
+  const was = (job: Partial<Export>, has = all) => hadPassword(job as Export, has);
+  const enforced = { password: true } as NonNullable<Export["enforced"]>;
+  expect([was({ hasPassword: true }), was({ enforced }), was({ hasPassword: false }), was({})]).toEqual([
+    "yes",
+    "yes",
+    "no",
+    "unknown",
+  ]);
+  expect(was({}, () => false)).toBe("no");
+});
+
 test("время текстом", () => {
   const ms = new Date(2026, 9, 26, 11, 12, 1).getTime();
   expect(timeText(ms)).toBe("26.10.2026 11:12:01");
@@ -81,4 +128,10 @@ test("время текстом", () => {
 
 test("вкладка ошибки", () => {
   expect(["/titles/font", "/cameras/0/area", undefined].map(tabOfField)).toEqual(["titles", "main", "main"]);
+  // Скорость и прореживание стоят на вкладке «Специальные опции»
+  expect(["/quality/codec", "/quality/speed", "/quality/maxFps"].map(tabOfField)).toEqual([
+    "quality",
+    "special",
+    "special",
+  ]);
 });

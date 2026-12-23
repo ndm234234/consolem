@@ -1,6 +1,7 @@
 import type { ExportGrant, Problem } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
+import { NUMBERS } from "./order";
 
 const LIMITS = ["maxCameras", "maxPeriods", "maxTotalSec", "maxFileMbMax", "maxActivePerUser"] as const;
 
@@ -27,6 +28,11 @@ export function useErrorText(grant?: ExportGrant) {
       case "OTHER_CLUSTER":
         return t("exp.err.cluster");
       case "VALIDATION_FAILED":
+        if (field === NUMBERS.speed) return t("exp.err.speed");
+        if (field === NUMBERS.maxFps) return t("exp.err.maxFps");
+        if (field === NUMBERS.alpha) return t("exp.err.alpha");
+        if (field === NUMBERS.maxFile && params["max"] !== undefined)
+          return t("exp.err.maxFile", { n: Number(params["max"]) });
         if (field.endsWith("area")) return t("exp.err.area");
         if (field.endsWith("/to")) return t("exp.err.to");
         if (field.endsWith("/from")) return t("exp.err.from");

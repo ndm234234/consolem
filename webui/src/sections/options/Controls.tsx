@@ -19,11 +19,13 @@ interface Props {
   setting: Setting;
   value: unknown;
   readOnly: boolean;
+  /** Прежняя правка ещё идёт: value — то, что было до неё */
+  saving?: boolean;
   onChange: (value: unknown) => void;
 }
 
 /** Поле опции: пишет, когда правка закончена. */
-export function Control({ setting, value, readOnly, browse, onChange }: Props) {
+export function Control({ setting, value, readOnly, saving = false, browse, onChange }: Props) {
   const t = useT();
   const textOf = useSettingText();
   const text = useText();
@@ -91,7 +93,7 @@ export function Control({ setting, value, readOnly, browse, onChange }: Props) {
       return <Events label={label} value={value} readOnly={readOnly} onChange={onChange} />;
     case "text": {
       const now = typeof value === "string" ? value : "";
-      const field = <Input {...common} className="op-in op-txt" value={now} onDone={onChange} />;
+      const field = <Input {...common} saving={saving} className="op-in op-txt" value={now} onDone={onChange} />;
       return browse && !readOnly ? (
         <span className="gb-in">
           {field}
@@ -105,6 +107,7 @@ export function Control({ setting, value, readOnly, browse, onChange }: Props) {
       return (
         <Input
           {...common}
+          saving={saving}
           className="op-in op-txt"
           type="password"
           value=""
@@ -120,6 +123,7 @@ export function Control({ setting, value, readOnly, browse, onChange }: Props) {
       return (
         <Input
           {...common}
+          saving={saving}
           className="op-in op-txt"
           value={Array.isArray(value) ? value.map(rangeText).join(", ") : ""}
           onDone={(v) => {
@@ -134,6 +138,7 @@ export function Control({ setting, value, readOnly, browse, onChange }: Props) {
       return (
         <Input
           {...common}
+          saving={saving}
           className="op-in op-txt"
           value={textOf(setting, value, "")}
           onDone={(v) => {
@@ -145,7 +150,16 @@ export function Control({ setting, value, readOnly, browse, onChange }: Props) {
         />
       );
     case "duration":
-      return <Duration {...common} min={min} max={max ?? Infinity} value={Number(value)} onChange={onChange} />;
+      return (
+        <Duration
+          {...common}
+          saving={saving}
+          min={min}
+          max={max ?? Infinity}
+          value={Number(value)}
+          onChange={onChange}
+        />
+      );
     case "number": {
       const off = control.off !== undefined && !Number(value);
       const unit = control.unit && t(control.unit);
@@ -155,6 +169,7 @@ export function Control({ setting, value, readOnly, browse, onChange }: Props) {
             <Input
               {...common}
               disabled={readOnly || off}
+              saving={saving}
               className="op-in"
               type="number"
               min={min}
@@ -185,7 +200,7 @@ export function Control({ setting, value, readOnly, browse, onChange }: Props) {
               <input
                 type="checkbox"
                 checked={off}
-                disabled={readOnly}
+                disabled={readOnly || saving}
                 onChange={() => {
                   onChange(off ? setting.initial || min : 0);
                 }}
@@ -202,12 +217,13 @@ export function Control({ setting, value, readOnly, browse, onChange }: Props) {
 interface DurationProps {
   "aria-label": string;
   disabled: boolean;
+  saving: boolean;
   min: number;
   max: number;
   value: number;
   onChange: (value: number) => void;
 }
-function Duration({ min, max, value, onChange, ...common }: DurationProps) {
+function Duration({ min, max, value, saving, onChange, ...common }: DurationProps) {
   const t = useT();
   const unit = unitOf(value);
   const text = (sec: number) => `${String(sec / unitOf(sec))} ${t(`opt.unit.${unitOf(sec)}`)}`;
@@ -222,6 +238,7 @@ function Duration({ min, max, value, onChange, ...common }: DurationProps) {
     <span className="op-num">
       <Input
         {...common}
+        saving={saving}
         type="number"
         className="op-in"
         value={String(value / unit)}
@@ -232,7 +249,7 @@ function Duration({ min, max, value, onChange, ...common }: DurationProps) {
       <select
         className="op-unit-sel"
         aria-label={t("opt.timeUnit")}
-        disabled={common.disabled}
+        disabled={common.disabled || saving}
         value={unit}
         onChange={(e) => {
           set(value / unit, Number(e.target.value));
@@ -248,7 +265,7 @@ function Duration({ min, max, value, onChange, ...common }: DurationProps) {
   );
 }
 
-function Events({ label, value, readOnly, onChange }: Omit<Props, "setting"> & { label: string }) {
+function Events({ label, value, readOnly, onChange }: Omit<Props, "setting" | "saving"> & { label: string }) {
   const t = useT();
   const text = useText();
   const { kinds } = useSystem();

@@ -2,7 +2,7 @@ import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Card, Check, Errors, Labelled, Line, NumberInput, Select } from "./fields";
-import { hasSoftTitles, type Order } from "./order";
+import { hasSoftTitles, NUMBERS, type Order } from "./order";
 import type { Ordering } from "./useOrder";
 
 const FIELDS: Record<string, MessageKey> = {
@@ -92,12 +92,12 @@ export function TitlesTab({ ordering }: { ordering: Ordering }) {
             </div>
           </div>
         </div>
-        <Line label={t("exp.alpha")}>
+        <Line label={t("exp.alpha")} error={<Errors ordering={ordering} list={errorsAt(NUMBERS.alpha)} />}>
           <NumberInput
             label={t("exp.alpha")}
             value={order.alpha}
             onChange={(n) => {
-              set({ alpha: Math.min(100, n) });
+              set({ alpha: n });
             }}
           />
         </Line>
@@ -106,7 +106,7 @@ export function TitlesTab({ ordering }: { ordering: Ordering }) {
             set({ overlay: v });
           })}
         </Line>
-        <Errors ordering={ordering} list={errorsAt("/titles")} />
+        <Errors ordering={ordering} list={errorsAt("/titles").filter((e) => e.field !== NUMBERS.alpha)} />
       </Card>
       {feature("exportEventTitles") && (
         <Card title={t("exp.eventTitles")}>

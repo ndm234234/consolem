@@ -6546,6 +6546,7 @@
         enforced: { privacy: g.privacyForced, watermark: g.watermark, password: g.passwordRequired }, transcode: expTranscode(b) };
       if (b.supervisor && g.supervisorRequired) x.supervisedBy = b.supervisor.login;
       if (retryOf) x.retryOf = retryOf;
+      x.hasPassword = !!b.password;
       const sec = expSec(b), dur = b.mode === "frame" ? 1200 : Math.min(2500 + (sec / 3600) * (x.transcode ? 9000 : 4000), 15000);
       expWork.set(x.id, { start: t + 300, dur, names, sentAt: 0, sizes: b.cameras.map(() => (b.mode === "frame" ? 180000 + Math.floor(Math.random() * 90000) : Math.max(1, Math.round(sec * (x.transcode ? 220000 : 500000))))) });
       expAll().push(x);

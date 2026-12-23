@@ -6,7 +6,7 @@ import { useProblemText } from "../core/i18n/useProblemText";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { nav } from "../core/nav/nav";
 import { startDraft } from "../form/export/draft";
-import { fromRequest } from "../form/export/order";
+import { FIRST_TITLES, fromRequest } from "../form/export/order";
 import { REFERENCE } from "../form/export/useOrder";
 import { setPicked } from "../tree/filter";
 import { selection, showSelection } from "../tree/selection";
@@ -110,7 +110,9 @@ export function useArrive() {
     if (!order) return;
     try {
       const reference = await client.query({ ...REFERENCE, staleTime: Infinity });
-      startDraft(fromRequest({ ...order, idempotencyKey: "" }, t("exp.byAssistant"), reference, Date.now()));
+      const draft = fromRequest({ ...order, idempotencyKey: "" }, t("exp.byAssistant"), reference, Date.now());
+      // Это новый заказ: о титрах ассистент не сказал — как в пустом заказе
+      startDraft(order.titles ? draft : { ...draft, titles: FIRST_TITLES });
     } catch (e) {
       toast(problemText(e));
       return;
