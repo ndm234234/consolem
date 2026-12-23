@@ -50,5 +50,6 @@
   "rules.modesDlg.atOnce": "Консоль сохраняет отметку сразу, без плана. Чтобы отменить изменение, нажать «Отменить» в уведомлении внизу.",
   "rules.condDlg.openLogic": "Связь условий…",
   "rules.modesDlg.open": "Выбрать режимы…",
-  "rules.startDlg.open": "Настроить запуск…"
+  "rules.startDlg.open": "Настроить запуск…",
+  "rules.flow.addStep": "{of, select, work {Задание} other {Действие}}"
 }

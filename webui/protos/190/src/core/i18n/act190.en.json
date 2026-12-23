@@ -50,5 +50,6 @@
   "rules.modesDlg.atOnce": "The console saves the mark at once, without a plan. To cancel the change, click “Undo” in the notification below.",
   "rules.condDlg.openLogic": "How conditions join…",
   "rules.modesDlg.open": "Select modes…",
-  "rules.startDlg.open": "Set up the start…"
+  "rules.startDlg.open": "Set up the start…",
+  "rules.flow.addStep": "{of, select, work {Task} other {Action}}"
 }

@@ -222,7 +222,7 @@ function BoxView({ box: x }: { box: Box }) {
     </>
   );
   return (
-    <div className={classes("rch-box", x.look)}>
+    <div className={classes("rch-box", x.part && `p-${x.part}`, x.look)}>
       <div className="rch-head">
         {edit && x.path !== undefined ? (
           <EditNode at={x.path} className="rch-headb">

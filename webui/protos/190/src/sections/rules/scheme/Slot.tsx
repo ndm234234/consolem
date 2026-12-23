@@ -2,13 +2,13 @@ import { use } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { Icon } from "../../../ui/Icon";
 import { GroupedSelect } from "../editor/GroupedSelect";
-import { PlusSelect } from "../editor/PlusSelect";
+import { AddPill, PlusSelect } from "../editor/PlusSelect";
 import { pathOf, type Slot } from "../stepTree";
 import { SchemeEditContext } from "./edit";
 
 interface Props {
   slot: Slot;
-  /** line — на линии между шагами; first — перед первым пунктом повтора; branch — в начале ветки; end — «Добавить действие…» в конце */
+  /** line — на линии между шагами; first — перед первым пунктом повтора; branch — в начале ветки; end — «+ Действие» в конце */
   look: "line" | "first" | "branch" | "end";
 }
 /** Место для шага: «+» добавляет действие, а пока шаг переносят — принимает его. */
@@ -34,7 +34,7 @@ export function SlotView({ slot, look }: Props) {
           <Icon name="arrow-down" />
         </button>
       ) : look === "end" ? (
-        <span className="rl-addev">
+        <AddPill text={t("rules.flow.addStep", { of })}>
           <GroupedSelect
             label={first}
             value=""
@@ -43,7 +43,7 @@ export function SlotView({ slot, look }: Props) {
             options={edit.options(slot)}
             onChange={(id) => edit.add(slot, id)}
           />
-        </span>
+        </AddPill>
       ) : (
         <PlusSelect
           label={t("rules.insert.at", { n, of })}

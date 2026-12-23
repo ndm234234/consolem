@@ -87,7 +87,7 @@ export function useItems({ content: c, rule, words, onChange, fresh, show }: Pro
       },
     ];
   };
-  const adders: SchemeEdit["adders"] = {
+  const adders: Omit<SchemeEdit["adders"], "step"> = {
     event: (
       <div className="st-adds">
         <AddPill text={t("rules.flow.addEvent")}>

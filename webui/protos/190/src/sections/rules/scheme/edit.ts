@@ -22,7 +22,7 @@ export interface SchemeEdit {
   numberAt: (slot: Slot) => string;
   options: (slot: Slot) => readonly StepOption[];
   add: (slot: Slot, option: string) => void;
-  /** Кнопки «+ Событие» и «+ Условие» */
+  /** Кнопки «+ Событие», «+ Условие» и «+ Действие» */
   adders: Readonly<Record<Added, ReactNode>>;
   words: (at: string) => NodeWords;
   menu: (at: string) => MenuEntry[];

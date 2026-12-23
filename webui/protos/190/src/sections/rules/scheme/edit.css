@@ -176,7 +176,7 @@ fieldset:disabled .rl-ins {
   padding-bottom: 0;
 }
 .rch-sch > li.ed:has(> .rch-slot.end)::after {
-  bottom: 32px;
+  bottom: 30px;
 }
 .rch-slot.end {
   display: flex;
@@ -184,11 +184,8 @@ fieldset:disabled .rl-ins {
   min-height: 32px;
   margin-block-start: 16px;
 }
-.rch-slot.end .rl-addev {
-  width: 260px;
-}
-.rch-slot.end .rl-addev select {
-  width: 100%;
+.rch-box > .rch-slot.end {
+  margin-block-start: 6px;
 }
 .rch-slot.end .st-plus {
   margin-inline-start: 15px;
@@ -361,7 +358,7 @@ fieldset:disabled .rl-ins {
   background: var(--one-control-bg);
 }
 
-/* «+ Событие» и «+ Условие»: прозрачный список лежит поверх кнопки */
+/* «+ Событие», «+ Условие» и «+ Действие»: прозрачный список лежит поверх кнопки */
 .st-adds {
   display: flex;
   flex-wrap: wrap;
@@ -475,6 +472,27 @@ button.rch-badge:focus-visible {
   margin-block: 8px 0;
 }
 /* Последний «+» повтора — конец линии */
-.rch-box > .rch-sch > li.ed:last-child::after {
+.rch-box > .rch-sch > li.ed:last-child:has(> .rch-slot.line)::after {
   bottom: 18px;
+}
+.rch-box:has(> .rch-slot.first) > .rch-head:not(:has(> .rch-cell)) {
+  margin-bottom: 8px;
+}
+
+/* «Если», «При условии» и «То» — рамка и значок своего цвета. Красный, оранжевый и зелёный заняты: это состояния.
+   Рамка внутри части (эскалация) — того же цвета */
+.rch-box.p-if {
+  --rch-part: var(--one-accent);
+}
+.rch-box.p-cond {
+  --rch-part: var(--one-palette-purple);
+}
+.rch-box.p-then {
+  --rch-part: var(--one-palette-teal);
+}
+.rch-box:not(.bad) {
+  border-color: var(--rch-part, var(--one-accent));
+}
+.rch-box:is(.p-if, .p-cond, .p-then) > .rch-head > .ic-svg {
+  color: var(--rch-part);
 }

@@ -52,10 +52,12 @@ export interface Node extends Common {
   /** Шагов ещё нет: узел стоит на месте этого списка */
   into?: string;
 }
-/** Рамка: несколько событий или условий сразу (set), уровни эскалации, запущенное правило (list). */
+/** Рамка: события или условия (set), шаги правила, повтор, уровни эскалации, запущенное правило (list). */
 export interface Box extends Common {
   icon: IconName;
   head: string;
+  /** Часть правила: у «Если», «При условии» и «То» рамки разных цветов */
+  part?: "if" | "cond" | "then";
   set?: readonly Node[];
   list?: readonly Item[];
   foot?: readonly Exit[];
@@ -66,7 +68,7 @@ export interface Box extends Common {
   /** Предупреждение, а не ошибка: повтор без выхода */
   note?: string | undefined;
 }
-export type Added = "event" | "cond";
+export type Added = "event" | "cond" | "step";
 /** Кнопка на линии: условий у правила ещё нет */
 export interface Plus {
   plus: Added;

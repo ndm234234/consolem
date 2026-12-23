@@ -41,6 +41,7 @@ import {
 import { useTasks } from "../work/tasks";
 import { useNewItem } from "../work/useNewItem";
 import { isStepPath, SchemeEditContext, type Fresh, type SchemeEdit } from "./edit";
+import { SlotView } from "./Slot";
 import { StepDialog } from "./StepDialog";
 import { stepNumber } from "./types";
 import { useItems } from "./useItems";
@@ -265,7 +266,7 @@ function Editor(props: Props & Maker) {
     numberAt: (slot) => number(pathOf(slot)),
     options: (slot) => optionsAt(slot.list),
     add,
-    adders: items.adders,
+    adders: { ...items.adders, step: <SlotView slot={{ list: "", index: steps.length }} look="end" /> },
     words: (at) =>
       isStepPath(at)
         ? { edit: t("rules.flow.edit", { of }), more: t("rules.flow.more", { n: number(at), of }) }

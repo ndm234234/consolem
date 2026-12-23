@@ -125,6 +125,7 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
     if (set.length === 1 && only && !edit) return only;
     return {
       icon: "zap",
+      part: "if",
       head:
         set.length < 2
           ? t("rules.start.event")
@@ -173,6 +174,7 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
       return [
         {
           icon: "funnel",
+          part: "cond",
           head: t(
             !only
               ? "rules.flow.checkMode"
@@ -194,6 +196,7 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
     return [
       {
         icon: "funnel",
+        part: "cond",
         head: t(c.condLogic === "any" ? "rules.flow.anyCond" : "rules.flow.allCond"),
         set,
         tag: marks.fields("condLogic"),
@@ -318,12 +321,19 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
 
   const first = start();
   const all = steps(c.steps);
+  const none: Node = { icon: "triangle-alert", text: t("rules.flow.noStep"), look: "bad" };
+  // Действия правила — в рамке «То», как события и условия. У сценария рамок нет: он весь из пунктов
+  const then = (): Item[] => {
+    if (!edit || isScenario(c)) return all.length ? all : [{ ...none, into: "" }];
+    const head = { icon: "play", part: "then", head: t("rules.then") } as const;
+    return [all.length ? { ...head, list: all, into: "" } : { ...head, set: [none], add: "step" }];
+  };
   const by = callers.map((r) => `«${r.name}»`).join(", ");
   return [
     by && "icon" in first && !("jump" in first)
       ? { ...first, exits: [{ label: t("rules.flow.orRule"), text: by }] }
       : first,
     ...conditions(),
-    ...(all.length ? all : [{ icon: "triangle-alert" as const, text: t("rules.flow.noStep"), look: "bad", into: "" }]),
+    ...then(),
   ];
 }
