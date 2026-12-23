@@ -11,7 +11,7 @@ import {
   type Plan,
   type UnitPlan,
 } from "../core/draft/apply";
-import { pointerPath, samePath } from "../core/draft/draft";
+import { pointerPath, samePath, toPatch } from "../core/draft/draft";
 import {
   anySending,
   cardUids,
@@ -36,7 +36,7 @@ import { useSystem } from "../core/kinds/SystemProvider";
 import { useDenialText } from "../core/kinds/useDenialText";
 import { nav, useNav } from "../core/nav/nav";
 import { nodePlace } from "../core/nav/usualTab";
-import { busyOf, queue, showRefused, type JobRow } from "../core/ops/queue";
+import { busyOf, queue, showRefused, type JobRow, type Planned } from "../core/ops/queue";
 import { unitKey, unitQuery } from "../core/units/queries";
 import { useSizeText } from "../form/storage/size";
 import { renewSince } from "../core/draft/blocks";
@@ -176,7 +176,14 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
     : uid === undefined
       ? t("plan.objects", { n: objects })
       : t("plan.named", { name });
-  const rowsOf = (items: UnitPlan[], more: DraftStep[]): JobRow[] => {
+  /** was — черновик до отправки: строка помнит, что из него ушло, и возврат выполненного кладёт это обратно. */
+  const rowsOf = (items: UnitPlan[], more: DraftStep[], was: ReturnType<typeof drafts.getState>): JobRow[] => {
+    const editsOf = ({ unit: base, rows }: UnitPlan): Planned => {
+      const { edits = [], follows } = was.drafts[base.uid] ?? {};
+      const own = edits.filter((e) => rows.some((r) => samePath(r.path, e.path)));
+      return { base, edits: own, ...(follows !== undefined && { follows }) };
+    };
+    const drafted = new Set(Object.values(was.steps).flat());
     const stepOf = (of: string, n: number) =>
       uid === undefined ? t("plan.step", { name: of, n }) : t("plan.step", { name, n: ready });
     // Раздел правит много страниц сразу: отчёт называет каждую правку, а не их число
@@ -185,25 +192,33 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
         ? linesOf(u.unit, u.rows, true).map(({ row, own }) => own?.label ?? fieldName(u.unit, row.path))
         : Array.from({ length: size(u) }, () => stepOf(u.unit.name, size(u)));
     return [
-      ...items.flatMap((u, item) =>
-        stepsOf(u).map((step) => ({
-          uid: u.unit.uid,
-          name: u.unit.name,
-          step,
+      ...items.flatMap((u, item) => {
+        const { uid: id, name: of, version, kind, secrets } = u.unit;
+        const own = {
+          uid: id,
+          name: of,
           item,
-          want: { version: u.unit.version, values: u.rows.map(({ path, to }) => ({ path, value: to })) },
-        })),
-      ),
+          want: { version, values: u.rows.map(({ path, to }) => ({ path, value: to })) },
+          sent: { item: { uid: id, patch: toPatch(u.rows) }, kind, ...(secrets && { secrets }) },
+          plan: editsOf(u),
+        };
+        return stepsOf(u).map((step) => ({ ...own, step }));
+      }),
       // Шаг после операции — не её шаг: его состояние ведёт очередь
       ...more.map((s, i) => {
         const plan = planOfStep(s);
         const at = plan?.placeOfStep(s);
+        const kind = client.getQueryData<Unit>(unitKey(s.item.uid))?.kind;
         return {
           uid: s.item.uid,
           name: plan ? t(plan.shared) : s.label,
           step: plan ? s.label : stepOf(s.label, 1),
           ...(at && { system: at }),
-          ...(s.late ? { own: { state: "wait" as const } } : { item: items.length + i }),
+          ...(s.late
+            ? { own: { state: "wait" as const } }
+            : { item: items.length + i, sent: { item: s.item, ...(kind !== undefined && { kind }) } }),
+          // Шаг, который карточка добавила к плану сама, в черновике не лежал: новый план добавит его снова
+          ...(drafted.has(s) && { plan: { step: s } }),
         };
       }),
     ];
@@ -212,19 +227,22 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
    * сервер поля — окно. false — окно остаётся: план устарел или сервер отклонил правку. */
   const send = async (what: Left, again?: string): Promise<boolean> => {
     const refused: Left[] = [];
+    const was = drafts.getState();
     const show = (op: Operation, items: UnitPlan[], more: DraftStep[], late: LateStep[]) => {
       onClose();
-      const rows = rowsOf(items, [...more, ...late.map((l) => l.step)]);
+      const rows = rowsOf(items, [...more, ...late.map((l) => l.step)], was);
+      // Отдельные запросы до операции уже выполнены, раз дошло до неё
+      const before = what.steps.filter((s) => s.alone && !late.some((l) => l.step === s)).map((s) => s.label);
       const at = rows.length - late.length;
       return job.run(
         again ?? jobTitle,
         op,
         rows,
         late.map((l, i) => ({ row: at + i, run: l.run })),
+        before.length ? { before } : {},
       );
     };
     try {
-      const was = drafts.getState();
       const apply = createApply(client, system, show, (left) => refused.push(left));
       const out = await applyWithPage(() => apply(what));
       const n = count(out.ok) - steps.length + out.steps.filter((s) => s.state === "ok").length;
@@ -273,7 +291,7 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
         setFailed(named);
         return false;
       }
-      showRefused(jobTitle, rowsOf(left.units, left.steps), {
+      showRefused(jobTitle, rowsOf(left.units, left.steps, was), {
         error,
         again: async (named) => {
           const uids = new Set(left.units.map((u) => u.unit.uid));

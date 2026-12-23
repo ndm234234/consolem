@@ -16,6 +16,7 @@ import {
   showJob,
   tally,
   track,
+  updateJob,
   type AfterStep,
   type Job,
   type JobRow,
@@ -48,18 +49,19 @@ export function useJob() {
     refresh();
   };
 
-  /** after — шаги после операции своими запросами: идут, только когда она прошла целиком. */
+  /** after — шаги после операции своими запросами: идут, только когда она прошла целиком. more — что ещё знает отчёт:
+   * операции до повтора, запросы до операции. */
   const run = async (
     title: string,
     operation: Operation,
     rows: readonly JobRow[],
     after?: readonly AfterStep[],
+    more: Pick<Job, "earlier" | "before" | "busy"> = {},
   ): Promise<Operation> => {
-    const op = await showJob({ title, operation, rows, ...(after?.length && { after }) });
+    const asked: Job = { ...more, title, operation, rows, ...(after?.length && { after }) };
+    const op = await showJob(asked);
     const shown = queue.getState().job;
-    const { job, undos } = await runAfter(
-      shown?.operation.id === op.id ? shown : { title, operation: op, rows, ...(after?.length && { after }) },
-    );
+    const { job, undos } = await runAfter(shown?.operation.id === op.id ? shown : { ...asked, operation: op });
     refresh();
     const { ok, kept, fail, cancel, skip, excl } = tally(job);
     if (fail + cancel > 0 || queue.getState().open) {
@@ -86,6 +88,9 @@ export function useJob() {
   };
 
   const retry = async (job: Job) => {
+    if (job.busy) return;
+    const earlier = [job, ...(job.earlier ?? [])];
+    const more = { earlier, ...(job.before && { before: job.before }) };
     try {
       if (job.refused) {
         // Как у неудачных шагов: ход повтора — в окне очереди
@@ -111,19 +116,25 @@ export function useJob() {
           job.operation,
           lateRows,
           late.map((s, i) => ({ ...s, row: i })),
+          more,
         );
         return;
       }
       const op = await retryFailedOperation(job.operation.id);
       queue.setState({ open: true });
       const rows = retried(job, op);
-      const done = await run(
-        title,
-        op,
-        [...rows, ...lateRows],
-        late.map((s, i) => ({ ...s, row: rows.length + i })),
-      );
-      await settleRetried(rows, done);
+      try {
+        const done = await run(
+          title,
+          op,
+          [...rows, ...lateRows],
+          late.map((s, i) => ({ ...s, row: rows.length + i })),
+          { ...more, busy: "settle" },
+        );
+        await settleRetried(rows, done);
+      } finally {
+        updateJob(op.id, (now) => ({ ...now, busy: undefined }));
+      }
     } catch (e) {
       toast(problemText(e));
     }

@@ -1,0 +1,18 @@
+/* Прототип 193: итог над таблицей отчёта */
+.rep-sum {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+.rep-sum > .ic-svg {
+  flex: none;
+  margin-block-start: 2px;
+}
+.rep-sum-t {
+  flex: 1;
+  min-width: 0;
+}
+.rep-sum-act {
+  margin-block-start: 8px;
+}

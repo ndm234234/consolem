@@ -13,7 +13,10 @@ import { canDelete, isDriverOwned, isOf } from "../core/kinds/abilities";
 import { denialOf } from "../core/kinds/rights";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { nav } from "../core/nav/nav";
+import { dismiss, NO_OPERATION, queue, updateJob, type JobRow } from "../core/ops/queue";
 import { unitsByIds } from "../core/units/lists";
+import { uuid } from "../core/uuid";
+import { useShowReport } from "../form/useShowReport";
 import { Confirm } from "../ui/Confirm";
 import { toast } from "../ui/toasts";
 import { useStorageDelete } from "./useStorageDelete";
@@ -36,6 +39,7 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
   const client = useQueryClient();
   const system = useSystem();
   const problemText = useProblemText();
+  const showReport = useShowReport();
   // Записи не вернуть: сначала предлагаем их оставить
   const [keepFiles, setKeepFiles] = useState(true);
   const read = useQuery({
@@ -76,30 +80,55 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
     withFiles.length > 0 &&
     withFiles.every((u) => system.kinds.get(u.kind)?.["x-archive"]?.address === "bucket" || u.properties["bucket"]);
 
-  const commit = async () => {
-    const failed: string[] = [];
-    try {
-      if (system.can("deleteObjects")) {
-        const result = await deleteAll({
-          items: units.map((u) => ({ id: u.uid, version: u.version, ...optionsOf(u) })),
+  /** Удалить list. Ответ — причина по каждому, кого сервер не удалил; undefined — удалён ли он, неизвестно. */
+  const send = async (list: readonly Unit[]): Promise<Map<string, unknown>> => {
+    const left = new Map<string, unknown>(list.map((u) => [u.uid, undefined]));
+    if (system.can("deleteObjects")) {
+      try {
+        const { done, failed } = await deleteAll({
+          items: list.map((u) => ({ id: u.uid, version: u.version, ...optionsOf(u) })),
         });
-        for (const f of result.failed) failed.push(problemText({ code: f.code }));
-      } else {
-        for (const u of units) {
-          try {
-            await deleteUnit(u.uid, optionsOf(u) || undefined, ifMatch(u.version));
-          } catch (e) {
-            if (!(e instanceof ApiError && e.status === 404)) failed.push(problemText(e));
-          }
-        }
+        for (const id of done) left.delete(id);
+        for (const f of failed) left.set(f.id, f);
+      } catch (e) {
+        // Ответ потерялся, а сервер мог успеть: кого уже нет, тот удалён
+        const now = isLost(e) ? await unitsByIds([...left.keys()], system.limits.idsMax).catch(() => null) : list;
+        if (now) left.clear();
+        for (const u of now ?? []) left.set(u.uid, e);
       }
-    } catch (e) {
-      failed.push(problemText(e));
+      return left;
     }
-    await dropDetRules([...detRules.own, ...detRules.cascade]);
-    const ok = units.length - failed.length;
-    if (failed.length) toast(t("delete.failed", { n: failed.length, reason: failed[0] ?? "" }));
-    else {
+    for (const u of list) {
+      try {
+        await deleteUnit(u.uid, optionsOf(u) || undefined, ifMatch(u.version));
+        left.delete(u.uid);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) left.delete(u.uid);
+        else left.set(u.uid, e);
+      }
+    }
+    return left;
+  };
+
+  const commit = async () => {
+    const id = uuid();
+    let rules: readonly Rule[] = [...detRules.own, ...detRules.cascade];
+    /** left — кого удалить не вышло; list — кого удаляли сейчас. */
+    const settle = async (list: readonly Unit[], left: ReadonlyMap<string, unknown>) => {
+      const gone = list.filter((u) => !left.has(u.uid));
+      for (const u of gone) dropDraft(u.uid);
+      const dropped = await dropDetRules(rules);
+      rules = rules.filter((r) => !dropped.has(r.id));
+      const { place, go } = nav.getState();
+      const opened = gone.find((u) => u.uid === place.node);
+      // Удалили открытый том — назад к списку томов хранилища, как в старой
+      const volume = opened !== undefined && isOf(system, opened.kind, "vms.volume/1");
+      if (opened)
+        go({ app: "hw", ...(opened.parentId !== null && { node: opened.parentId }), ...(volume && { tab: "arch" }) });
+      void client.invalidateQueries({ queryKey: ["tree"] });
+      void client.invalidateQueries({ queryKey: ["units"] });
+    };
+    const sayDone = () => {
       const files =
         withFiles.length > 0 &&
         (inBucket
@@ -108,22 +137,54 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
       // Как в старой: «Том удалён. Консоль оставила файлы записей.»
       const done = storage?.done ?? t("delete.done", { label });
       toast(files ? `${done}. ${files}` : done);
-    }
-    if (ok > 0) for (const u of units) dropDraft(u.uid);
-    const { place, go } = nav.getState();
-    const opened = units.find((u) => u.uid === place.node);
-    // Удалили открытый том — назад к списку томов хранилища, как в старой
-    const volume = opened !== undefined && isOf(system, opened.kind, "vms.volume/1");
-    if (opened && !failed.length)
-      go({ app: "hw", ...(opened.parentId !== null && { node: opened.parentId }), ...(volume && { tab: "arch" }) });
-    void client.invalidateQueries({ queryKey: ["tree"] });
-    void client.invalidateQueries({ queryKey: ["units"] });
+    };
+    /** Кого не удалили: отчёт, как у операции. И для одного объекта — уведомление гаснет раньше, чем причину прочтут. */
+    const report = (left: ReadonlyMap<string, unknown>) => {
+      const rows = units.map(({ uid, name }): JobRow => ({
+        uid,
+        name,
+        step: t("delete.action"),
+        own: left.has(uid) ? { state: "fail", error: left.get(uid) } : { state: "ok" },
+      }));
+      const repeat = async () => {
+        if (queue.getState().job?.busy) return;
+        updateJob(id, (now) => ({ ...now, busy: "delete" }));
+        const again = units.filter((u) => left.has(u.uid));
+        try {
+          // Версии — свежие: причину человек прочёл и решил удалить объект таким, какой он сейчас
+          const fresh = await unitsByIds([...left.keys()], system.limits.idsMax);
+          const still = await send(fresh);
+          await settle(again, still);
+          const isShown = queue.getState().job?.operation.id === id;
+          if (still.size) report(still);
+          else {
+            if (isShown) dismiss();
+            sayDone();
+          }
+        } catch (e) {
+          toast(problemText(e));
+        } finally {
+          updateJob(id, (now) => ({ ...now, busy: undefined }));
+        }
+      };
+      const [first] = left.values();
+      updateJob(id, (now) => ({ ...now, busy: undefined }));
+      showReport(
+        { kind: "delete", title: label, operation: { ...NO_OPERATION, id }, rows, repeat },
+        t("delete.failed", { n: left.size, reason: problemText(first) }),
+      );
+    };
+    const left = await send(units);
+    await settle(units, left);
+    if (left.size) report(left);
+    else sayDone();
   };
 
   // Правила удалённых детекторов (прототип 153): сервер убрал из них match.detector — консоль удаляет их следом.
   // Детектор остался (удаление не прошло) — правило тоже
-  const dropDetRules = async (list: readonly Rule[]) => {
-    if (!list.length || !system.can("getRule") || !system.can("deleteObjects")) return;
+  // Ответ — id правил, которых больше нет
+  const dropDetRules = async (list: readonly Rule[]): Promise<ReadonlySet<string>> => {
+    if (!list.length || !system.can("getRule") || !system.can("deleteObjects")) return new Set();
     const gone = await Promise.all(
       list.map((r) =>
         getUnit(String(r.triggers[0]?.match.detector)).then(
@@ -132,13 +193,17 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
         ),
       ),
     );
+    const ids = gone.filter((id) => id !== null);
+    let dropped = new Set<string>();
     try {
-      const n = await dropGoneRules(gone.filter((id) => id !== null));
+      const n = await dropGoneRules(ids);
       if (n) toast(t("delete.detRulesGone", { n }));
+      dropped = new Set(ids);
     } catch (e) {
       toast(problemText(e));
     }
     void client.invalidateQueries({ queryKey: ["rules"] });
+    return dropped;
   };
 
   if (read.error) {
@@ -217,3 +282,5 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
     </Confirm>
   );
 }
+/** Ответа нет или он не сервера: что с запросом стало, неизвестно. */
+const isLost = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || e.status >= 500;
