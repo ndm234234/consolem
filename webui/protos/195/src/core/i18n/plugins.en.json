@@ -24,7 +24,7 @@
   "plugins.col.state": "State",
   "plugins.empty": "The server has no plugins",
   "plugins.find": "Name, number, or module…",
-  "plugins.noLicense": "The domain does not have enough plugin licenses",
+  "plugins.noLicense": "All plugin licenses in the domain are in use. Turn off another plugin or add a license",
   "plugins.note": "A module is a program installed on the server. Add and enable the plugins of this module here.",
   "plugins.state.failed": "Not running",
   "plugins.state.license": "No license",

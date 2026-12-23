@@ -41,7 +41,9 @@ test("«Плагины» сервера: состояние каждого пл�
   const gate = row(page, "Шлюз вызывных панелей — ворота");
   await expect(gate).toContainText("Не работает");
   await expect(gate).toContainText("Порт 5060 уже занят: его слушает «Шлюз вызывных панелей — рампа»");
-  await expect(row(page, "Шлюз вызывных панелей — парковка")).toContainText("В домене не хватает лицензий на плагины");
+  await expect(row(page, "Шлюз вызывных панелей — парковка")).toContainText(
+    "Лицензии на плагины в домене заняты. Выключите другой плагин",
+  );
 
   // «Службы» показывают остальное: плагин стоит в одном месте
   await page.getByRole("button", { name: "Службы", exact: true }).click();
