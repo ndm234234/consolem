@@ -140,7 +140,7 @@
     devices: ["fault", "faultText", "licenseExceeded", "recordState", "recordReason", "replicaLagSec", "depthDays", "armed", "disabledByRuleId", "disabledByRuleAt", "archiveJobs",
       "direct", "recordingTarget", "detectorKinds", "derived"],
     servers: ["telemetry", "gpu", "disks", "class", "fingerprint", "webCertificate", "webReservedPorts", "ownConfig", "integrity"],
-    domains: ["stateSummary", "watermarkPresets"],
+    domains: ["stateSummary", "watermarkPresets", "cloud"],
     volumes: ["usedPercent", "usedBytes", "protectedBytes", "shrinkPendingBytes", "heldBy", "incidentsLost", "incidentsAtRisk"],
     archives: ["failover"],
     folders: [],
@@ -566,8 +566,8 @@
     const isFolder = (kind) => kinds.profileOf(kind, "core.folder/1");
     const hDevice = Profiles.DEVICE, hCamera = HOOKS["vms.camera/1"], hDetector = HOOKS["vms.detector/1"], hAcs = HOOKS["vms.acs/1"];
     const hLive = HOOKS["vms.live/1"], hPtz = HOOKS["vms.ptz/1"], hTalk = HOOKS["vms.talk/1"], hTimeline = HOOKS["vms.timeline/1"], hPos = HOOKS["vms.pos/1"], hEdge = HOOKS["vms.edge/1"];
-    // Профили, у которых время идёт само: срок вопроса агента, пауза учётной записи ИИ
-    const timed = [hEdge, HOOKS["agent.question/1"], HOOKS["agent.account/1"]];
+    // Профили, у которых время идёт само: срок вопроса агента, пауза учётной записи ИИ, подключение домена к облаку
+    const timed = [hEdge, HOOKS["agent.question/1"], HOOKS["agent.account/1"], HOOKS["vms.cloud/1"]];
     const pctx = {
       get units() { return store; },
       get kinds() { return kinds; },
@@ -651,6 +651,9 @@
       workParamBad: (schema, params) => engine.workParamBad(schema, params),
       // Аудит по объектам (0.104.0): хук меняет другой объект — запомнить его до правки; объект стал другим (найденная камера w2c)
       auditTouch: (u) => audTouch(u),
+      // Команда меняет не свойства объекта (подключение домена к облаку): запись «Изменение …» его вида. Секретов в тексте нет,
+      // длинные значения режет хук: общий предел вытеснил бы конец текста
+      auditNote: (u, text) => audNote(audFamily(u.kind).set, `${audName(u)}, ${auditText(text)}`, { node: audNode(u), deviceId: u.uid }),
       auditBecame: (uid, next) => { if (!aud) return; aud.units.set(uid, { skip: true }); audMade([store.get(next)]); },
       unitMake: (spec, parent) => { const made = unitMake(spec, parent); audMade(made); return made; },
       // Система сама убирает объект со склада (закрытый вопрос агента, профиль agent.question/1): с потомками, ссылки на него сняты
@@ -5045,7 +5048,7 @@
           edit: caps.includes("rename") || Object.values((desc.schema || {}).properties || {}).some((p) => !p.readOnly),
           structure: ["delete", "move"].filter((c) => caps.includes(c)),
           folders: caps.includes("folders"),
-          actions: (desc.actions || []).filter((a) => unitCommand(kind, a.id)).map((a) => ({ id: a.id, need: engine.rightOf(a, kind) })).filter((a) => a.need),
+          actions: (desc.actions || []).filter((a) => unitCommand(kind, a.id)).map((a) => ({ id: a.id, need: engine.rightOf(a, kind), feature: actionFeatureOf(kind, a.id) })).filter((a) => a.need || a.feature),
         });
       }
       return deniableMemo.get(desc);
@@ -5086,7 +5089,9 @@
       if (structure) can.structure.forEach((ability) => out.push(Object.assign({ ability }, structure)));
       if (can.folders) out.push({ ability: "folders" });
       const judged = new Map();
-      can.actions.forEach(({ id, need }) => {
+      can.actions.forEach(({ id, need, feature }) => {
+        if (feature && !having(feature).length) return out.push({ ability: `action:${id}`, feature });
+        if (!need) return;
         const key = `${need.cls}:${need.level}`;
         if (!judged.has(key)) judged.set(key, mine().roles.some((r) => engine.roleAllows(r.id, u.uid, need)));
         if (!judged.get(key)) out.push({ ability: `action:${id}`, right: named(need) });
@@ -6076,7 +6081,12 @@
       return out;
     }
     // Всё, что мешает выполнить команду сейчас: {status, body} или null
+    // Функция роли, без которой команду не дают (хук actionFeature): Right описания команды называет только уровень класса доступа
+    const actionFeatureOf = (kind, id) => hooksOf(kind).map((h) => (h.actionFeature || {})[id]).find(Boolean) || null;
     function actionProblem(u, desc, params) {
+      const feature = actionFeatureOf(u.kind, desc.id);
+      if (feature && !mine().admin && !mine().roles.some((r) => r.global.feat.includes(feature)))
+        return problem(403, "PERMISSION_DENIED", `Команде ${desc.id} нужна функция роли ${feature}`, { params: { feature } });
       const right = actionRightProblem(u, desc);
       if (right) return right;
       const errs = actionParamErrs(desc, params);
@@ -9559,12 +9569,14 @@
       }
       // Перед запросом — всё, что уже наступило по времени: шаги операций не ждут следующего такта
       if (!route.test) tick();
+      // Тело команды объекта помнится отпечатком: в params бывает секрет, который сервер не хранит (токен cloud.bind)
+      const keptBody = (b) => (operationId === "runUnitAction" ? hashOf(JSON.stringify(sorted(b))) : clone(b));
       const key = method === "POST" && body && body.idempotencyKey ? `${method} ${path} ${body.idempotencyKey}` : null;
       answered.forEach((a, k) => now() - a.at >= IDEMPOTENCY_MS && answered.delete(k));
       // С 0.51.0: тот же ключ с другим телом — 422 на ключ, ничего не выполняется. Тело — целиком, порядок ключей не важен
       if (key && answered.has(key)) {
         const was = answered.get(key);
-        return sameJson(was.body, body) ? clone(was.res) : problem(422, "VALIDATION_FAILED", "Этот idempotencyKey уже пришёл с другим телом запроса", { field: "/idempotencyKey" });
+        return sameJson(was.body, keptBody(body)) ? clone(was.res) : problem(422, "VALIDATION_FAILED", "Этот idempotencyKey уже пришёл с другим телом запроса", { field: "/idempotencyKey" });
       }
       // Прогрев стенда (POST /test/warmup, с 0.51.0): чтения индекса отвечают 503 с Retry-After, как бэкенд, который запускается
       if (!route.test && method === "GET" && warmUntil > now() && WARM_READS.has(operationId)) {
@@ -9600,7 +9612,7 @@
       if (!route.test && res.status === 200 && partialGone.length && operationId === "exportJournal")
         res.headers = Object.assign({}, res.headers, { "X-Unavailable": partialGone.map((x) => `${x.what}:${x.id}`).join(", ") });
       const out = { status: res.status, body: res.body === undefined ? null : res.body, headers: res.headers || {} };
-      if (key && res.status < 300) answered.set(key, { at: now(), res: clone(out), body: clone(body) });
+      if (key && res.status < 300) answered.set(key, { at: now(), res: clone(out), body: keptBody(body) });
       return out;
     }
 

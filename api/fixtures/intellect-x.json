@@ -414,6 +414,22 @@
       "description": "Ключ API поиска адресов и подсказок. Только на запись: в ответах его нет, вместо него `secrets.map2gisGeocodeKey`. Сервер стирает его вместе с поставщиком `mapProviders.2gis`"
      }
     }
+   },
+   "statusSchema": {
+    "properties": {
+     "cloud": {
+      "x-label": {
+       "key": "field.domain.cloud.itv",
+       "text": "ITV Cloud",
+       "lang": "ru"
+      },
+      "properties": {
+       "cloudUrl": {
+        "default": "https://cloud.itv.ru"
+       }
+      }
+     }
+    }
    }
   }
  },

@@ -29,7 +29,8 @@
     "vms.domain.time/1",
     "vms.domain.maps/1",
     "vms.domain.export/1",
-    "vms.domain.video/1"
+    "vms.domain.video/1",
+    "vms.cloud/1"
    ],
    "capabilities": [
     "create",
@@ -1573,9 +1574,483 @@
        }
       },
       "description": "Профиль vms.domain.video/1 1.2: наборы водяного знака, которые умеет сервер домена: непрозрачность 0–1, высота текста и промежутки в пикселях, поворот в градусах. Нет поля — сервер наборов не знает, выбора вида знака нет"
+     },
+     "cloud": {
+      "x-label": {
+       "key": "field.domain.cloud",
+       "text": "AxxonNet",
+       "lang": "ru"
+      },
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "state"
+      ],
+      "description": "Профиль vms.cloud/1: подключение домена к облаку; подпись поля — имя облака. Меняют его команды cloud.bind и cloud.unbind. Нет поля — сервер ещё не сообщил состояние. Пока связи с доменом нет, здесь последнее известное состояние",
+      "properties": {
+       "state": {
+        "x-label": {
+         "key": "field.domain.cloud.state",
+         "text": "Состояние",
+         "lang": "ru"
+        },
+        "type": "string",
+        "enum": [
+         "disconnected",
+         "connecting",
+         "connected",
+         "connectionLost",
+         "disconnecting"
+        ],
+        "x-enum-labels": {
+         "disconnected": {
+          "key": "enum.domain.cloud.state.disconnected",
+          "text": "Не подключён",
+          "lang": "ru"
+         },
+         "connecting": {
+          "key": "enum.domain.cloud.state.connecting",
+          "text": "Подключается",
+          "lang": "ru"
+         },
+         "connected": {
+          "key": "enum.domain.cloud.state.connected",
+          "text": "Подключён",
+          "lang": "ru"
+         },
+         "connectionLost": {
+          "key": "enum.domain.cloud.state.connectionLost",
+          "text": "Нет связи с облаком",
+          "lang": "ru"
+         },
+         "disconnecting": {
+          "key": "enum.domain.cloud.state.disconnecting",
+          "text": "Отключается",
+          "lang": "ru"
+         }
+        },
+        "description": "connectionLost — домен подключён, но связи с облаком сейчас нет: сервер восстановит её сам, новый токен не нужен"
+       },
+       "errorCode": {
+        "x-label": {
+         "key": "field.domain.cloud.errorCode",
+         "text": "Причина отказа",
+         "lang": "ru"
+        },
+        "type": "string",
+        "enum": [
+         "tokenRejected",
+         "configError",
+         "unreachable"
+        ],
+        "x-enum-labels": {
+         "tokenRejected": {
+          "key": "enum.domain.cloud.errorCode.tokenRejected",
+          "text": "Облако не приняло токен",
+          "lang": "ru"
+         },
+         "configError": {
+          "key": "enum.domain.cloud.errorCode.configError",
+          "text": "Ошибка настройки на сервере",
+          "lang": "ru"
+         },
+         "unreachable": {
+          "key": "enum.domain.cloud.errorCode.unreachable",
+          "text": "Нет ответа от облака или прокси",
+          "lang": "ru"
+         }
+        },
+        "description": "Почему последняя попытка подключить не удалась. Бывает только при state disconnected; нет поля — ошибки не было. Незнакомый код клиент показывает общей фразой"
+       },
+       "since": {
+        "x-label": {
+         "key": "field.domain.cloud.since",
+         "text": "С какого времени",
+         "lang": "ru"
+        },
+        "type": "string",
+        "format": "date-time",
+        "description": "С какого времени это состояние"
+       },
+       "cloudUrl": {
+        "x-label": {
+         "key": "field.domain.cloud.cloudUrl",
+         "text": "Адрес облака",
+         "lang": "ru"
+        },
+        "type": "string",
+        "maxLength": 2048,
+        "default": "https://axxonnet.com",
+        "description": "Нет поля — адрес по умолчанию (default этой схемы)"
+       },
+       "proxy": {
+        "x-label": {
+         "key": "field.domain.cloud.proxy",
+         "text": "Прокси",
+         "lang": "ru"
+        },
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "type"
+        ],
+        "description": "Через какой прокси сервер ходит в облако. Нет поля — без прокси",
+        "properties": {
+         "type": {
+          "x-label": {
+           "key": "field.domain.cloud.proxy.type",
+           "text": "Тип прокси",
+           "lang": "ru"
+          },
+          "type": "string",
+          "enum": [
+           "none",
+           "http",
+           "https",
+           "socks5"
+          ],
+          "x-enum-labels": {
+           "none": {
+            "key": "enum.domain.cloud.proxyType.none",
+            "text": "Без прокси",
+            "lang": "ru"
+           },
+           "http": {
+            "key": "enum.domain.cloud.proxyType.http",
+            "text": "HTTP",
+            "lang": "ru"
+           },
+           "https": {
+            "key": "enum.domain.cloud.proxyType.https",
+            "text": "HTTPS",
+            "lang": "ru"
+           },
+           "socks5": {
+            "key": "enum.domain.cloud.proxyType.socks5",
+            "text": "SOCKS5",
+            "lang": "ru"
+           }
+          }
+         },
+         "address": {
+          "x-label": {
+           "key": "field.domain.cloud.proxy.address",
+           "text": "Адрес прокси",
+           "lang": "ru"
+          },
+          "type": "string",
+          "maxLength": 255,
+          "description": "хост или хост:порт"
+         },
+         "user": {
+          "x-label": {
+           "key": "field.domain.cloud.proxy.user",
+           "text": "Имя пользователя",
+           "lang": "ru"
+          },
+          "type": "string",
+          "maxLength": 255
+         },
+         "hasPassword": {
+          "x-label": {
+           "key": "field.domain.cloud.proxy.hasPassword",
+           "text": "Пароль задан",
+           "lang": "ru"
+          },
+          "type": "boolean",
+          "description": "true — пароль прокси сохранён. Самого пароля в ответах нет. Нет поля — пароля нет"
+         }
+        }
+       }
+      }
      }
     }
-   }
+   },
+   "actions": [
+    {
+     "id": "cloud.bind",
+     "label": {
+      "key": "action.domain.cloud.bind",
+      "text": "Подключить к облаку",
+      "lang": "ru"
+     },
+     "execution": "instant",
+     "scope": [
+      "unit"
+     ],
+     "direct": true,
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "token"
+      ],
+      "properties": {
+       "token": {
+        "x-label": {
+         "key": "field.domain.cloud.bind.token",
+         "text": "Токен",
+         "lang": "ru"
+        },
+        "x-ui-order": 10,
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4096,
+        "pattern": "\\S",
+        "writeOnly": true,
+        "description": "Токен, который облако выдало для домена. Нужен один раз: сервер его не хранит, не отдаёт и не пишет в журнал. Пробелы по краям сервер убирает"
+       },
+       "cloudUrl": {
+        "x-label": {
+         "key": "field.domain.cloud.bind.cloudUrl",
+         "text": "Адрес облака",
+         "lang": "ru"
+        },
+        "x-ui-order": 20,
+        "type": "string",
+        "maxLength": 2048,
+        "pattern": "^https?://(?:\\[[0-9A-Fa-f:.]+\\]|[^\\s/?#@:\\\\\\[\\]\\u0000-\\u001f\\u007f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+)(:(?:[1-9]\\d{0,3}|[1-5]\\d{4}|6[0-4]\\d{3}|65[0-4]\\d{2}|655[0-2]\\d|6553[0-5]))?(/[^\\s?#\\\\\\u0000-\\u001f\\u007f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*)?$",
+        "description": "http или https, без имени и пароля в адресе, без «?», «#», пробелов, управляющих знаков и знаков направления письма. Нет поля — сохранённый адрес, нет и его — default у cloudUrl в status.observed.cloud"
+       },
+       "proxy": {
+        "x-label": {
+         "key": "field.domain.cloud.bind.proxy",
+         "text": "Прокси",
+         "lang": "ru"
+        },
+        "x-ui-order": 30,
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "type"
+        ],
+        "description": "Прокси целиком. Нет поля — сохранённые настройки. type none — без прокси: остальные поля не действуют, сохранённый пароль сервер стирает",
+        "properties": {
+         "type": {
+          "x-label": {
+           "key": "field.domain.cloud.bind.proxy.type",
+           "text": "Тип прокси",
+           "lang": "ru"
+          },
+          "x-ui-order": 10,
+          "type": "string",
+          "enum": [
+           "none",
+           "http",
+           "https",
+           "socks5"
+          ],
+          "x-enum-labels": {
+           "none": {
+            "key": "enum.domain.cloud.proxyType.none",
+            "text": "Без прокси",
+            "lang": "ru"
+           },
+           "http": {
+            "key": "enum.domain.cloud.proxyType.http",
+            "text": "HTTP",
+            "lang": "ru"
+           },
+           "https": {
+            "key": "enum.domain.cloud.proxyType.https",
+            "text": "HTTPS",
+            "lang": "ru"
+           },
+           "socks5": {
+            "key": "enum.domain.cloud.proxyType.socks5",
+            "text": "SOCKS5",
+            "lang": "ru"
+           }
+          }
+         },
+         "address": {
+          "x-label": {
+           "key": "field.domain.cloud.bind.proxy.address",
+           "text": "Адрес прокси",
+           "lang": "ru"
+          },
+          "x-ui-order": 20,
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^(?:\\[[0-9A-Fa-f:.]+\\]|[^\\s/?#@:\\\\\\[\\]\\u0000-\\u001f\\u007f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+)(:(?:[1-9]\\d{0,3}|[1-5]\\d{4}|6[0-4]\\d{3}|65[0-4]\\d{2}|655[0-2]\\d|6553[0-5]))?$",
+          "description": "хост или хост:порт (1–65535), без схемы, «@», пробелов, управляющих знаков и знаков направления письма. Обязателен, кроме type none"
+         },
+         "user": {
+          "x-label": {
+           "key": "field.domain.cloud.bind.proxy.user",
+           "text": "Имя пользователя",
+           "lang": "ru"
+          },
+          "x-ui-order": 30,
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[^\\u0000-\\u001f\\u007f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]*$",
+          "description": "Без управляющих знаков и знаков направления письма"
+         },
+         "password": {
+          "x-label": {
+           "key": "field.domain.cloud.bind.proxy.password",
+           "text": "Пароль",
+           "lang": "ru"
+          },
+          "x-ui-order": 40,
+          "type": "string",
+          "maxLength": 255,
+          "writeOnly": true,
+          "description": "Нет поля — сохранённый пароль, но только при прежних type, address и user: иначе 422 VALIDATION_FAILED, params {keyword: x-bound-to, field}. Пустая строка — без пароля"
+         }
+        },
+        "if": {
+         "required": [
+          "type"
+         ],
+         "properties": {
+          "type": {
+           "const": "none"
+          }
+         }
+        },
+        "else": {
+         "required": [
+          "address"
+         ]
+        }
+       }
+      }
+     },
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "state"
+      ],
+      "properties": {
+       "state": {
+        "type": "string",
+        "enum": [
+         "connecting"
+        ],
+        "description": "Состояние сразу после команды; итог — событие domain.cloudChanged и status.observed.cloud"
+       }
+      }
+     },
+     "description": "Профиль vms.cloud/1: подключить домен к облаку. Ответ — сразу, state connecting; итог — событие domain.cloudChanged и status.observed.cloud. Команда — только прямым вызовом (direct): токен и пароль прокси — секреты. Право — функция SETTINGS_SETUP, как у свойств домена; нет её — 403, params.feature. Домен уже подключён — 409 BUSY, params.reason alreadyBound; подключается или отключается — inProgress"
+    },
+    {
+     "id": "cloud.unbind",
+     "label": {
+      "key": "action.domain.cloud.unbind",
+      "text": "Отключить от облака",
+      "lang": "ru"
+     },
+     "execution": "instant",
+     "scope": [
+      "unit"
+     ],
+     "direct": true,
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+     },
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "state"
+      ],
+      "properties": {
+       "state": {
+        "type": "string",
+        "enum": [
+         "disconnecting",
+         "disconnected"
+        ],
+        "description": "Состояние сразу после команды; итог — событие domain.cloudChanged и status.observed.cloud"
+       }
+      }
+     },
+     "description": "Профиль vms.cloud/1: отключить домен от облака. Во время подключения отменяет попытку: сразу disconnected. Уже отключён — 200, ничего не меняется. Адрес облака и прокси остаются; чтобы подключить снова, нужен новый токен. Право — как у cloud.bind"
+    }
+   ],
+   "events": [
+    {
+     "id": "domain.cloudChanged",
+     "label": {
+      "key": "event.domain.cloudChanged",
+      "text": "Связь с облаком изменилась",
+      "lang": "ru"
+     },
+     "severity": "info",
+     "rule": false,
+     "alarm": false,
+     "params": {
+      "type": "object",
+      "properties": {
+       "state": {
+        "x-label": {
+         "key": "field.domain.cloud.state",
+         "text": "Состояние",
+         "lang": "ru"
+        },
+        "type": "string",
+        "enum": [
+         "connected",
+         "connectionLost",
+         "disconnected"
+        ],
+        "x-enum-labels": {
+         "connected": {
+          "key": "enum.domain.cloud.state.connected",
+          "text": "Подключён",
+          "lang": "ru"
+         },
+         "connectionLost": {
+          "key": "enum.domain.cloud.state.connectionLost",
+          "text": "Нет связи с облаком",
+          "lang": "ru"
+         },
+         "disconnected": {
+          "key": "enum.domain.cloud.state.disconnected",
+          "text": "Не подключён",
+          "lang": "ru"
+         }
+        }
+       },
+       "errorCode": {
+        "x-label": {
+         "key": "field.domain.cloud.errorCode",
+         "text": "Причина отказа",
+         "lang": "ru"
+        },
+        "type": "string",
+        "enum": [
+         "tokenRejected",
+         "configError",
+         "unreachable"
+        ],
+        "x-enum-labels": {
+         "tokenRejected": {
+          "key": "enum.domain.cloud.errorCode.tokenRejected",
+          "text": "Облако не приняло токен",
+          "lang": "ru"
+         },
+         "configError": {
+          "key": "enum.domain.cloud.errorCode.configError",
+          "text": "Ошибка настройки на сервере",
+          "lang": "ru"
+         },
+         "unreachable": {
+          "key": "enum.domain.cloud.errorCode.unreachable",
+          "text": "Нет ответа от облака или прокси",
+          "lang": "ru"
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
   },
   {
    "kind": "server",
@@ -40442,6 +40917,19 @@
    ]
   },
   {
+   "id": "vms.cloud/1",
+   "label": {
+    "key": "profile.vms.cloud/1",
+    "text": "Подключение домена к облаку",
+    "lang": "ru"
+   },
+   "version": "1.0",
+   "properties": [],
+   "status": [
+    "cloud"
+   ]
+  },
+  {
    "id": "vms.detector/1",
    "label": {
     "key": "profile.vms.detector/1",
@@ -41476,7 +41964,11 @@
        "horizontalGapPx": 50,
        "rotateDeg": -30
       }
-     ]
+     ],
+     "cloud": {
+      "state": "connected",
+      "since": "2026-09-18T09:00:00Z"
+     }
     }
    },
    "secrets": {
@@ -41509,7 +42001,11 @@
       "Tahoma",
       "Times New Roman",
       "Courier New"
-     ]
+     ],
+     "cloud": {
+      "state": "disconnected",
+      "since": "2026-07-01T09:00:00Z"
+     }
     }
    }
   },
@@ -41540,7 +42036,17 @@
       "Roboto",
       "Times New Roman",
       "Courier New"
-     ]
+     ],
+     "cloud": {
+      "state": "connectionLost",
+      "since": "2026-10-29T07:00:00Z",
+      "proxy": {
+       "type": "http",
+       "address": "10.20.0.8:3128",
+       "user": "cloud",
+       "hasPassword": true
+      }
+     }
     }
    }
   },
@@ -41571,7 +42077,11 @@
       "Roboto",
       "Times New Roman",
       "Courier New"
-     ]
+     ],
+     "cloud": {
+      "state": "connected",
+      "since": "2026-10-17T09:00:00Z"
+     }
     }
    }
   },

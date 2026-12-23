@@ -22,7 +22,7 @@ OBSERVED = {
     "devices": ["fault", "faultText", "licenseExceeded", "recordState", "recordReason", "replicaLagSec", "depthDays", "armed", "disabledByRuleId",
                 "disabledByRuleAt", "archiveJobs", "direct", "recordingTarget", "detectorKinds", "derived"],
     "servers": ["telemetry", "gpu", "disks", "class", "fingerprint", "webCertificate", "webReservedPorts", "ownConfig", "integrity"],
-    "domains": ["stateSummary", "exportFonts", "watermarkPresets"],
+    "domains": ["stateSummary", "exportFonts", "watermarkPresets", "cloud"],
     "volumes": ["usedPercent", "usedBytes", "protectedBytes", "shrinkPendingBytes", "heldBy", "incidentsLost", "incidentsAtRisk"],
     "archives": ["failover"],
     "folders": [],

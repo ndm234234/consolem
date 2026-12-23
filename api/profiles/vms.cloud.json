@@ -1,0 +1,88 @@
+{
+ "id": "vms.cloud/1",
+ "version": "1.0",
+ "label": "Подключение домена к облаку",
+ "owner": "mockup",
+ "reviewers": [
+  "ngp"
+ ],
+ "uses": [],
+ "properties": {},
+ "status": {
+  "cloud": {
+   "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "state"
+    ],
+    "properties": {
+     "state": {
+      "type": "string",
+      "enum": [
+       "disconnected",
+       "connecting",
+       "connected",
+       "connectionLost",
+       "disconnecting"
+      ]
+     },
+     "errorCode": {
+      "type": "string",
+      "enum": [
+       "tokenRejected",
+       "configError",
+       "unreachable"
+      ]
+     },
+     "since": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "cloudUrl": {
+      "type": "string",
+      "maxLength": 2048,
+      "default": "https://axxonnet.com"
+     },
+     "proxy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "type"
+      ],
+      "properties": {
+       "type": {
+        "type": "string",
+        "enum": [
+         "none",
+         "http",
+         "https",
+         "socks5"
+        ]
+       },
+       "address": {
+        "type": "string",
+        "maxLength": 255
+       },
+       "user": {
+        "type": "string",
+        "maxLength": 255
+       },
+       "hasPassword": {
+        "type": "boolean"
+       }
+      }
+     }
+    }
+   },
+   "meaning": "Подключение домена к облаку; имя облака — подпись поля в схеме вида. `state`: `disconnected` — не подключён, `connecting` — подключается, `connected` — подключён, `connectionLost` — подключён, но связи с облаком сейчас нет (сервер восстановит её сам, токен не нужен), `disconnecting` — отключается. `errorCode` — почему последняя попытка не удалась, только при `disconnected`: `tokenRejected` — облако не приняло токен, `configError` — ошибка настройки на сервере, `unreachable` — нет ответа от облака или прокси; незнакомый код — общая фраза. `since` — с какого времени состояние. `cloudUrl` — адрес облака, нет поля — `default` схемы вида. `proxy` — `{type, address?, user?, hasPassword?}`, нет поля — без прокси; пароля в ответах нет. Нет `cloud` — сервер ещё не сообщил состояние. Пока связи с доменом нет (`status.link: offline`), `cloud` — последнее известное и не меняется; связь вернулась — наступает то, что должно было наступить",
+   "since": "1.0"
+  }
+ },
+ "changes": [
+  {
+   "version": "1.0",
+   "what": "Новый профиль: пробелы F346, F347 отчёта против Axxon One, ответ владельца контракта на запрос 2026-11-06-135941Z, раздел 2. Состояние `status.observed.cloud`. Команды вида, обе `direct: true`: `cloud.bind {token, cloudUrl?, proxy?}` — ответ сразу, `state: connecting`, итог — событием и в состоянии; `cloud.unbind` без параметров — `disconnecting` или `disconnected`. Событие `domain.cloudChanged {state, errorCode?}` — при переходе в `connected`, `connectionLost`, `disconnected`; не тревога и не триггер правила. Право на команды — функция `SETTINGS_SETUP`, как у свойств домена: нет её — `403 PERMISSION_DENIED`, `params.feature`, раньше проверки параметров и связи; `Unit.denied` называет обе команды заранее. Домен без связи — `409 DEVICE_OFFLINE`. Домен уже подключён — `409 BUSY`, `params.reason: alreadyBound`; подключается или отключается — `inProgress`. Сохранённый пароль прокси действует только при прежних `type`, `address`, `user`: иначе `422`, `field: /params/proxy/password`, `params.keyword: x-bound-to`. Токен и пароль прокси сервер нигде не отдаёт, токен и не хранит. Журнал действий: запись `domain.set` — адрес облака, тип и адрес прокси; токена, пароля и имени пользователя прокси в ней нет"
+  }
+ ]
+}

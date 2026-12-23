@@ -1633,5 +1633,359 @@
     if (cam) assert.status(await filesCall(env, cam.uid, {}), 404, "NOT_FOUND", "у камеры команды files.list нет");
   }, { needs: filesNeeds, layer: "profile:vms.server/1", since: "1.7" });
 
+  /* ===== Подключение домена к облаку (vms.cloud/1, пробелы F346, F347) ===== */
+
+  // Настоящего облака у тестов нет. Исход попытки у встроенного сервера задают слова стенда: reject и internal в токене, хост
+  // *.invalid и хост drop.* (BACKEND.md, «Подключение домена к облаку»). Тесты, которым нужен исход, идут только на нём (cloudStand)
+  const CLOUD = { needs: ["runUnitAction"], layer: "profile:vms.cloud/1" };
+  const cloudStand = (env) => { if (!env.builtin) ApiTest.skip("исход подключения к облаку задают слова стенда"); };
+  const cloudAct = (env, uid, action, params) => env.call("POST", `${U(uid)}/actions/${action}`, { params: params || {} });
+  const bind = (env, uid, params) => cloudAct(env, uid, "cloud.bind", Object.assign({ token: "token-ok" }, params));
+  const unbind = (env, uid) => cloudAct(env, uid, "cloud.unbind");
+  const cloudOf = async (env, uid) => (await env.ok("GET", U(uid))).status.observed.cloud;
+  const cloudBad = (res, field, keyword, msg) => {
+    assert.status(res, 422, "VALIDATION_FAILED", msg);
+    assert.eq([res.body.field, res.body.params.keyword], [field, keyword], `${msg}: поле и слово схемы`);
+  };
+  const cloudIn = (env, uid, state) => env.until(async () => { const c = await cloudOf(env, uid); return c.state === state && c; }, `состояние ${state}`);
+  // Домен на связи, не подключённый к облаку: из набора, иначе — отключить подключённый
+  const cloudDomain = async (env) => {
+    const all = (await env.list(`/units?implements=${encodeURIComponent("vms.cloud/1")}`)).filter((u) => u.status.link !== "offline" && u.status.observed.cloud);
+    const free = all.find((u) => u.status.observed.cloud.state === "disconnected");
+    if (free) return free.uid;
+    const linked = all.find((u) => u.status.observed.cloud.state === "connected") || ApiTest.skip("нет домена на связи с известным состоянием облака");
+    assert.status(await unbind(env, linked.uid), 200, null, "отключить домен набора");
+    await cloudIn(env, linked.uid, "disconnected");
+    return linked.uid;
+  };
+  // Что поток сказал о домене: поля событий domain.cloudChanged и число entity.changed с payload.status. Сообщения приходят не сразу
+  const cloudHeard = (uid) => {
+    const seen = [], stop = ApiTest.subscribeForTest((m) => m.entityId === uid && seen.push(m), [uid]);
+    return {
+      stop, seen,
+      told: async () => (await ApiTest.settle(), seen).filter((m) => m.type === "journal.event" && m.payload.kind === "domain.cloudChanged").map((m) => m.payload.fields),
+      changed: async () => (await ApiTest.settle(), seen).filter((m) => m.type === "entity.changed" && (m.payload || {}).status === true).length,
+    };
+  };
+
+  test("Облако: описание — команды direct и instant, секреты writeOnly, событие не тревога и не триггер правила; состояние каждого домена по схеме", async () => {
+    const env = await makeEnv();
+    for (const k of (await env.list("/kinds")).filter((x) => (x.implements || []).includes("vms.cloud/1"))) {
+      const act = (id) => (k.actions || []).find((a) => a.id === id) || {};
+      for (const id of ["cloud.bind", "cloud.unbind"]) assert.eq([act(id).direct, act(id).execution, !!act(id).ruleAction], [true, "instant", false], `${k.kind}: ${id}`);
+      const p = act("cloud.bind").params.properties;
+      assert.eq([p.token.writeOnly, p.proxy.properties.password.writeOnly], [true, true], "токен и пароль прокси — writeOnly");
+      const ev = (k.events || []).find((e) => e.id === "domain.cloudChanged") || {};
+      assert.eq([ev.rule, ev.alarm], [false, false], "событие: не триггер, не тревога");
+      const field = k.statusSchema.properties.cloud;
+      assert.ok(field["x-label"].text && /^https?:/.test(field.properties.cloudUrl.default), "имя облака и адрес по умолчанию — в схеме вида");
+      const states = [];
+      for (const u of await env.list(`/units?kind=${encodeURIComponent(k.kind)}`)) {
+        const c = u.status.observed.cloud;
+        if (!c) continue;
+        assert.eq(ConsolemContract.validate(field, c, "/cloud", { dir: "read" }), [], u.name);
+        assert.ok(c.state === "disconnected" || !c.errorCode, `${u.name}: errorCode — только у disconnected`);
+        states.push(c.state);
+      }
+      if (env.builtin && ["demo", "intellect-x"].includes(ApiTest.fixtureName)) assert.eq(states.slice().sort(), ["connected", "connected", "connectionLost", "disconnected"], "состояния доменов набора");
+    }
+  }, { needs: ["listKinds", "listUnits"], layer: "profile:vms.cloud/1" });
+
+  test("Облако: подключить — сразу connecting, по часам connected; адрес и прокси сохранены; событие и entity.changed; отключить — disconnecting, disconnected, настройки остались", async () => {
+    const env = await makeEnv();
+    cloudStand(env);
+    const uid = await cloudDomain(env), was = await env.ok("GET", U(uid)), heard = cloudHeard(uid);
+    try {
+      const proxy = { type: "socks5", address: "proxy.local:1080", user: "svc", password: "p1" }, shown = { type: "socks5", address: "proxy.local:1080", user: "svc", hasPassword: true };
+      const res = await bind(env, uid, { cloudUrl: "https://cloud.local/api", proxy });
+      assert.status(res, 200, null, "подключить");
+      assert.eq(res.body.result, { state: "connecting" }, "итог команды");
+      const mid = res.body.unit.status.observed.cloud;
+      assert.eq([mid.state, mid.cloudUrl, mid.proxy, mid.errorCode], ["connecting", "https://cloud.local/api", shown, undefined], "объект в ответе");
+      assert.eq([await heard.told(), await heard.changed()], [[], 1], "о connecting — только entity.changed");
+      const on = await cloudIn(env, uid, "connected");
+      assert.eq([on.cloudUrl, on.proxy], ["https://cloud.local/api", shown], "настройки сохранены");
+      assert.ok(Date.parse(on.since) > Date.parse(mid.since), "since — новое");
+      assert.eq([await heard.told(), await heard.changed()], [[{ state: "connected" }], 2], "о connected — событие и entity.changed");
+      assert.eq((await env.ok("GET", U(uid))).version, was.version, "состояние версию не меняет");
+      const off = await unbind(env, uid);
+      assert.status(off, 200, null, "отключить");
+      assert.eq(off.body.result, { state: "disconnecting" }, "итог отключения");
+      const end = await cloudIn(env, uid, "disconnected");
+      assert.eq([end.cloudUrl, end.proxy, end.errorCode], ["https://cloud.local/api", shown, undefined], "адрес и прокси остались, причины отказа нет");
+      assert.eq([(await heard.told()).map((f) => f.state), await heard.changed()], [["connected", "disconnected"], 4], "событие об отключении — одно");
+      // Уже отключён: ничего не меняется
+      const again = await unbind(env, uid);
+      assert.status(again, 200, null, "отключить ещё раз");
+      assert.eq([again.body.result, await cloudOf(env, uid), await heard.changed()], [{ state: "disconnected" }, end, 4], "состояние прежнее, событий нет");
+      const rows = (await env.list("/journal?kind=domain.cloudChanged")).filter((e) => e.deviceId === uid);
+      assert.eq(rows.slice(0, 2).map((e) => e.fields.state), ["disconnected", "connected"], "событие — в журнале");
+    } finally { heard.stop(); }
+  }, CLOUD);
+
+  test("Облако: отказы — tokenRejected, configError, unreachable (облако и прокси): снова disconnected, адрес остаётся; новая попытка снимает причину", async () => {
+    const env = await makeEnv();
+    cloudStand(env);
+    const uid = await cloudDomain(env), heard = cloudHeard(uid);
+    const CASES = [
+      [{ token: "x-reject-x", cloudUrl: "https://one.local" }, "tokenRejected"], [{ token: "x-internal-x" }, "configError"],
+      [{ cloudUrl: "http://cloud.invalid:8443/x" }, "unreachable"], [{ cloudUrl: "https://two.local", proxy: { type: "http", address: "proxy.invalid:3128" } }, "unreachable"],
+    ];
+    try {
+      for (const [params, code] of CASES) {
+        const res = await bind(env, uid, params);
+        assert.status(res, 200, null, `попытка: ${code}`);
+        assert.eq([res.body.unit.status.observed.cloud.state, res.body.unit.status.observed.cloud.errorCode], ["connecting", undefined], "причина прежнего отказа снята");
+        const c = await cloudIn(env, uid, "disconnected");
+        assert.eq(c.errorCode, code, "причина");
+        if (params.cloudUrl) assert.eq(c.cloudUrl, params.cloudUrl, "адрес сохранён и после отказа");
+      }
+      assert.eq(await heard.told(), CASES.map(([, errorCode]) => ({ state: "disconnected", errorCode })), "событие с причиной на каждый отказ");
+    } finally { heard.stop(); }
+    assert.eq((await cloudOf(env, uid)).proxy, { type: "http", address: "proxy.invalid:3128" }, "прокси без пароля — без признака");
+  }, CLOUD);
+
+  test("Облако: связь пропала — connectionLost; подключён или идёт переход — 409 BUSY с причиной; отмена во время подключения — сразу disconnected", async () => {
+    const env = await makeEnv();
+    cloudStand(env);
+    const uid = await cloudDomain(env), heard = cloudHeard(uid);
+    const busy = async (reason) => {
+      const res = await bind(env, uid);
+      assert.status(res, 409, "BUSY", reason);
+      assert.eq(res.body.params, { targetId: uid, reason }, "причина");
+    };
+    try {
+      assert.status(await bind(env, uid, { cloudUrl: "https://drop.local" }), 200);
+      await busy("inProgress");
+      await cloudIn(env, uid, "connected");
+      await busy("alreadyBound");
+      await cloudIn(env, uid, "connectionLost");
+      await busy("alreadyBound");
+      assert.eq((await heard.told()).map((f) => f.state), ["connected", "connectionLost"], "события");
+      assert.eq((await unbind(env, uid)).body.result, { state: "disconnecting" }, "отключить домен без связи с облаком");
+      await busy("inProgress");
+      await cloudIn(env, uid, "disconnected");
+      assert.status(await bind(env, uid, { cloudUrl: "https://cloud.local" }), 200);
+      assert.eq((await unbind(env, uid)).body.result, { state: "disconnected" }, "отмена попытки");
+      if (env.frozen) await env.advance(30);
+      assert.eq((await cloudOf(env, uid)).state, "disconnected", "отменённая попытка не подключает домен позже");
+      assert.eq((await heard.told()).map((f) => f.state), ["connected", "connectionLost", "disconnected", "disconnected"], "события");
+    } finally { heard.stop(); }
+  }, CLOUD);
+
+  test("Облако: параметры — токен, адрес облака и прокси проверяются до попытки: 422 с полем, состояние прежнее", async () => {
+    const env = await makeEnv();
+    const uid = await cloudDomain(env), was = await cloudOf(env, uid);
+    // Управляющие знаки и знаки направления письма: на экране они прячут или переставляют часть адреса
+    const ODD = ["\u0000", "\u001f", "\u007f", "\u200e", "\u200f", "\u202a", "\u202e", "\u2066", "\u2069"];
+    for (const [params, field, keyword] of [
+      [{ token: " \n " }, "/params/token", "pattern"], [{ token: "t".repeat(4097) }, "/params/token", "maxLength"], [{ token: undefined }, "/params/token", "required"],
+      ...["ftp://cloud.local", "cloud.local", "https://user:pass@cloud.local", "https://cloud.local/?token=1", "https://cloud.local/#x", "https://cloud .local", "https://", "https://cloud.local:70000", "https://cloud.local\\@evil.local"].map((cloudUrl) => [{ cloudUrl }, "/params/cloudUrl", "pattern"]),
+      [{ proxy: {} }, "/params/proxy/type", "required"], [{ proxy: { type: "ftp", address: "a" } }, "/params/proxy/type", "enum"], [{ proxy: { type: "http" } }, "/params/proxy/address", "required"],
+      ...["http://10.0.0.1:3128", "u:p@10.0.0.1", "10.0.0.1:0", "10.0.0.1:65536", "10.0 .0.1", ""].map((address) => [{ proxy: { type: "http", address } }, "/params/proxy/address", "pattern"]),
+      ...ODD.flatMap((ch) => [[{ cloudUrl: `https://a${ch}b` }, "/params/cloudUrl", "pattern"], [{ cloudUrl: `https://a.local/x${ch}` }, "/params/cloudUrl", "pattern"],
+        [{ proxy: { type: "http", address: `a${ch}` } }, "/params/proxy/address", "pattern"], [{ proxy: { type: "http", address: "a", user: `svc${ch}` } }, "/params/proxy/user", "pattern"]]),
+      [{ extra: 1 }, "/params/extra", "additionalProperties"],
+    ]) cloudBad(await bind(env, uid, params), field, keyword, JSON.stringify(params).slice(0, 80));
+    const empty = await bind(env, uid, { token: "" });
+    assert.status(empty, 422, "VALIDATION_FAILED", "пустой токен");
+    assert.eq(empty.body.field, "/params/token", "пустой токен: поле");
+    cloudBad(await cloudAct(env, uid, "cloud.unbind", { force: true }), "/params/force", "additionalProperties", "у отключения параметров нет");
+    assert.eq(await cloudOf(env, uid), was, "состояние прежнее");
+    if (!env.builtin) return;
+    for (const params of [{ cloudUrl: "http://10.0.0.5:8080/api@x" }, { cloudUrl: "https://[fd00::1]:8443" }, { proxy: { type: "https", address: "[fd00::2]:65535" } }, { proxy: { type: "socks5", address: "proxy.local" } }]) {
+      assert.status(await bind(env, uid, params), 200, null, JSON.stringify(params));
+      await unbind(env, uid);
+    }
+  }, CLOUD);
+
+  test("Облако: пароль прокси — действует при прежнем прокси; другой адрес, имя или тип без пароля — 422 x-bound-to; пустая строка и none снимают его", async () => {
+    const env = await makeEnv();
+    cloudStand(env);
+    const uid = await cloudDomain(env), base = { type: "http", address: "proxy.local:3128", user: "svc" };
+    // Попытка и её отмена: прокси сохраняется до попытки
+    const save = async (proxy) => {
+      const res = await bind(env, uid, proxy === undefined ? {} : { proxy });
+      assert.status(res, 200, null, JSON.stringify(proxy));
+      await unbind(env, uid);
+      return res.body.unit.status.observed.cloud.proxy;
+    };
+    const kept = Object.assign({ hasPassword: true }, base);
+    assert.eq(await save(Object.assign({ password: "p1" }, base)), kept, "пароль задан");
+    assert.eq(await save(undefined), kept, "прокси не прислан — сохранённый");
+    assert.eq(await save(base), kept, "тот же прокси без пароля — сохранённый пароль");
+    for (const [change, field] of [[{ address: "other.local:3128" }, "address"], [{ user: "root" }, "user"], [{ user: undefined }, "user"], [{ type: "socks5" }, "type"]]) {
+      const res = await bind(env, uid, { cloudUrl: "https://other.local", proxy: Object.assign({}, base, change) });
+      cloudBad(res, "/params/proxy/password", "x-bound-to", `сменился ${field}`);
+      assert.eq(res.body.params.field, field, "какое поле сменилось");
+    }
+    const same = await cloudOf(env, uid);
+    assert.eq([same.state, same.proxy, same.cloudUrl === "https://other.local"], ["disconnected", kept, false], "отказ ничего не сохранил");
+    assert.eq(await save({ type: "http", address: "other.local:3128", user: "svc", password: "" }), { type: "http", address: "other.local:3128", user: "svc" }, "пустая строка — без пароля");
+    assert.eq(await save(base), base, "пароля больше нет: новый адрес его не требует");
+    assert.eq(await save(Object.assign({ password: "p2" }, base)), kept, "пароль задан снова");
+    assert.ok(["none", undefined].includes(((await save({ type: "none" })) || {}).type), "без прокси");
+    assert.eq(await save(base), base, "none стёр пароль: тот же прокси — без него");
+  }, CLOUD);
+
+  test("Облако: право — функция SETTINGS_SETUP, как у свойств домена: без неё 403 раньше проверки параметров и связи, и Unit.denied называет обе команды; с ней команда идёт; домен без связи — 409 DEVICE_OFFLINE", async () => {
+    const boss = await makeEnv();
+    const off = (await boss.list(`/units?implements=${encodeURIComponent("vms.cloud/1")}`)).find((u) => u.status.link === "offline");
+    if (off) for (const act of [bind, unbind]) assert.status(await act(boss, off.uid), 409, "DEVICE_OFFLINE", "домен без связи");
+    // denied необязательно: система без него тест проходит. Встроенный сервер его отдаёт
+    const deniedCloud = (u) => (u.denied || []).filter((d) => /^action:cloud\./.test(d.ability)).sort((a, b) => (a.ability < b.ability ? -1 : 1));
+    assert.eq((await boss.ok("GET", U(await cloudDomain(boss)))).denied, undefined, "администратору ничего не запрещено");
+    const A = FX.access, plain = new Set(A.roles.filter((r) => !r.global.unr).map((r) => r.id));
+    const user = A.users.find((u) => u.enabled && u.roleIds.length && u.roleIds.every((id) => plain.has(id)) && !A.groups.some((g) => g.memberIds.includes(u.id) && g.roleIds.some((id) => !plain.has(id))));
+    if (!user) ApiTest.skip("в наборе нет человека без неограниченной роли");
+    for (const [feat, allowed] of [["DEVICES_SETUP", false], ["SETTINGS_SETUP", true]]) {
+      const roles = A.roles.map((r) => (r.global.unr ? r : Object.assign({}, r, { global: Object.assign({}, r.global, { feat: ["WEB_UI_LOGIN", feat] }) })));
+      const env = await makeEnv({ fixturePatch: { access: { roles } } });
+      const uid = await cloudDomain(env), was = await cloudOf(env, uid);
+      await env.ok("POST", "/test/act-as", { login: user.login });
+      const seen = await env.ok("GET", U(uid));
+      if (env.builtin || seen.denied) assert.eq(deniedCloud(seen), allowed ? [] : ["cloud.bind", "cloud.unbind"].map((id) => ({ ability: `action:${id}`, feature: "SETTINGS_SETUP" })), `${feat}: denied`);
+      // Право судят первым: роль без функции не узнаёт ни о параметрах, ни о связи
+      if (!allowed) for (const [where, res] of [["пустой токен", await bind(env, uid, { token: "" })], ["лишний параметр", await cloudAct(env, uid, "cloud.unbind", { force: true })], ...(off ? [["домен без связи", await bind(env, off.uid)]] : [])]) {
+        assert.status(res, 403, "PERMISSION_DENIED", where);
+        assert.eq(res.body.params, { feature: "SETTINGS_SETUP" }, where);
+      }
+      for (const act of [unbind, bind]) {
+        const res = await act(env, uid);
+        if (allowed) { assert.status(res, 200, null, feat); continue; }
+        assert.status(res, 403, "PERMISSION_DENIED", feat);
+        assert.eq(res.body.params, { feature: "SETTINGS_SETUP" }, "какой функции нет");
+      }
+      if (!allowed) assert.eq(await cloudOf(env, uid), was, "состояние прежнее");
+    }
+  }, { needs: ["runUnitAction", "testActAs"], layer: "profile:vms.cloud/1" });
+
+  test("Облако: команда — не шаг операции и не шаг правила; событие — не триггер включённого правила", async () => {
+    const env = await makeEnv();
+    const uid = await cloudDomain(env), SECRET = "token-MARKER-step", texts = [];
+    if (ApiTest.can("createOperation")) {
+      const step = await env.call("POST", "/operations", { idempotencyKey: key(), items: [{ uid, action: "cloud.bind", params: { token: SECRET } }], expectedVersions: {} });
+      assert.status(step, 422, "NOT_SUPPORTED", "шагом операции");
+      assert.eq([step.body.field, step.body.params.reason], ["/items/0/action", "direct"], "поле и причина");
+      texts.push(step.body);
+      if (ApiTest.can("listOperations")) texts.push(await env.ok("GET", "/operations?limit=50"));
+    }
+    if (ApiTest.can("createRule")) {
+      const target = { include: [{ uid }], exclude: [], gone: [], fromEvent: false };
+      const rule = (over) => Object.assign({ name: "Облако по правилу", enabled: false, logOnly: false, logOnlySince: null, start: "manual", runMode: "manual", operatorMenu: false, ratePerMinute: 6,
+        windowSec: 0, runAt: null, repeat: "skip", triggers: [], conditions: [], owner: "admin", purpose: "", serverId: null, runAsRoleId: null, allowChain: true, steps: [] }, over);
+      const byStep = await env.call("POST", "/rules", rule({ steps: [{ type: "unitAction", action: "cloud.bind", target, params: { token: SECRET } }] }));
+      assert.status(byStep, 422, "NOT_SUPPORTED", "шагом правила, и выключенного");
+      assert.eq(byStep.body.params.reason, "direct", "причина");
+      texts.push(byStep.body, await env.list("/rules"));
+    }
+    assert.ok(!JSON.stringify(texts).includes(SECRET), "токена нет ни в отказах, ни в списках");
+    assert.eq((await cloudOf(env, uid)).state, "disconnected", "домен не подключён");
+  }, CLOUD);
+
+  test("Облако: журнал действий — кто подключил и отключил домен: адрес облака и прокси, без имени пользователя прокси", async () => {
+    const env = await makeEnv();
+    cloudStand(env);
+    const uid = await cloudDomain(env), t = env.now;
+    const rows = async () => (await env.list("/journal?category=audit&kind=domain.set")).filter((e) => e.deviceId === uid && Date.parse(e.at) >= t && /облак/.test(e.text));
+    const before = (await rows()).length;
+    assert.status(await bind(env, uid, { cloudUrl: "https://cloud.local", proxy: { type: "http", address: "proxy.local:3128", user: "svc-MARKER" } }), 200);
+    await cloudIn(env, uid, "connected");
+    assert.status(await unbind(env, uid), 200);
+    await cloudIn(env, uid, "disconnected");
+    await unbind(env, uid);
+    const got = await rows(), login = FX.access.users.find((u) => u.id === FX.me.userId).login;
+    assert.eq(got.length - before, 2, "две записи: повторное отключение ничего не меняло");
+    assert.ok(/отключение от облака/.test(got[0].text) && /подключение к облаку/.test(got[1].text), "что сделали");
+    got.slice(0, 2).forEach((e) => {
+      assert.eq(e.actor, login, "автор");
+      assert.ok(e.text.includes("https://cloud.local") && e.text.includes("http proxy.local:3128"), "адрес облака и прокси");
+      assert.ok(!JSON.stringify(e).includes("svc-MARKER"), "имени пользователя прокси нет");
+    });
+    // Длинный адрес облака не вытесняет прокси
+    assert.status(await bind(env, uid, { cloudUrl: `https://c.local/${"a".repeat(300)}`, proxy: { type: "http", address: "proxy.local:3128" } }), 200);
+    const long = (await rows())[0].text;
+    assert.ok(long.includes("https://c.local/aaa") && long.includes("a…") && long.includes("http proxy.local:3128"), `длинный адрес сокращён, прокси назван: ${long}`);
+  }, { needs: ["runUnitAction", "feature:journalAuditObjects"], layer: "profile:vms.cloud/1" });
+
+  test("Облако: домен потерял связь во время подключения — состояние последнее известное; связь вернулась — connected, затем и остальное", async () => {
+    const env = await makeEnv();
+    cloudStand(env);
+    const uid = await cloudDomain(env), link = (online) => env.ok("POST", "/test/events", { type: "domain.link", domainId: uid, online });
+    assert.status(await bind(env, uid, { cloudUrl: "https://drop.local" }), 200);
+    const was = await cloudOf(env, uid), heard = cloudHeard(uid);
+    try {
+      await link(false);
+      await env.wait(10);
+      assert.eq([(await env.ok("GET", U(uid))).status.link, await cloudOf(env, uid), await heard.told()], ["offline", was, []], "связи нет: состояние прежнее, событий нет");
+      await link(true);
+      await cloudIn(env, uid, "connected");
+      await cloudIn(env, uid, "connectionLost");
+      assert.eq((await heard.told()).map((f) => f.state), ["connected", "connectionLost"], "события — по порядку, каждое один раз");
+    } finally { heard.stop(); }
+  }, { needs: ["runUnitAction", "testEvent"], layer: "profile:vms.cloud/1" });
+
+  test("Облако: новый домен — не подключён; удалили домен во время подключения — событий о нём больше нет", async () => {
+    const env = await makeEnv();
+    cloudStand(env);
+    const d = await made(env, { kind: "domain", name: "Домен для облака", properties: {} });
+    assert.eq(d.status.observed.cloud.state, "disconnected", "новый домен");
+    assert.status(await bind(env, d.uid), 200);
+    assert.status(await env.call("DELETE", U(d.uid), undefined, v(await env.ok("GET", U(d.uid)))), 204, null, "удалён");
+    const heard = cloudHeard(d.uid);
+    try {
+      await env.wait(5);
+      await ApiTest.settle();
+      assert.eq(heard.seen, [], "о нём сервер молчит");
+    } finally { heard.stop(); }
+  }, { needs: ["runUnitAction", "createUnits", "deleteUnit", "cap:domain:create", "cap:domain:delete"], layer: "profile:vms.cloud/1" });
+
+  test("Облако: токена и пароля прокси нет ни в ответах и отказах, ни в событиях, ни в журнале, ни в операциях", async () => {
+    const env = await makeEnv();
+    cloudStand(env);
+    const uid = await cloudDomain(env), TOKEN = "tok-MARKER-51c7", PASS = "pw-MARKER-88e2";
+    const said = [], stop = ApiTest.subscribeForTest((m) => said.push(m), [uid]);
+    const texts = [], keep = (where, x) => texts.push([where, JSON.stringify(x)]);
+    const proxy = { type: "http", address: "proxy.local:3128", user: "svc", password: PASS };
+    const read = async (when) => {
+      keep(`${when}: объект`, await env.call("GET", U(uid)));
+      keep(`${when}: список доменов`, await env.list("/units?kind=domain"));
+      keep(`${when}: журнал`, await env.pages("/journal?limit=1000"));
+      if (ApiTest.can("listOperations")) keep(`${when}: операции`, await env.pages("/operations"));
+    };
+    const call = async (where, params, status, more) => {
+      const res = await env.call("POST", `${U(uid)}/actions/cloud.bind`, Object.assign({ params }, more));
+      assert.status(res, status, null, where);
+      keep(where, res);
+    };
+    try {
+      // Отказы проверки: негодно само значение секрета или соседнее поле
+      await call("токен длиннее предела", { token: TOKEN.repeat(400), proxy }, 422);
+      await call("токен не строка", { token: [TOKEN], proxy }, 422);
+      await call("пароль длиннее предела", { token: TOKEN, proxy: Object.assign({}, proxy, { password: PASS.repeat(30) }) }, 422);
+      await call("пароль не строка", { token: TOKEN, proxy: Object.assign({}, proxy, { password: { value: PASS } }) }, 422);
+      await call("негодный адрес облака", { token: TOKEN, cloudUrl: "ftp://x", proxy }, 422);
+      // Отказ облака, затем успех; повтор с тем же ключом и с другим телом
+      await call("отказ облака", { token: `${TOKEN}-reject`, proxy }, 200);
+      await cloudIn(env, uid, "disconnected");
+      await read("после отказа");
+      const idempotencyKey = key();
+      await call("успех", { token: ` ${TOKEN} `, proxy }, 200, { idempotencyKey });
+      await call("повтор ключа", { token: ` ${TOKEN} `, proxy }, 200, { idempotencyKey });
+      await call("ключ с другим телом", { token: `${TOKEN}-2`, proxy }, 422, { idempotencyKey });
+      await call("уже идёт", { token: TOKEN, proxy }, 409);
+      await cloudIn(env, uid, "connected");
+      await call("уже подключён", { token: TOKEN, proxy }, 409);
+      keep("отключение", await unbind(env, uid));
+      await cloudIn(env, uid, "disconnected");
+      await call("прокси сменился", { token: TOKEN, proxy: { type: "http", address: "other.local" } }, 422);
+      await read("в конце");
+      await ApiTest.settle();
+    } finally { stop(); }
+    assert.ok(said.length > 0, "поток шёл");
+    keep("поток", said);
+    assert.eq(texts.filter(([, x]) => x.includes("MARKER")).map(([where]) => where), [], "секретов нет");
+  }, CLOUD);
+
   ApiTest.loaded("api-domains.js");
 })();

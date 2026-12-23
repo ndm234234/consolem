@@ -4104,6 +4104,124 @@
     },
   };
 
+  /* ===== vms.cloud/1 — подключение домена к облаку ===== */
+
+  // Настоящих запросов в сеть нет: исход стенд решает сразу, по параметрам команды (cloudOutcome). Токен не хранится нигде — в
+  // ожидании лежит только исход. Пароль прокси — в секретах сервера, в status.observed.cloud — признак hasPassword
+  const CLOUD_PASSWORD = "cloud.proxyPassword";
+  const CLOUD_BIND_MS = 2000, CLOUD_UNBIND_MS = 1000, CLOUD_DROP_MS = 5000;
+  // Состояния, о которых говорит событие вида; о промежуточных (connecting, disconnecting) — только entity.changed
+  const CLOUD_TOLD = ["connected", "connectionLost", "disconnected"];
+  // В журнал действий — не длиннее: длинный адрес не вытесняет остальное
+  const CLOUD_AUDIT_MAX = 120;
+  // uid домена → {at, state, errorCode?, drop?}: что наступит по часам сервера
+  const cloudWaits = (ctx) => ctx.state.cloudWaits || (ctx.state.cloudWaits = new Map());
+  const cloudOf = (u) => observedOf(u).cloud || { state: "disconnected" };
+  const cloudHost = (address) => String(address || "").replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/:\d+$/, "").toLowerCase();
+  // Триггеры стенда: хост облака или прокси на .invalid — нет ответа; reject и internal в токене — отказ облака и ошибка
+  // настройки; хост облака на drop. — подключён, затем связь пропадает
+  function cloudOutcome(token, cloud) {
+    if ([cloud.cloudUrl, (cloud.proxy || {}).address].some((x) => cloudHost(x).endsWith(".invalid"))) return { state: "disconnected", errorCode: "unreachable" };
+    if (token.includes("reject")) return { state: "disconnected", errorCode: "tokenRejected" };
+    if (token.includes("internal")) return { state: "disconnected", errorCode: "configError" };
+    return cloudHost(cloud.cloudUrl).startsWith("drop.") ? { state: "connected", drop: true } : { state: "connected" };
+  }
+  function cloudSet(u, cloud, ctx) {
+    observedOf(u).cloud = Object.assign({}, cloud, { since: ctx.iso(ctx.now()) });
+    ctx.send("entity.changed", { kind: u.kind, entityId: u.uid, version: u.version, payload: { status: true } });
+    if (!CLOUD_TOLD.includes(cloud.state)) return;
+    const fields = Object.assign({ state: cloud.state }, cloud.errorCode ? { errorCode: cloud.errorCode } : {});
+    ctx.unitEvent(u, "domain.cloudChanged", fields, fields);
+  }
+  // Состояние без причины прежнего отказа; errorCode — причина нового
+  const cloudNext = (u, state, errorCode) => {
+    const next = Object.assign({}, cloudOf(u), { state });
+    delete next.errorCode;
+    return errorCode ? Object.assign(next, { errorCode }) : next;
+  };
+  // Прокси из команды → {proxy} (null — без прокси) или отказ. Сохранённый пароль нельзя отправить на другой прокси: он
+  // действует, только пока адрес, имя пользователя и тип прежние
+  function cloudProxy(old, sent, ctx) {
+    if (sent.type === "none") return { proxy: null };
+    const kept = sent.password === undefined && !!old.hasPassword;
+    const field = kept && ["address", "user", "type"].find((n) => (old[n] || "") !== (sent[n] || ""));
+    if (field) return ctx.problem(422, "VALIDATION_FAILED", "Прокси сменился: введите пароль заново", { field: "/params/proxy/password", params: { keyword: "x-bound-to", field } });
+    return { proxy: Object.assign({ type: sent.type, address: sent.address }, sent.user ? { user: sent.user } : {}, kept || sent.password ? { hasPassword: true } : {}) };
+  }
+  // Кто подключил и отключил домен — в журнал действий: адрес облака и прокси, без токена, пароля и имени пользователя прокси
+  function cloudAudit(u, what, ctx) {
+    const c = cloudOf(u), P = (((ctx.kinds.get(u.kind).statusSchema || {}).properties || {}).cloud || {}).properties || {};
+    const url = c.cloudUrl || (P.cloudUrl || {}).default, p = c.proxy;
+    const cut = (x) => (x.length > CLOUD_AUDIT_MAX ? `${x.slice(0, CLOUD_AUDIT_MAX - 1)}…` : x);
+    ctx.auditNote(u, `${what}${url ? `, адрес ${cut(url)}` : ""}${p && p.type !== "none" ? `, прокси ${p.type} ${cut(p.address)}` : ", без прокси"}`);
+  }
+  // Что наступило бы у домена без связи, ждёт её возвращения: до тех пор status.observed.cloud — последнее известное
+  const cloudReady = (uid, ctx) => {
+    const u = ctx.units.get(uid);
+    return !u || (u.status || {}).link !== "offline";
+  };
+  const cloud = {
+    // Право — функция роли, как у правки свойств домена
+    actionFeature: { "cloud.bind": "SETTINGS_SETUP", "cloud.unbind": "SETTINGS_SETUP" },
+    beforeCreate(u, parent, ctx) {
+      observedOf(u).cloud = { state: "disconnected", since: ctx.iso(ctx.now()) };
+      return null;
+    },
+    // Домен удалён: ожидание и пароль прокси больше не нужны
+    refsGone(gone, ctx) {
+      gone.forEach((uid) => {
+        cloudWaits(ctx).delete(uid);
+        ctx.secret(uid, CLOUD_PASSWORD, null);
+      });
+      return [];
+    },
+    due: (ctx) => [...cloudWaits(ctx)].filter(([uid]) => cloudReady(uid, ctx)).map(([, w]) => w.at),
+    tick(ctx) {
+      const waits = cloudWaits(ctx);
+      [...waits].filter(([uid, w]) => w.at <= ctx.now() && cloudReady(uid, ctx)).forEach(([uid, w]) => {
+        waits.delete(uid);
+        const u = ctx.units.get(uid);
+        if (!u) return;
+        if (w.drop) waits.set(uid, { at: ctx.now() + CLOUD_DROP_MS, state: "connectionLost" });
+        cloudSet(u, cloudNext(u, w.state, w.errorCode), ctx);
+      });
+    },
+    actions: {
+      "cloud.bind"(u, params, ctx) {
+        const was = cloudOf(u);
+        if (was.state !== "disconnected") {
+          const bound = ["connected", "connectionLost"].includes(was.state);
+          return ctx.problem(409, "BUSY", bound ? "Домен уже подключён к облаку" : "Домен подключается к облаку или отключается от него", { params: { targetId: u.uid, reason: bound ? "alreadyBound" : "inProgress" } });
+        }
+        const next = cloudNext(u, "connecting");
+        if (params.cloudUrl !== undefined) next.cloudUrl = params.cloudUrl;
+        if (params.proxy) {
+          const res = cloudProxy(was.proxy || {}, params.proxy, ctx);
+          if (isProblem(res)) return res;
+          if (res.proxy) next.proxy = res.proxy;
+          else delete next.proxy;
+          if (!res.proxy || params.proxy.password !== undefined) ctx.secret(u.uid, CLOUD_PASSWORD, (res.proxy && params.proxy.password) || null);
+        }
+        // Адрес и прокси сохранены до попытки: отказ облака их не стирает
+        cloudSet(u, next, ctx);
+        cloudWaits(ctx).set(u.uid, Object.assign({ at: ctx.now() + CLOUD_BIND_MS }, cloudOutcome(params.token.trim(), next)));
+        cloudAudit(u, "подключение к облаку", ctx);
+        return { result: { state: "connecting" } };
+      },
+      // Адрес облака, прокси и его пароль остаются: снимается только подключение
+      "cloud.unbind"(u, params, ctx) {
+        const { state } = cloudOf(u);
+        if (state === "disconnected" || state === "disconnecting") return { result: { state } };
+        const next = state === "connecting" ? "disconnected" : "disconnecting";
+        if (next === "disconnected") cloudWaits(ctx).delete(u.uid);
+        else cloudWaits(ctx).set(u.uid, { at: ctx.now() + CLOUD_UNBIND_MS, state: "disconnected" });
+        cloudSet(u, cloudNext(u, next), ctx);
+        cloudAudit(u, "отключение от облака", ctx);
+        return { result: { state: next } };
+      },
+    },
+  };
+
   // Профили путей области (с 0.29.0): поиск в сети, сценарии между камерами, ретрансляторы. Пути /units/{uid}/discovery,
   // /scenarios, /relays зовут обработчики области в server.js (AREA_API); хуков записи объекта у этих профилей нет
   const discovery = {}, scenarios = {}, relays = {};
@@ -4513,7 +4631,7 @@
   const HOOKS = {
     "vms.domain.storage/1": {}, "vms.domain.ptz/1": {}, "vms.domain.time/1": {}, "vms.domain.video/1": domainVideo,
     "vms.domain.alarms/1": domainAlarms, "vms.domain.maps/1": domainMaps, "vms.domain.export/1": domainExport,
-    "vms.discovery/1": discovery, "vms.scenarios/1": scenarios, "vms.relays/1": relays,
+    "vms.discovery/1": discovery, "vms.scenarios/1": scenarios, "vms.relays/1": relays, "vms.cloud/1": cloud,
     "core.domain/1": domain, "core.task/1": task, "core.step/1": step, "core.work/1": work, "vms.server/1": server, "core.folder/1": folder, "vms.archive/1": archive, "vms.volume/1": volume,
     "vms.camera/1": camera, "vms.stream/1": stream, "vms.detector/1": detector, "vms.subdetector/1": subdetector, "vms.acs/1": acs,
     "vms.live/1": live, "vms.ptz/1": ptz, "vms.talk/1": talk, "vms.timeline/1": timeline, "vms.pos/1": pos, "vms.edge/1": edge,
