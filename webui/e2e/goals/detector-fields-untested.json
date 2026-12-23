@@ -1,0 +1,221 @@
+[
+  {
+    "why": "Вид, место и сервер детектора задают при создании. «Тип» на карточке меняет вид целиком: у нового вида другие поля",
+    "kinds": ["*"],
+    "fields": "builtin serverId detectorKind analyticsKind"
+  },
+  {
+    "why": "Зоны и линии на кадре: точки и поля меняет тест «фигуры на кадре» этого сценария, рисуют их мышью дневные detector.spec.ts, detector-figures.spec.ts и detector-zones.spec.ts",
+    "kinds": ["*"],
+    "fields": "zone.shape zone.points zone.name zone.description zone.frontEdge zone.crossing extraZones.0.type extraZones.0.shape extraZones.0.points extraZones.0.name extraZones.0.description extraZones.0.frontEdge extraZones.0.crossing zoneTo.points"
+  },
+  {
+    "why": "Рейки, шкалу и область счётчика рисуют мышью: их проверяет дневной detector-figures.spec.ts",
+    "kinds": ["*"],
+    "fields": "objectCalibration levelingRods.0.points levelingRods.0.heightM waterGauge.eventLine peopleZone.rect"
+  },
+  {
+    "why": "Шкалу и линию предупреждения рисуют мышью. Их не проверяет ни один сценарий",
+    "kinds": ["*"],
+    "fields": "waterGauge.scale waterGauge.warningLine"
+  },
+  {
+    "why": "Область рисуют мышью: проверяет тест «область калибровки скорости» этого сценария",
+    "kinds": ["*"],
+    "fields": "speedCalibArea"
+  },
+  {
+    "why": "Проверяет тест «с какими списками сверять» этого сценария",
+    "kinds": ["*"],
+    "fields": "lists"
+  },
+  {
+    "why": "Зоны и линии на кадре: рисуют мышью (detector-figures.spec.ts, detector-zones.spec.ts)",
+    "kinds": ["поддетектор"],
+    "fields": "extraZones.0.type extraZones.0.points extraZones.0.name extraZones.0.description extraZones.0.frontEdge extraZones.0.crossing zone.shape zone.points zone.name zone.description zone.frontEdge zone.crossing zoneTo.points"
+  },
+  {
+    "why": "На сервере этих детекторов в наборе demo внешнего распознавателя нет: в списке только встроенный, а «Отправлять изображения лиц» появляется после выбора внешнего. Оба поля проверяет карточка faceVA",
+    "kinds": ["faceTV", "faceVL"],
+    "fields": "externalRecognizer sendFaceImages"
+  },
+  {
+    "why": "Контракт: у этого вида поле не действует, карточка его не показывает",
+    "kinds": ["pose"],
+    "fields": "neuralNet.standard"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
+    "kinds": [
+      "motion",
+      "linecross",
+      "abandoned",
+      "crowd",
+      "lpr",
+      "tracker",
+      "operatorControl",
+      "visitorsCounter",
+      "motion · камера",
+      "linecross · камера",
+      "abandoned · камера",
+      "crowd · камера",
+      "neural"
+    ],
+    "fields": "params"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его не проверяет ни один сценарий",
+    "kinds": [
+      "motion",
+      "linecross",
+      "abandoned",
+      "crowd",
+      "lpr",
+      "tracker",
+      "operatorControl",
+      "visitorsCounter",
+      "motion · камера",
+      "linecross · камера",
+      "abandoned · камера",
+      "crowd · камера",
+      "neural"
+    ],
+    "fields": "alarmKinds labels"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
+    "kinds": [
+      "motion",
+      "linecross",
+      "abandoned",
+      "disappeared",
+      "crowd",
+      "lpr",
+      "tracker",
+      "meta",
+      "faceTV",
+      "faceVA",
+      "faceVL",
+      "operatorControl",
+      "visitorsCounter",
+      "vehicleRR",
+      "motion · камера",
+      "linecross · камера",
+      "abandoned · камера",
+      "crowd · камера",
+      "neural"
+    ],
+    "fields": "decoder"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его не проверяет ни один сценарий",
+    "kinds": ["linecross", "lpr", "faceTV", "faceVA", "faceVL", "vehicleRR", "linecross · камера"],
+    "fields": "recordTracks"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его не проверяет ни один сценарий",
+    "kinds": ["disappeared"],
+    "fields": "objectSize.min objectSize.max stillSec"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
+    "kinds": ["disappeared", "tracker", "visitorsCounter", "motion · камера", "abandoned · камера", "crowd · камера"],
+    "fields": "alarmEndSec"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
+    "kinds": [
+      "lpr",
+      "privacy",
+      "tracker",
+      "faceTV",
+      "faceVA",
+      "faceVL",
+      "operatorControl",
+      "visitorsCounter",
+      "vehicleRR",
+      "neural"
+    ],
+    "fields": "processor"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его не проверяет ни один сценарий",
+    "kinds": ["lpr"],
+    "fields": "repeatFilter.similarity"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
+    "kinds": ["privacy", "motion · камера"],
+    "fields": "frameWidth"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его не проверяет ни один сценарий",
+    "kinds": ["tracker", "crowd · камера"],
+    "fields": "humanSize"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его не проверяет ни один сценарий",
+    "kinds": ["faceTV", "faceVA", "faceVL"],
+    "fields": "confidence"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его не проверяет ни один сценарий",
+    "kinds": ["pose", "ppe", "barcode", "humanTracker"],
+    "fields": "showTracks"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
+    "kinds": ["visitorsCounter", "motion · камера", "linecross · камера", "abandoned · камера", "crowd · камера"],
+    "fields": "stream"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его не проверяет ни один сценарий",
+    "kinds": ["vehicleRR"],
+    "fields": "direction"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
+    "kinds": ["stoppedObject"],
+    "fields": "cameraPosition"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его не проверяет ни один сценарий",
+    "kinds": ["stoppedObject"],
+    "fields": "classes"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
+    "kinds": ["motion · камера"],
+    "fields": "analysisFps"
+  },
+  {
+    "why": "Поля нет на карточке: решение 2026-11-29 — его меняют в «Все параметры». Там его не проверяет ни один сценарий",
+    "kinds": ["linecross · камера"],
+    "fields": "objectSpeed.min objectSpeed.max"
+  },
+  {
+    "why": "Контракт не прячет у этого вида поля других видов. Карточка их не показывает, «Все параметры» показывает. Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
+    "kinds": ["wrongDirection"],
+    "fields": "cameraPosition detectUnattendedObjects alarmEndSec frameWidth abandonedSensitivity analysisFps autoSensitivity longTimeUnattended longTimeIdleSec decoder processor"
+  },
+  {
+    "why": "Контракт не прячет у этого вида поля других видов. Карточка их не показывает, «Все параметры» показывает. Там его не проверяет ни один сценарий",
+    "kinds": ["wrongDirection"],
+    "fields": "classes confidence crowdHoldSec crowdMin humanSize minDurationSec minTriggers objectSize.min objectSize.max plateWidth.min plateWidth.max recordMask recordTracks scanWindow.width scanWindow.height scanWindow.stepWidth scanWindow.stepHeight showMask showTrackLifespan showTracks similarSearch similarTrackSec stillSec metaQueries metaThreshold metaFrames metaFps metaSearch metaSkipSimilar metaDiff objectSpeed.min objectSpeed.max checkLists indoorCount indoorMax indoorStart neuralNet.standard neuralNet.file neuralNet.processor neuralFilter.enabled neuralFilter.file neuralFilter.processor liveness.algorithm liveness.threshold faceAttributes.ageGender faceAttributes.algorithm countries vehicleAttributes repeatFilter.enabled repeatFilter.similarity repeatFilter.periodSec maskParts externalRecognizer biometricData peopleZone.entryDeg waterGauge.max waterGauge.min waterGauge.step waterGauge.visibleMin waterGauge.visibleMax ruleParams stopTimeSec stopWaitSec"
+  },
+  {
+    "why": "Контракт не прячет у этого вида поля других видов. Карточка их не показывает, «Все параметры» показывает. Там его проверяет fields.spec.ts на одном детекторе: форма одна для всех видов",
+    "kinds": ["peopleCounter", "other · камера"],
+    "fields": "cameraPosition detectUnattendedObjects params sensitivity stream alarmEndSec frameWidth abandonedSensitivity analysisFps autoSensitivity longTimeUnattended longTimeIdleSec decoder processor"
+  },
+  {
+    "why": "Контракт не прячет у этого вида поля других видов. Карточка их не показывает, «Все параметры» показывает. Там его не проверяет ни один сценарий",
+    "kinds": ["peopleCounter"],
+    "fields": "alarmKinds classes confidence crowdHoldSec crowdMin direction labels minDurationSec minTriggers objectSize.min objectSize.max plateWidth.min plateWidth.max recordMask recordTracks scanWindow.width scanWindow.height scanWindow.stepWidth scanWindow.stepHeight showMask showTrackLifespan showTracks similarSearch similarTrackSec stillSec metaQueries metaThreshold metaFrames metaFps metaSearch metaSkipSimilar metaDiff objectSpeed.min objectSpeed.max checkLists indoorMax indoorStart neuralNet.standard neuralNet.file neuralNet.processor neuralFilter.enabled neuralFilter.file neuralFilter.processor liveness.algorithm liveness.threshold faceAttributes.ageGender faceAttributes.algorithm countries vehicleAttributes repeatFilter.enabled repeatFilter.similarity repeatFilter.periodSec maskParts externalRecognizer biometricData"
+  },
+  {
+    "why": "Контракт не прячет у этого вида поля других видов. Карточка их не показывает, «Все параметры» показывает. Там его не проверяет ни один сценарий",
+    "kinds": ["other · камера"],
+    "fields": "classes confidence crowdHoldSec crowdMin direction humanSize labels minDurationSec minTriggers objectSize.min objectSize.max plateWidth.min plateWidth.max recordMask recordTracks scanWindow.width scanWindow.height scanWindow.stepWidth scanWindow.stepHeight showMask showTrackLifespan showTracks similarSearch similarTrackSec stillSec metaQueries metaThreshold metaFrames metaFps metaSearch metaSkipSimilar metaDiff objectSpeed.min objectSpeed.max checkLists indoorCount indoorMax indoorStart neuralNet.standard neuralNet.file neuralNet.processor neuralFilter.enabled neuralFilter.file neuralFilter.processor liveness.algorithm liveness.threshold faceAttributes.ageGender faceAttributes.algorithm countries vehicleAttributes repeatFilter.enabled repeatFilter.similarity repeatFilter.periodSec maskParts externalRecognizer biometricData peopleZone.entryDeg waterGauge.max waterGauge.min waterGauge.step waterGauge.visibleMin waterGauge.visibleMax ruleParams stopTimeSec stopWaitSec fireTarget scanMode ignoreMonochrome confirmFrames analysisSensitivity poseModel alarmCount countTrigger recognitionThreshold objectClasses showObjects onePerItem minPersonSize trackingFps repeatPauseSec fightThreshold distanceSensitivity soundEvent noiseShare queueMax reportSec personSizePct codeType waterNeural sceneChecks sceneHoldSec keyFramesOnly lostFrames gapFrames minDetections personAwaySec colorThreshold colorOnly objectColor sendFaceImages ppeNets.segmentation ppeNets.classification.0.file ppeNets.classification.0.invert ppeNets.standardInvert ppeNets.processor pipeline.prompts pipeline.detectBackend pipeline.attribute.prompt pipeline.attribute.present pipeline.attribute.threshold pipeline.attribute.backend pipeline.dwellSec pipeline.maxGapSec pipeline.cooldownSec pipeline.verify.enabled pipeline.verify.mode pipeline.verify.question pipeline.verify.lowScore pipeline.verify.highScore pipeline.verify.onError"
+  }
+]

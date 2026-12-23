@@ -38,7 +38,7 @@ jobs:
       # Контейнер работает от root, а папка репозитория — чужая: без этого git отказывает («dubious ownership»), и карты нет
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       # Упавшие тесты в карту не идут. Упал тест — прогон красный, но карта выкладывается; карты нет — ошибка.
-      # GOALS_FIELDS: поля каждой карточки, создание и удаление (Ц-4, e2e/goals/fields.spec.ts, create-delete.spec.ts), действия правил, «Опции» и заказ экспорта (Ц-6, rule-actions.spec.ts, options.spec.ts, export-order.spec.ts) идут только здесь, ночью, не на каждый push
+      # GOALS_FIELDS: поля каждой карточки, создание и удаление (Ц-4, e2e/goals/fields.spec.ts, create-delete.spec.ts), действия правил, «Опции», заказ экспорта, поля детектора и параметры камеры (Ц-6, rule-actions.spec.ts, options.spec.ts, export-order.spec.ts, detector-fields.spec.ts, camera-params.spec.ts) идут только здесь, ночью, не на каждый push
       - run: pnpm e2e:map
         env:
           GOALS_FIELDS: "1"

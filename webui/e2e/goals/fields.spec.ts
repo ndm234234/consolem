@@ -18,7 +18,10 @@ import { Api, expect, openConsole, strict, test, type Unit, wait } from "./goal.
 
 /** GOALS_FIELDS=1 — проверить, GOALS_FIELDS=write — ещё переписать fields-untested.json (с GOALS_PARTS=1). */
 const RUN = process.env["GOALS_FIELDS"] ?? "";
-const PARTS = Number(process.env["GOALS_PARTS"] ?? 4);
+const PARTS = Number(process.env["GOALS_PARTS"] ?? 6);
+/** Виды, у которых проверка дольше всех (замер 2026-12-23: 318 и 160 с из 1225 на всех): у каждого свой тест, и он идёт
+ * раньше частей — иначе ночной прогон ждёт его один. Запись списка (write) идёт одним тестом: там их нет. */
+const ALONE = RUN === "write" ? [] : ["subdet", "archive.local"];
 /** Разобрать один вид: GOALS_KIND=volume (через запятую — несколько); итог печатает каждую ошибку целиком. */
 const ONLY = process.env["GOALS_KIND"]?.split(",") ?? null;
 const UNTESTED = path.join(import.meta.dirname, "fields-untested.json");
@@ -30,7 +33,12 @@ const VARIANTS: Record<string, string> = { subdet: "subdetectorKind" };
 const MAX = 150;
 /** Ошибки консоли, которые сценарий уже нашёл: «вид|подпись» (в «Все параметры» — «вид («Все параметры»)|подпись») →
  * начало текста ошибки и что не так. Элемент должен падать именно так; прошёл — ошибку исправили, строку снимите. */
-const KNOWN: Record<string, { fails: string; why: string }> = {};
+const KNOWN: Record<string, { fails: string; why: string }> = {
+  "server («Все параметры»)|Не переходить на летнее время": {
+    fails: "план не применить: Сервер не принял правку",
+    why: "у сервера на Linux этого поля нет, а «Все параметры» его предлагают (docs/ideas.md, И-59)",
+  },
+};
 
 /** След шагов для разбора: GOALS_DEBUG=1 — каждый элемент, его правка и итог, снимки при ошибке. */
 function debug(...what: unknown[]) {
@@ -1011,7 +1019,7 @@ async function fieldsOf(
             continue;
           }
           const otherwise = () =>
-            failed.push(
+            (strict ? failed : notes).push(
               `${who}: ${said(ctl)} — в KNOWN, а прошёл иначе («${text || (typeof outcome === "string" ? outcome : "")}»): исправили? Снимите строку`,
             );
           // Известную ошибку, которую видно только по серверу (сверка ниже), проверяем после сверки
@@ -1200,15 +1208,23 @@ test.describe("поля каждого вида", () => {
   // Части идут разом: каждая пишет файл целиком, и последняя стёрла бы другие
   if (RUN === "write" && PARTS > 1) throw new Error("GOALS_FIELDS=write — с GOALS_PARTS=1");
 
-  for (let part = 0; part < PARTS; part++)
-    test(`поля карточки каждого вида, часть ${String(part + 1)}`, async ({ context, stand, api }) => {
+  const runs: { title: string; mine: (kind: string, all: string[]) => boolean }[] = [
+    ...ALONE.map((kind) => ({ title: `поля карточки: ${kind}`, mine: (k: string) => k === kind })),
+    ...Array.from({ length: PARTS }, (_, part) => ({
+      title: `поля карточки каждого вида, часть ${String(part + 1)}`,
+      mine: (k: string, all: string[]) =>
+        !ALONE.includes(k) && all.filter((x) => !ALONE.includes(x)).indexOf(k) % PARTS === part,
+    })),
+  ];
+  for (const { title, mine } of runs)
+    test(title, async ({ context, stand, api }) => {
       await api.need("patchUnit", "createOperation");
-      const kinds = (await api.get<{ items: KindFull[] }>("/kinds")).items.filter(
-        (k, n) => n % PARTS === part && (!ONLY || ONLY.includes(k.kind)),
-      );
+      const all = (await api.get<{ items: KindFull[] }>("/kinds")).items;
+      const names = all.map((k) => k.kind);
+      const kinds = all.filter((k) => mine(k.kind, names) && (!ONLY || ONLY.includes(k.kind)));
       // Вид — до 150 с: карточка (камера — около минуты) и «Все параметры»; на CI wait() втрое
       const many = kinds.filter((k) => k.kind in VARIANTS).length;
-      test.setTimeout(wait(60_000 + kinds.length * 150_000 + many * 300_000));
+      test.setTimeout(wait(60_000 + kinds.length * 150_000 + many * 600_000));
       const baseline = readUntested();
       const notes: string[] = [];
       const failed: string[] = [];

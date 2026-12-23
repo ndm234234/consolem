@@ -180,7 +180,7 @@
   },
   "server": {
     "inAll": ["port"],
-    "nowhere": []
+    "nowhere": ["daylightSavingOff", "timezoneId"]
   },
   "sms": {
     "inAll": ["short"],
