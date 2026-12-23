@@ -59,7 +59,7 @@
 | Сервер и домен, «Устройства»: столбцы, группировка, ширина, отбор, CSV                       | `tree/contents/DeviceTable.tsx`                                         | `e2e/react/tables.spec.ts`                          |
 | Сервер, «Службы»: самодиагностика, список служб                                              | `cards/vms.server/ServicesTab.tsx`                                      | `e2e/react/server.spec.ts`                          |
 | Сервер, «Службы»: мастер «Добавить службу»                                                   | `form/service/AddService.tsx`                                           |                                                     |
-| Сервер, «Хранилище и запись»: список хранилищ                                                | `cards/vms.server/StorageTab.tsx`                                       |                                                     |
+| Сервер, «Хранилище и запись»: список хранилищ                                                | `cards/vms.server/StorageTab.tsx`                                       | `e2e/goals/camera-storages.spec.ts`                 |
 | Сервер, «Хранилище и запись»: «Запись камер сервера», «Создать хранилище»                    | `cards/vms.server/StorageTab.tsx`, `form/storage/`                      | `e2e/react/storage.spec.ts`                         |
 | Сервер, «Сеть»                                                                               | `cards/vms.server/NetworkTab.tsx`                                       | `e2e/react/server.spec.ts`                          |
 | Сервер, «Веб, RTSP, ONVIF»                                                                   | `cards/vms.server/web/`                                                 | `e2e/react/server.spec.ts`                          |
@@ -155,7 +155,7 @@
 | IP-сервер, «Плата ввода-вывода»                                                              | `cards/ipsrv/BoardTab.tsx`                                              | `e2e/react/small-cards.spec.ts`                     |
 | IP-сервер: замена устройства                                                                 | `cards/ipsrv/replacement.ts`, через план                                | `e2e/react/small-cards.spec.ts`                     |
 | IP-сервер: «Настроить отмеченные»                                                            | `cards/ipsrv/VideoTable.tsx`                                            | `e2e/react/tables.spec.ts`                          |
-| IP-сервер: раздел «Параметры»                                                                | `cards/ipsrv/GenTab.tsx`                                                |                                                     |
+| IP-сервер: раздел «Параметры»                                                                | `cards/ipsrv/GenTab.tsx`                                                | `e2e/goals/fields.spec.ts`                          |
 | Канал ввода-вывода                                                                           | `cards/channel/`                                                        | `e2e/react/small-cards.spec.ts`                     |
 | Микрофон, вход, выход                                                                        | `cards/periph/`                                                         | нет                                                 |
 | Динамик: файлы, проверка                                                                     | `cards/vms.talk/`                                                       | `e2e/react/small-cards.spec.ts` (кроме проверки)    |
@@ -164,8 +164,8 @@
 | Пульт: кнопки, подключение                                                                   | `cards/vms.input/`                                                      | `e2e/react/small-cards.spec.ts`                     |
 | Касса: подключение, титры                                                                    | `cards/vms.pos/`                                                        | `e2e/react/small-cards.spec.ts` (высота текста)     |
 | Касса: «Обзор…» файла парсера                                                                | `cards/vms.pos/ConnTab.tsx`                                             |                                                     |
-| Почта, SMS, экспорт                                                                          | `cards/services/`                                                       |                                                     |
-| Зоны СКУД                                                                                    | форма по схеме                                                          |                                                     |
+| Почта, SMS, экспорт                                                                          | `cards/services/`                                                       | `e2e/goals/fields.spec.ts`                          |
+| Зоны СКУД                                                                                    | форма по схеме                                                          | `e2e/goals/fields.spec.ts`                          |
 | Плашка сбоя над карточкой                                                                    | `shell/StatusNotes.tsx`                                                 | `e2e/react/small-cards.spec.ts`                     |
 | Хранилище: параметры, тома, копии удержанных записей, удаление с выбором файлов              | `cards/vms.archive/`, `tree/DeleteDialog.tsx`                           | `e2e/react/storage.spec.ts`                         |
 | Хранилище, «Устройства»: камеры, режим, срок, выбор нескольких                               | `form/storage/cameras/`                                                 | `e2e/react/storage.spec.ts`                         |
@@ -252,6 +252,37 @@
 | Обход и скан архива                            | `camera-rec`                                                                                                      |
 | Просмотр в карточке камеры                     | `camera-view`, `camera-links`                                                                                     |
 | Незнакомый вид, система без VMS                | `acceptance`, `plugin-page`                                                                                       |
+
+# Цели
+
+Цель пользователя из `api/ACCEPTANCE.md`, «Цели пользователя» → сценарий `e2e/goals/*.spec.ts` (без суффикса). Новый сценарий цели — новая строка здесь и пункт там же; следит `tests/goals.test.ts`.
+
+| Цель                | Сценарий              |
+| ------------------- | --------------------- |
+| ЦП-01               | `camera-motion`       |
+| ЦП-02               | `camera-by-rule`      |
+| ЦП-03               | `camera-storages`     |
+| ЦП-04, ЦП-05, ЦП-06 | `storage-care`        |
+| ЦП-07               | `volume-file`         |
+| ЦП-08, ЦП-09        | `detector-list`       |
+| ЦП-10, ЦП-11        | `place-analytics`     |
+| ЦП-12               | `stopped-object`      |
+| ЦП-13, ЦП-14        | `detector-load`       |
+| ЦП-15, ЦП-16        | `rule-scheme`         |
+| ЦП-17, ЦП-18        | `acs-relay`           |
+| ЦП-19               | `folder-nested`       |
+| ЦП-20               | `user-copy`           |
+| ЦП-21               | `journal-server-file` |
+| ЦП-22               | `rename-enable`       |
+| ЦП-23               | `create-delete`       |
+| ЦП-24               | `fields`              |
+| ЦП-25               | `camera-params`       |
+| ЦП-26               | `detector-fields`     |
+| ЦП-27               | `rule-actions`        |
+| ЦП-28               | `options`             |
+| ЦП-29               | `map-providers`       |
+| ЦП-30               | `export-order`        |
+| ЦП-31               | `export-template`     |
 
 # Сквозные проверки
 
