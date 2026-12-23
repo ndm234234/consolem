@@ -130,7 +130,10 @@ test("Нет ни входа из консоли, ни страницы вход
     route.fulfill({ status: 404, json: { code: "NO_ROUTE", message: "stand" } }),
   );
   await page.goto(`${stand.url}${HOME}`);
-  await expect(page.getByRole("alert")).toContainText("Система не поддерживает вход из этого окна.");
+  // Пока сервер не ответил на /signin, на экране форма входа со своими пустыми alert — ищем по тексту
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Система не поддерживает вход из этого окна." }),
+  ).toBeVisible();
   await expect(signInWindow(page)).toHaveCount(0);
   // Человек вошёл в систему другим способом
   await page.unrouteAll();
