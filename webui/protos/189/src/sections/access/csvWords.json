@@ -1,0 +1,18 @@
+{
+  "columns": {
+    "login": ["login", "логин"],
+    "name": ["name", "имя", "фио"],
+    "email": ["email", "e_mail", "почта"],
+    "enabled": ["enabled", "включен", "включён", "активен"],
+    "roles": ["roles", "роли"],
+    "role_until": ["role_until", "срок_роли", "срок_ролей"],
+    "groups": ["groups", "группы"],
+    "account_until": ["account_until", "срок", "срок_учетной_записи", "срок_учётной_записи"],
+    "web_limit": ["web_limit", "лимит_веб"],
+    "mobile_limit": ["mobile_limit", "лимит_мобильных"],
+    "source": ["source", "источник"],
+    "last_login": ["last_login", "последний_вход"]
+  },
+  "yes": ["1", "да", "true", "yes", "вкл"],
+  "no": ["0", "нет", "false", "no", "выкл"]
+}
