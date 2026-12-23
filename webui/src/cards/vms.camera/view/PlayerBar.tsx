@@ -10,10 +10,12 @@ import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { ExportButtons, type ExportWhat } from "./ExportButtons";
 import { useLiveWords } from "../../../form/frame/useLiveWords";
+import type { Timeline } from "./useTimeline";
 
 interface Props {
   unit: Unit;
   player: Player;
+  timeline: Timeline;
   streams: Unit[];
   speaker: Unit | undefined;
   network: "local" | "outside";
@@ -25,7 +27,7 @@ interface Props {
 }
 /** Строка под кадром: смотреть, поток, сеть, разговор. */
 export function PlayerBar(props: Props) {
-  const { unit, player, streams, speaker, network, onNetwork, helpOpen, onHelp, onMark, onExport } = props;
+  const { unit, player, timeline, streams, speaker, network, onNetwork, helpOpen, onHelp, onMark, onExport } = props;
   const t = useT();
   const { can } = useSystem();
   const words = useLiveWords(unit, player, false);
@@ -44,7 +46,11 @@ export function PlayerBar(props: Props) {
         small
         primary={!playing}
         disabled={!playing && unit.status?.link === "offline"}
-        onClick={() => (playing ? player.stop() : player.watch())}
+        onClick={() => {
+          timeline.cancel();
+          if (playing) player.stop();
+          else player.watch();
+        }}
       >
         {t(playing ? "view.stop" : "view.watch")}
       </Button>

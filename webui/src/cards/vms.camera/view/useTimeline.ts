@@ -53,6 +53,18 @@ export function useTimeline(uid: string, player: Player) {
   const goes = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const center = aim ?? head ?? now;
+  /** Переход, который ещё ждёт шкалу, не нужен. */
+  const cancel = () => {
+    goes.current++;
+    setAim(null);
+  };
+  // Ушли с камеры: переход не начинаем
+  useEffect(
+    () => () => {
+      goes.current += 1;
+    },
+    [],
+  );
 
   const enabled = can("getUnitTimeline");
   // Без воспроизведения шкала двигается сама, а на кадре остаётся живое
@@ -63,6 +75,8 @@ export function useTimeline(uid: string, player: Player) {
   };
   const read = useInfiniteQuery({ ...spansQuery(uid, range), enabled, placeholderData: keepPreviousData });
   const spans = useMemo(() => spansOf(read.data?.pages ?? []), [read.data]);
+  // Есть ли ответ на этот отрезок; ошибка — тоже ответ
+  const isRead = !read.isPending && !read.isPlaceholderData;
   const { dataUpdatedAt } = read;
   useEffect(() => {
     player.setSpans(spans, dataUpdatedAt);
@@ -91,13 +105,18 @@ export function useTimeline(uid: string, player: Player) {
   });
 
   // Прочитать и перейти; за это время попросили другое — не переходить
-  const load = async (next: Range, then: (spans: Span[]) => void) => {
+  const load = async (next: Range, then: (spans: Span[]) => void, onFail?: () => void) => {
     const go = ++goes.current;
     setRange(next);
     const data = await client.infiniteQuery(spansQuery(uid, next)).catch(() => null);
     if (go !== goes.current) return;
     setAim(null);
-    if (!data) return;
+    if (!data) {
+      // Отрезки прежней шкалы увели бы на чужую запись: где запись, решает сервер
+      player.setSpans([], 0);
+      onFail?.();
+      return;
+    }
     const found = spansOf(data.pages);
     player.setSpans(found, Date.now());
     then(found);
@@ -105,15 +124,17 @@ export function useTimeline(uid: string, player: Player) {
   /** Смотреть с момента. */
   const go = (at: number) => {
     const t = Date.now();
+    const play = () => seek(at);
     // «Всё» прочитано от первой записи: раньше неё идти некуда
-    if (!enabled || at >= t || (window === "all" && at >= range.from) || covers(range, at, zoom, t)) {
-      goes.current++;
-      setAim(null);
-      seek(at);
+    const isInside = (window === "all" && at >= range.from) || covers(range, at, zoom, t);
+    if (!enabled || at >= t || (isInside && isRead)) {
+      cancel();
+      play();
       return;
     }
     setAim(at);
-    void load(around(at, zoom, t), () => seek(at));
+    // Отрезок ещё читают — ждём и его: без шкалы пропуск не отличить от записи
+    void load(isInside ? range : around(at, zoom, t), play, play);
   };
   const show = (nextZoom: number) => {
     setZoom(nextZoom);
@@ -134,7 +155,7 @@ export function useTimeline(uid: string, player: Player) {
     plays,
     /** Откуда перематывать */
     get moment() {
-      return plays ? player.moment : center;
+      return plays ? (aim ?? player.moment) : center;
     },
     /** Шкала не на «сейчас», а на кадре живое */
     away: !plays && aim !== null,
@@ -153,10 +174,10 @@ export function useTimeline(uid: string, player: Player) {
       if (at !== null) player.scrub(at);
     },
     aim,
+    cancel,
     /** К живому. */
     goLive: () => {
-      goes.current++;
-      setAim(null);
+      cancel();
       const t = Date.now();
       // Шкала ушла далеко: у «сейчас» запись ещё не прочитана
       if (enabled && !covers(range, t, zoom, t)) setRange(around(t, zoom, t));

@@ -96,6 +96,7 @@ export function ViewTab({ unit }: { unit: Unit }) {
           <PlayerBar
             unit={unit}
             player={player}
+            timeline={timeline}
             streams={streams}
             speaker={speaker}
             network={network}

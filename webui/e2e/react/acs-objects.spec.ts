@@ -30,6 +30,16 @@ const post = (url: string, path: string, body: object) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+/** Момент, который камера записала: у учебной записи есть пропуски, а 90 с до конца отрезка вмещают и 3 с до события. */
+const recorded = async (url: string, uid: string) => {
+  const from = new Date(Date.now() - 5 * 3_600_000).toISOString();
+  const { items } = (await (await fetch(`${url}/units/${uid}/timeline?from=${from}`)).json()) as {
+    items: { start: string; end: string }[];
+  };
+  // Часы стенда бывают впереди: их двигал сценарий того же воркера
+  const spans = items.map((s) => ({ from: Date.parse(s.start), to: Math.min(Date.parse(s.end), Date.now()) }));
+  return Math.max(...spans.filter((s) => s.to - s.from >= 180_000).map((s) => s.to)) - 90_000;
+};
 const apply = async (page: Page) => {
   await page
     .getByRole("button", { name: /Показать (план|все правки)/ })
@@ -196,7 +206,7 @@ test("G1: карточка объекта — камеры, главная и в
 
 test("G1: событие объекта СКУД в журнале — кнопка «Видео» главной камеры", async ({ page, openApp, stand }) => {
   await openApp("#node=" + ROOT);
-  const sent = Date.now() - 20 * 60_000;
+  const sent = await recorded(stand.url, CAM1);
   const when = new Date(sent).toISOString();
   await post(stand.url, "/test/events", {
     type: "journal.event",

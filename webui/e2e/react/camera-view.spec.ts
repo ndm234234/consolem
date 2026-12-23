@@ -1,4 +1,4 @@
-import { expect, test } from "../stand.ts";
+import { expect, startStand, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 // «Главный вход»: есть динамик, реле и запись
@@ -35,6 +35,82 @@ test("камера, «Просмотр»: живое, пауза, архив п�
   await expect(frame.getByText("Идёт · через")).toBeVisible();
   await page.getByRole("button", { name: "Остановить" }).click();
   await expect(frame.getByText("Остановлено")).toBeVisible();
+});
+
+// Ссылку с временем открывает кнопка «Видео» в журнале: переход ждёт шкалу, иначе вместо записи — «Записи на этот момент
+// нет». Учебная камера пишет первые 3 часа из каждых 4. Часы ставим на 10-ю минуту после пропуска, стенд — свой: назад
+// его часы не переводят
+test("камера, «Просмотр»: время из ссылки попало в пропуск — играет следующая запись", async ({ page }) => {
+  const CELL = 4 * 3_600_000;
+  const MIN = 60_000;
+  const start = Math.ceil(Date.now() / CELL) * CELL;
+  const now = start + 10 * MIN;
+  const own = await startStand(["--page"]);
+  try {
+    const moved = await fetch(`${own.url}/test/clock`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ advanceSec: Math.round((now - Date.now()) / 1000) }),
+    });
+    expect(moved.ok).toBe(true);
+    await page.clock.install({ time: now });
+    const asked: (string | null)[] = [];
+    page.on("request", (r) => {
+      const { pathname, searchParams } = new URL(r.url());
+      if (pathname.endsWith("/playback")) asked.push(searchParams.get("at"));
+    });
+    const open = async (at: number) => {
+      const place = `#node=${CAMERA}&tab=view&at=${new Date(at).toISOString()}`;
+      await page.goto(`${own.url}/webui/dist/e2e/index.html${place}`);
+      await expect(page.getByRole("group", { name: "Видео." }).getByText("Архив ·")).toBeVisible();
+    };
+    await open(start - 10 * MIN);
+    await expect.poll(() => asked).toEqual([new Date(start).toISOString()]);
+
+    // Шкала не прочиталась: где запись, решает сервер
+    await page.route("**/timeline?*", (route) => route.fulfill({ status: 500, body: "" }));
+    // Второй момент старше начального часа: его шкалу читают отдельно
+    for (const at of [start + 5 * MIN, start - 90 * MIN]) {
+      asked.length = 0;
+      await page.goto("about:blank");
+      await open(at);
+      // Запись начинается за 3 с до момента
+      await expect.poll(() => asked).toEqual([new Date(at - 3000).toISOString()]);
+    }
+  } finally {
+    own.stop();
+  }
+});
+
+test("камера, «Просмотр»: «Смотреть», пока шкала читается, — живое, переход по времени отменён", async ({
+  page,
+  browserName,
+  openApp,
+}) => {
+  test.skip(!!process.env["CI"] && browserName === "webkit", "видео в Safari на GitHub");
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/playback")) asked.push(r.url());
+  });
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((ok) => {
+    release = ok;
+  });
+  await page.route("**/timeline?*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await openApp(`#node=${CAMERA}&tab=view&at=${new Date(Date.now() - 10 * 60_000).toISOString()}`);
+  const frame = page.getByRole("group", { name: "Видео." });
+  await page.getByRole("button", { name: "Смотреть", exact: true }).click();
+  await expect(frame.getByText("Идёт · через")).toBeVisible();
+  const read = page.waitForResponse((r) => r.url().includes("/timeline?"));
+  release();
+  await read;
+  // Шкала показала запись — переход, если бы он ждал, уже начался бы
+  await expect(page.locator(".tl-s").first()).toBeVisible();
+  await expect(frame.getByText("Идёт · через")).toBeVisible();
+  expect(asked).toEqual([]);
 });
 
 // Контракт 0.95.0: система отдаёт шкалу, но запись не воспроизводит (ngp)
