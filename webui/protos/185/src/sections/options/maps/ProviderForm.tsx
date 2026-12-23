@@ -1,7 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { Button } from "../../../ui/Button";
 import { Confirm } from "../../../ui/Confirm";
+import { MapsBlock } from "./MapsBlock";
+import type { MapsCard } from "./finds";
 import { defaultAt, isSupported, LAYERS, PROVIDER_KEYS, schemaAt, type Provider, type SecretName } from "./model";
 import { EnabledField, SecretField, TextField, ViewFields } from "./ProviderFields";
 import type { Maps } from "./useMaps";
@@ -10,9 +12,11 @@ interface Props {
   maps: Maps;
   provider: Provider;
   readOnly: boolean;
+  /** Карточка, к которой пришли из поиска */
+  lit: MapsCard | undefined;
 }
 /** Настройки выбранного поставщика карт. */
-export function ProviderForm({ maps, provider, readOnly }: Props) {
+export function ProviderForm({ maps, provider, readOnly, lit }: Props) {
   const t = useT();
   const [asking, setAsking] = useState(false);
   const title = maps.nameOf(provider);
@@ -25,7 +29,7 @@ export function ProviderForm({ maps, provider, readOnly }: Props) {
 
   if (provider.edit?.removed)
     return (
-      <Card title={title}>
+      <MapsBlock title={title}>
         <p>{t("maps.gone")}</p>
         {!readOnly && (
           <Button
@@ -37,7 +41,7 @@ export function ProviderForm({ maps, provider, readOnly }: Props) {
             {t("maps.keep")}
           </Button>
         )}
-      </Card>
+      </MapsBlock>
     );
   const remove = () => {
     if (provider.edit?.added) maps.remove(provider);
@@ -69,10 +73,10 @@ export function ProviderForm({ maps, provider, readOnly }: Props) {
   if (!isSupported(provider))
     return (
       <>
-        <Card title={title} action={action}>
+        <MapsBlock title={title} action={action}>
           <p>{t("maps.alien", { x: maps.labelOf(provider.id) })}</p>
           <p className="sub">{t("maps.alien.then")}</p>
-        </Card>
+        </MapsBlock>
         {ask}
       </>
     );
@@ -80,31 +84,35 @@ export function ProviderForm({ maps, provider, readOnly }: Props) {
   const free = (path: string) => defaultAt(provider.schema, path) === "";
   return (
     <>
-      <Card title={title} action={action}>
+      <MapsBlock title={title} action={action} lit={lit === "main"}>
         <EnabledField {...of} />
         <div className="g g-form">
           <TextField {...of} name="name" label="maps.name" hint={t("maps.name.help")} />
           {keys(main)}
           <TextField {...of} name="tileUrl" label="maps.tiles" hint={t("maps.tiles.help")} wide />
         </div>
-      </Card>
+      </MapsBlock>
       {has("layers") ? (
-        LAYERS.filter((layer) => has(`layers.${layer}`)).map((layer) => (
-          <Card key={layer} title={t("maps.layerTitle", { x: t(`maps.layer.${layer}`) })}>
+        LAYERS.filter((layer) => has(`layers.${layer}`)).map((layer, i) => (
+          <MapsBlock
+            key={layer}
+            title={t("maps.layerTitle", { x: t(`maps.layer.${layer}`) })}
+            lit={lit === "view" && i === 0}
+          >
             <EnabledField {...of} at={`layers.${layer}.`} />
             <div className="g g-form">
               <TextField {...of} at={`layers.${layer}.`} name="name" label="maps.name" hint={t("maps.name.help")} />
             </div>
             <ViewFields {...of} at={`layers.${layer}.`} />
-          </Card>
+          </MapsBlock>
         ))
       ) : (
-        <Card title={t("opt.card.zoom")}>
+        <MapsBlock title={t("opt.card.zoom")} lit={lit === "view"}>
           <ViewFields {...of} />
-        </Card>
+        </MapsBlock>
       )}
       {(has("geocodingUrl") || has("suggestUrl")) && (
-        <Card title={t("maps.search")}>
+        <MapsBlock title={t("maps.search")} lit={lit === "search"}>
           <p className="sub mp-note">{t(free("geocodingUrl") ? "maps.search.free" : "maps.search.help")}</p>
           <div className="g g-form">
             {keys(search)}
@@ -123,21 +131,9 @@ export function ProviderForm({ maps, provider, readOnly }: Props) {
               wide
             />
           </div>
-        </Card>
+        </MapsBlock>
       )}
       {ask}
     </>
-  );
-}
-
-function Card({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="card">
-      <div className="ch">
-        {title}
-        {action}
-      </div>
-      <div className="cb">{children}</div>
-    </div>
   );
 }

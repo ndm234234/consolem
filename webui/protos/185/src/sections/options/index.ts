@@ -34,11 +34,11 @@ export const optionsSection: SectionScreen = {
         sub: t(pageLabel("export")),
         place: { app: "sys", option: "export" },
       })),
-      ...(providers && pages.some((p) => p.id === "maps") ? MAPS_FINDS : []).map((label) => ({
+      ...(providers && pages.some((p) => p.id === "maps") ? MAPS_FINDS : []).map(({ id, label }) => ({
         mark: t("search.mark.setting"),
         title: t(label),
         sub: t(pageLabel("maps")),
-        place: { app: "sys", option: "maps" },
+        place: { app: "sys", option: id },
       })),
     ];
   },

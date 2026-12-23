@@ -3,6 +3,7 @@ import { useT } from "../../../core/i18n/I18n";
 import type { MessageKey } from "../../../core/i18n/languages";
 import { Switch } from "../../../form/Field";
 import { PasswordInput } from "../../../form/PasswordInput";
+import { Grow } from "../../../ui/Grow";
 import { defaultAt, errorAt, flagOf, schemaAt, textOf, zoomRange, type Provider, type SecretName } from "./model";
 import type { Maps } from "./useMaps";
 
@@ -126,9 +127,9 @@ export function ViewFields(props: Of) {
         <div className="g g-form mp-three">
           <TextField {...props} name="center.lat" label="maps.lat" hint={t("maps.lat.help")} />
           <TextField {...props} name="center.lon" label="maps.lon" hint={t("maps.lon.help")} />
-          {ocean && <p className="sub mp-wide mp-note">{t("maps.ocean")}</p>}
         </div>
       )}
+      {has(provider, `${at}center`) && <Grow>{ocean && <p className="sub mp-note">{t("maps.ocean")}</p>}</Grow>}
     </>
   );
 }
@@ -138,6 +139,8 @@ export function SecretField({ maps, name, readOnly }: Pick<Of, "maps" | "readOnl
   const id = useId();
   const typed = maps.secrets[name];
   const saved = maps.hasSecret(name);
+  const max = maps.overLimit(name);
+  const error = max === null ? maps.refusal?.path === name && maps.refusal.why : t("maps.bad.key", { max });
   const act = (label: MessageKey, run: () => void) =>
     !readOnly && (
       <>
@@ -156,15 +159,17 @@ export function SecretField({ maps, name, readOnly }: Pick<Of, "maps" | "readOnl
         value={typed ?? ""}
         disabled={readOnly}
         placeholder={saved && typed !== null ? t("maps.keySet") : ""}
+        describedBy={`${id}-hint`}
+        invalid={!!error}
         onChange={(v) => {
-          maps.setSecret(name, v || undefined);
+          maps.setSecret(name, v);
         }}
       />
-      <div className="bk-hint">
-        {typed === null ? t("maps.keyGone") : t(`maps.keyHint.${name}`)}
+      <div id={`${id}-hint`} className={error ? "bk-hint bk-bad" : "bk-hint"}>
+        {error || (typed === null ? t("maps.keyGone") : t(`maps.keyHint.${name}`))}
         {typed === null &&
           act("maps.keep", () => {
-            maps.setSecret(name, undefined);
+            maps.setSecret(name, "");
           })}
         {saved &&
           typed === undefined &&

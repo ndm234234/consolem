@@ -11,7 +11,7 @@ import { hitsOf, isPageHit } from "./find";
 import { pageLabel, pagesOf, type Page } from "./pages";
 import { SETTINGS } from "./settings";
 import { SettingsPage } from "./SettingsPage";
-import { hasProviders, MAPS_FINDS } from "./maps/finds";
+import { hasProviders, MAPS_FINDS, mapsFind } from "./maps/finds";
 import { MapsPage } from "./maps/MapsPage";
 import { TemplatePage } from "./template/TemplatePage";
 
@@ -22,7 +22,7 @@ const GROUPS = ["place", "domain", "license"] as const;
 function usePage() {
   const option = useNav((s) => s.place.option);
   const pages = pagesOf(useSystem());
-  const id = SETTINGS.find((s) => s.id === option)?.page ?? option;
+  const id = SETTINGS.find((s) => s.id === option)?.page ?? (mapsFind(option) ? "maps" : option);
   return { page: pages.find((p) => p.id === (id ?? FIRST)) ?? pages[0], option, pages };
 }
 
@@ -34,7 +34,7 @@ export function OptionsList() {
   const { kinds } = useSystem();
   const hits = (p: Page) =>
     p.id === "maps" && hasProviders(kinds)
-      ? MAPS_FINDS.filter((key) => matches(q, t(key))).length
+      ? MAPS_FINDS.filter((f) => matches(q, t(f.label))).length
       : hitsOf(
           p,
           SETTINGS.filter((s) => s.page === p.id),
@@ -120,7 +120,7 @@ export function Options() {
       {page.id === "export" ? (
         <TemplatePage />
       ) : page.id === "maps" && hasProviders(kinds) ? (
-        <MapsPage />
+        <MapsPage key={option} target={option} />
       ) : (
         <div className="sc op-page">
           {page.id === "lic" ? <Licenses /> : <SettingsPage key={page.id} page={page} target={option} />}

@@ -35,6 +35,33 @@ export const secretsOf = (id: ProviderId): readonly SecretName[] => [
   ...PROVIDER_KEYS[id].search,
 ];
 
+const PROVIDER_OF = new Map<string, ProviderId>(PROVIDERS.flatMap((id) => secretsOf(id).map((name) => [name, id])));
+export const isSecret = (name: string): name is SecretName => PROVIDER_OF.has(name);
+
+/** Черновик против того, что сейчас на сервере. Другой администратор удалил поставщика — правок и ключей для него больше
+ * нет: сервер сохранил бы ключ без поставщика. Добавил того же — это уже правка, а не новый поставщик. */
+export function liveDraft(
+  draft: Draft,
+  saved: Readonly<Record<string, unknown>>,
+  known: readonly ProviderId[] = PROVIDERS,
+): Draft {
+  const providers = Object.fromEntries(
+    PROVIDERS.flatMap((id) => {
+      const edit = draft.providers[id];
+      if (!edit) return [];
+      if (!isRecord(saved[id])) return edit.added && known.includes(id) ? [[id, edit] as const] : [];
+      return [[id, edit.added ? { values: edit.values } : edit] as const];
+    }),
+  );
+  const secrets = Object.fromEntries(
+    Object.entries(draft.secrets).filter(([name]) => {
+      const id = PROVIDER_OF.get(name);
+      return id !== undefined && (isRecord(saved[id]) || id in providers);
+    }),
+  );
+  return { providers, secrets };
+}
+
 /** Поставщики, которых знает система: остальных консоль не предлагает. */
 export const knownProviders = (domain: FieldSchema): readonly ProviderId[] => {
   const declared = domain.properties?.["mapProviders"]?.properties ?? {};
@@ -94,6 +121,15 @@ const valueAt = (p: Provider, path: string): unknown => {
   if (typeof typed !== "string") return typed ?? savedValue(p, path);
   return isNumber(schemaAt(p.schema, path)) ? numberOf(typed) : typed.trim();
 };
+
+/** Набранное поверх прежних правок. Вернули то, что на сервере, — правки нет: иначе она откатила бы чужую. */
+export function withValue(p: Provider, path: string, value: string | boolean): ProviderEdit | undefined {
+  const base = { ...p, edit: undefined };
+  const same = value === (typeof value === "string" ? textOf(base, path) : flagOf(base, path));
+  const rest = Object.fromEntries(Object.entries(p.edit?.values ?? {}).filter(([at]) => at !== path));
+  if (p.edit?.added || !same) return { ...p.edit, values: { ...rest, [path]: value } };
+  return Object.keys(rest).length ? { ...p.edit, values: rest } : undefined;
+}
 
 /** Поля, где набранное отличается от сервера. */
 export function changedPaths(p: Provider): string[] {
@@ -168,12 +204,12 @@ function put(into: Record<string, unknown>, path: string, value: unknown) {
 /** Правка домена: только изменённое. Удаление — null, ключи удалённого стирает сервер. */
 export function patchOf(providers: readonly Provider[], secrets: Draft["secrets"]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  const gone = new Set<string>();
+  // Ключ без своего поставщика сервер сохранил бы, а на экране его не было бы видно
+  const own = new Set<string>(providers.filter((p) => !p.edit?.removed).flatMap((p) => secretsOf(p.id)));
   for (const p of providers) {
     if (!p.edit) continue;
     if (p.edit.removed) {
       out[p.id] = null;
-      for (const name of secretsOf(p.id)) gone.add(name);
       continue;
     }
     const changed = changedPaths(p);
@@ -185,12 +221,15 @@ export function patchOf(providers: readonly Provider[], secrets: Draft["secrets"
     for (const path of paths) put(next, path, valueAt(p, path));
     out[p.id] = next;
   }
-  const keys = Object.entries(secrets).filter(([name]) => !gone.has(name));
+  const keys = Object.entries(secrets).filter(([name]) => own.has(name));
   return { ...(Object.keys(out).length && { mapProviders: out }), ...Object.fromEntries(keys) };
 }
 
-/** Место отказа сервера: «/properties/mapProviders/google/layers/hybrid» → поставщик и поле. */
+/** Место отказа сервера: «/properties/mapProviders/google/layers/hybrid» → поставщик и поле; ключ — по его имени. */
 export function placeOf(field: string, reason: unknown): { id: ProviderId; path: string } | null {
+  const name = field.split("/").pop() ?? "";
+  const owner = PROVIDER_OF.get(name);
+  if (owner) return { id: owner, path: name };
   const [, id = "", rest = ""] = /\/mapProviders\/([^/]+)(?:\/(.+))?$/.exec(field) ?? [];
   const known = PROVIDERS.find((p) => p === id);
   if (!known) return null;

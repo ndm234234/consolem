@@ -1,3 +1,6 @@
+.mp-page .card {
+  scroll-margin-block: 16px;
+}
 .mp-page {
   container: mppage / inline-size;
 }
@@ -54,6 +57,10 @@
 .mp-form .mp-num {
   max-inline-size: 120px;
   font-variant-numeric: tabular-nums;
+}
+/* Длинный ключ не заходит под «глаз» */
+.mp-form .dev-pass-wrap input {
+  padding-inline-end: 28px;
 }
 .mp-form [aria-invalid="true"] {
   border-color: var(--one-danger);

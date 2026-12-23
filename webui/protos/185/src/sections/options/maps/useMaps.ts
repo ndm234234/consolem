@@ -11,12 +11,15 @@ import { unitKey } from "../../../core/units/queries";
 import { uuid } from "../../../core/uuid";
 import { toast } from "../../../ui/toasts";
 import { useDomainSchema } from "../useSettings";
-import { dropDraft, setDraft, useDrafts } from "./draft";
+import { dropDraft, isEdited, setDraft, useDrafts } from "./draft";
 import {
   changedPaths,
   errorsOf,
   isLayer,
+  isSecret,
   knownProviders,
+  LAYERS,
+  liveDraft,
   NO_DRAFT,
   patchOf,
   pathsOf,
@@ -24,6 +27,7 @@ import {
   placeOf,
   secretsOf,
   textOf,
+  withValue,
   type Draft,
   type Provider,
   type ProviderEdit,
@@ -31,9 +35,19 @@ import {
   type SecretName,
 } from "./model";
 
-const NO_EDIT: ProviderEdit = { values: {} };
 const without = <T>(from: Readonly<Record<string, T>>, names: readonly string[]): Record<string, T> =>
   Object.fromEntries(Object.entries(from).filter(([name]) => !names.includes(name)));
+
+const savedOf = (domain: Unit) => {
+  const saved = domain.properties["mapProviders"];
+  return isRecord(saved) ? saved : {};
+};
+/** Есть ли у домена непримененные правки карт. */
+export function useIsEdited() {
+  const drafts = useDrafts();
+  const known = knownProviders(useDomainSchema());
+  return (domain: Unit) => isEdited(liveDraft(drafts[domain.uid] ?? NO_DRAFT, savedOf(domain), known));
+}
 
 /** Поставщики карт домена с правками. */
 export function useMaps(domain: Unit) {
@@ -42,15 +56,23 @@ export function useMaps(domain: Unit) {
   const { can, feature } = useSystem();
   const problem = useProblemText();
   const schema = useDomainSchema();
-  const draft = useDrafts()[domain.uid] ?? NO_DRAFT;
-  const saved = isRecord(domain.properties["mapProviders"]) ? domain.properties["mapProviders"] : {};
+  const saved = savedOf(domain);
   const known = knownProviders(schema);
+  const draft = liveDraft(useDrafts()[domain.uid] ?? NO_DRAFT, saved, known);
   const labelOf = (id: ProviderId) => t(`opt.provider.${id}`);
+  // Своего названия нет — клиент показывает подпись вида, у слоя — подпись слоя
+  const withNames = (id: ProviderId, value: unknown) => {
+    if (!isRecord(value)) return undefined;
+    const { layers } = value;
+    const named = LAYERS.map((layer) => {
+      const own = isRecord(layers) ? layers[layer] : undefined;
+      return [layer, { name: t(`maps.layerName.${layer}`), ...(isRecord(own) && own) }];
+    });
+    return { name: labelOf(id), ...value, ...(id === "google" && { layers: Object.fromEntries(named) as unknown }) };
+  };
   const provider = (id: ProviderId): Provider => {
     const own = schema.properties?.["mapProviders"]?.properties?.[id];
-    // Своего названия нет — клиент показывает подпись вида
-    const value = isRecord(saved[id]) ? { name: labelOf(id), ...saved[id] } : undefined;
-    return { id, schema: own, saved: value, edit: draft.providers[id] };
+    return { id, schema: own, saved: withNames(id, saved[id]), edit: draft.providers[id] };
   };
   const nameOf = (p: Provider) => textOf({ ...p, edit: undefined }, "name") || labelOf(p.id);
   // Сохранённого поставщика видно и тогда, когда система его больше не объявляет
@@ -59,6 +81,13 @@ export function useMaps(domain: Unit) {
     // Место строки — по сохранённому имени: пока человек печатает, она не прыгает
     .toSorted((a, b) => nameOf(a).localeCompare(nameOf(b)));
   const keysOf = (id: ProviderId) => secretsOf(id).filter((name) => schema.properties?.[name]);
+  /** Предел ключа, если набранный длиннее: сохранённый ключ консоль не покажет, и ошибку увидеть можно только сейчас. */
+  const overLimit = (name: SecretName) => {
+    const max = schema.properties?.[name]?.maxLength;
+    return max !== undefined && (draft.secrets[name]?.length ?? 0) > max ? max : null;
+  };
+  const isBroken = (p: Provider) =>
+    errorsOf(p).length > 0 || (!p.edit?.removed && keysOf(p.id).some((name) => overLimit(name) !== null));
 
   const apply = useMutation({
     mutationFn: async () => {
@@ -115,7 +144,13 @@ export function useMaps(domain: Unit) {
   const layer = place?.path.split(".")[1] ?? "";
   const where =
     refused &&
-    [nameOf(refused), isLayer(layer) && t("maps.layerAt", { x: t(`maps.layer.${layer}`) })].filter(Boolean).join(", ");
+    [
+      nameOf(refused),
+      isLayer(layer) && t("maps.layerAt", { x: t(`maps.layer.${layer}`) }),
+      isSecret(place.path) && t("maps.keyAt", { x: t(`maps.key.${place.path}`) }),
+    ]
+      .filter(Boolean)
+      .join(", ");
   const why = apply.error ? problem(apply.error) : null;
 
   return {
@@ -127,7 +162,9 @@ export function useMaps(domain: Unit) {
     apply,
     busy: apply.isPending,
     count: providers.reduce((n, p) => n + countOf(p), 0),
-    broken: providers.filter((p) => errorsOf(p).length > 0),
+    broken: providers.filter(isBroken),
+    isBroken,
+    overLimit,
     /** Отказ сервера словами: у поля и в подвале */
     refusal: why === null ? null : { id: place?.id, path: place?.path, why, text: where ? `${where}: ${why}` : why },
     /** Чего ещё нет в списке */
@@ -135,11 +172,13 @@ export function useMaps(domain: Unit) {
     secrets: draft.secrets,
     hasSecret: (name: SecretName) => domain.secrets?.[name] === true,
     set: (p: Provider, path: string, value: string | boolean) => {
-      edit(p.id, { ...(p.edit ?? NO_EDIT), values: { ...p.edit?.values, [path]: value } });
+      edit(p.id, withValue(p, path, value));
     },
-    setSecret: (name: SecretName, value: string | null | undefined) => {
+    /** Набранный ключ — без пробелов по краям; null — убрать сохранённый, пустой — оставить как есть */
+    setSecret: (name: SecretName, value: string | null) => {
       const rest = without(draft.secrets, [name]);
-      write({ ...draft, secrets: value === undefined ? rest : { ...rest, [name]: value } });
+      const next = value?.trim() ?? null;
+      write({ ...draft, secrets: next === "" ? rest : { ...rest, [name]: next } });
     },
     add: (id: ProviderId) => {
       const names = pathsOf(schema.properties?.["mapProviders"]?.properties?.[id]).filter((path) =>
@@ -151,12 +190,14 @@ export function useMaps(domain: Unit) {
       });
       edit(id, { added: true, values: { name: labelOf(id), ...Object.fromEntries(layers) } }, withoutKeys(id));
     },
-    /** Несохранённый поставщик пропадает сразу, сохранённый ждёт «Применить» */
+    /** Несохранённый поставщик пропадает сразу, сохранённый ждёт «Применить». Его правки ждут тоже: «Вернуть» их вернёт */
     remove: (p: Provider) => {
-      edit(p.id, p.edit?.added ? undefined : { removed: true, values: {} }, withoutKeys(p.id));
+      if (p.edit?.added) edit(p.id, undefined, withoutKeys(p.id));
+      else edit(p.id, { removed: true, values: p.edit?.values ?? {} });
     },
     restore: (p: Provider) => {
-      edit(p.id, undefined);
+      const values = p.edit?.values ?? {};
+      edit(p.id, Object.keys(values).length ? { values } : undefined);
     },
     reset: () => {
       apply.reset();

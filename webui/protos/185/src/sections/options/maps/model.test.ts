@@ -4,9 +4,11 @@ import {
   errorAt,
   errorsOf,
   isSupported,
+  liveDraft,
   patchOf,
   placeOf,
   textOf,
+  withValue,
   zoomRange,
   type Provider,
 } from "./model";
@@ -57,12 +59,34 @@ test("на сервер уходит только изменённое; точк
   });
 });
 
-test("удаление — null без ключей поставщика", () => {
-  const gone: Provider = { ...osm({}), edit: { removed: true, values: {} } };
-  expect(patchOf([gone], { mapOsmKey: "k", mapGoogleKey: null })).toEqual({
-    mapProviders: { osm: null },
-    mapGoogleKey: null,
-  });
+test("удаление — null без ключей поставщика; ключ того, кого в списке нет, не уходит", () => {
+  const gone: Provider = { ...osm({ zoomMin: "5" }), edit: { removed: true, values: { zoomMin: "5" } } };
+  const google: Provider = { id: "google", schema, saved: {}, edit: undefined };
+  const keys = { mapOsmKey: "k", mapGoogleKey: null };
+  expect(patchOf([gone, google], keys)).toEqual({ mapProviders: { osm: null }, mapGoogleKey: null });
+  expect(patchOf([gone], keys)).toEqual({ mapProviders: { osm: null } });
+});
+
+test("вернули прежнее значение — правки нет; у нового поставщика набранное остаётся", () => {
+  const off = withValue(osm({}), "enabled", false);
+  expect(off).toEqual({ values: { enabled: false } });
+  expect(withValue({ ...osm({}), edit: off }, "enabled", true)).toBeUndefined();
+  expect(withValue(osm({ zoomMin: "4" }), "zoomDefault", "9")).toEqual({ values: { zoomMin: "4" } });
+  // Пробел в конце — ещё не конец слова: поле его держит
+  expect(withValue(osm({}, { name: "Город" }), "name", "Город ")).toEqual({ values: { name: "Город " } });
+  const added: Provider = { ...osm({}, undefined), edit: { added: true, values: {} } };
+  expect(withValue(added, "zoomDefault", "9")).toEqual({ added: true, values: { zoomDefault: "9" } });
+});
+
+test("чужая правка: удалённый поставщик уходит из черновика с ключами, добавленный — уже не новый", () => {
+  const edit = { values: { zoomMin: "4" } };
+  const draft = { providers: { osm: edit, google: edit }, secrets: { mapOsmKey: "a", mapGoogleKey: "b" } };
+  expect(liveDraft(draft, { osm: {} })).toEqual({ providers: { osm: edit }, secrets: { mapOsmKey: "a" } });
+  const added = { providers: { osm: { added: true as const, ...edit } }, secrets: { mapOsmKey: "a" } };
+  expect(liveDraft(added, {})).toEqual(added);
+  expect(liveDraft(added, { osm: {} })).toEqual({ providers: { osm: edit }, secrets: { mapOsmKey: "a" } });
+  // Система этого поставщика не объявила
+  expect(liveDraft(added, {}, ["google"])).toEqual({ providers: {}, secrets: {} });
 });
 
 test("отказ сервера ведёт к полю", () => {
@@ -71,6 +95,7 @@ test("отказ сервера ведёт к полю", () => {
     path: "layers.hybrid.zoomDefault",
   });
   expect(placeOf("/properties/mapProviders/osm/tileUrl", undefined)).toEqual({ id: "osm", path: "tileUrl" });
+  expect(placeOf("/properties/mapYandexGeocodeKey", undefined)).toEqual({ id: "yandex", path: "mapYandexGeocodeKey" });
   expect(placeOf("/properties/map", undefined)).toBeNull();
 });
 

@@ -10,6 +10,7 @@ test.use({ ui: "new" });
 type Provider = Record<string, unknown>;
 interface Domain {
   uid: string;
+  version: string;
   name: string;
   properties: { mapProviders?: Record<string, Provider>; map?: unknown };
   secrets?: Record<string, boolean>;
@@ -21,6 +22,7 @@ const domain = async (url: string, name = "Домен 1") => {
   return found;
 };
 const list = (page: Page) => page.locator(".mp-list");
+const block = (page: Page, name: string) => page.getByRole("group", { name, exact: true });
 const row = (page: Page, name: string) => list(page).getByRole("button", { name: new RegExp(`^${name}`) });
 // Подвал страницы: над ней бывает своя полоса с role=alert (целостность системы)
 const foot = (page: Page) => page.locator(".xp-foot");
@@ -31,6 +33,41 @@ const add = async (page: Page, name: string) => {
 const apply = async (page: Page) => {
   await page.getByRole("button", { name: "Применить" }).click();
   await expect(page.getByText("Не применено")).toBeHidden();
+};
+
+/** Набор demo с правкой, страница «Карты». */
+async function openPatched(page: Page, url: string, fixturePatch: object) {
+  const res = await fetch(`${url}/test/reset`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fixture: "demo", freezeClock: false, fixturePatch }),
+  });
+  expect(res.ok).toBe(true);
+  await page.goto(`${url}/webui/dist/e2e/index.html#opt=maps`);
+}
+const demo = () =>
+  JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../../api/fixtures/demo.json"), "utf8")) as {
+    units: (Domain & { kind: string })[];
+    kinds: { kind: string; schema: { properties: Record<string, unknown> } }[];
+  };
+/** Правка другого администратора. */
+async function foreign(url: string, properties: object) {
+  const { uid, version } = await domain(url);
+  const res = await fetch(`${url}/units/${uid}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/merge-patch+json", "If-Match": `"${version}"` },
+    body: JSON.stringify({ properties }),
+  });
+  if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+}
+/** Спросит ли браузер, если закрыть вкладку сейчас. */
+const asksToLeave = async (page: Page) =>
+  (await page.evaluate("dispatchEvent(new Event('beforeunload', { cancelable: true }))")) === false;
+const removeNow = async (page: Page) => {
+  await page.getByRole("button", { name: "Удалить поставщика" }).click();
+  const ask = page.getByRole("dialog");
+  await ask.getByRole("textbox").fill("1");
+  await ask.getByRole("button", { name: "Удалить поставщика" }).click();
 };
 
 test("карты: добавить Яндекс с ключами, масштабом и центром — сервер хранит настройки, ключей не отдаёт", async ({
@@ -98,7 +135,9 @@ test("карты: слои Google — свои название, масштаб 
 }) => {
   await openApp("#opt=maps");
   await row(page, "Google Maps").click();
-  const layer = (name: string) => page.locator(".mp-form .card").filter({ hasText: `Слой «${name}»` });
+  const layer = (name: string) => block(page, `Слой «${name}»`);
+  // У слоя без названия — подпись слоя, как у клиента
+  await expect(layer("Гибрид").getByLabel("Название")).toHaveValue("Google Гибрид");
   await layer("Гибрид").getByRole("switch", { name: "Включён" }).click();
   await layer("Гибрид").getByLabel("Название").fill("Снимок с улицами");
   await layer("Гибрид").getByLabel("Масштаб — не больше").fill("18");
@@ -184,7 +223,15 @@ test("карты: общий поиск находит поля поставщи
   await openApp("#opt=keep");
   await page.getByRole("combobox", { name: "Поиск" }).fill("слои google");
   await page.getByRole("option", { name: /Слои Google: карта, гибрид, спутник/ }).click();
-  await expect(list(page)).toBeVisible();
+  await expect(block(page, "Слой «Карта»")).toHaveClass(/set-flash/);
+  // Поле есть не у каждого: открыт тот поставщик, у которого оно есть
+  await page.getByRole("combobox", { name: "Поиск" }).fill("адрес карты");
+  await page.getByRole("option", { name: /Адрес карты/ }).click();
+  await expect(page.getByLabel("Адрес карты")).toBeVisible();
+  await expect(block(page, "OpenStreetMap")).toHaveClass(/set-flash/);
+  await expect(block(page, "OpenStreetMap")).not.toHaveClass(/set-flash/);
+  await row(page, "Google Maps").click();
+  await expect(page.getByLabel("Адрес карты")).toHaveCount(0);
   // Фильтр списка «Опций» ищет по тем же полям
   await expect(page.locator("#tree")).toContainText("Карты");
 });
@@ -219,8 +266,7 @@ test("карты: поставщик от прежней системы — по
   page,
   stand,
 }) => {
-  const file = path.resolve(import.meta.dirname, "../../../api/fixtures/demo.json");
-  const { units } = JSON.parse(readFileSync(file, "utf8")) as { units: (Domain & { kind: string })[] };
+  const { units } = demo();
   const old = { yandex: { name: "Город" } };
   const fixturePatch = {
     units: units.map((u) =>
@@ -233,13 +279,7 @@ test("карты: поставщик от прежней системы — по
         : u,
     ),
   };
-  const res = await fetch(`${stand.url}/test/reset`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fixture: "demo", freezeClock: false, fixturePatch }),
-  });
-  expect(res.ok).toBe(true);
-  await page.goto(`${stand.url}/webui/dist/e2e/index.html#opt=maps`);
+  await openPatched(page, stand.url, fixturePatch);
   await expect(row(page, "Город")).toContainText("не работает");
   await expect(row(page, "Город")).not.toContainText("выключен");
   await row(page, "OpenStreetMap").click();
@@ -259,4 +299,157 @@ test("карты: поставщик от прежней системы — по
   const saved = await domain(stand.url);
   expect(saved.properties.mapProviders).not.toHaveProperty("yandex");
   expect(saved.secrets?.["mapYandexKey"]).toBeFalsy();
+});
+
+test("карты: другой администратор удалил поставщика — набранный для него ключ на сервер не уходит", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp("#opt=maps");
+  await row(page, "Google Maps").click();
+  await page.getByLabel("Ключ API").fill("TEST-google");
+  await foreign(stand.url, { mapProviders: { google: null } });
+  await expect(row(page, "Google Maps")).toBeHidden();
+  // Правок больше нет: осталось бы «есть правки» — непонятно, о чём
+  await expect(page.getByText("Не применено")).toBeHidden();
+  await expect(page.getByLabel("Карты домена").locator("option:checked")).toHaveText("Домен 1");
+  await page.getByLabel("Масштаб при открытии").fill("8");
+  await apply(page);
+  const saved = await domain(stand.url);
+  expect(Object.keys(saved.properties.mapProviders ?? {})).toEqual(["osm"]);
+  expect(saved.properties.mapProviders?.["osm"]).toMatchObject({ zoomDefault: 8 });
+  expect(saved.secrets?.["mapGoogleKey"]).toBeFalsy();
+});
+
+test("карты: вернул прежнее значение — правки нет, и чужую правку она не откатит", async ({ page, openApp, stand }) => {
+  await openApp("#opt=maps");
+  await row(page, "OpenStreetMap").click();
+  const on = block(page, "OpenStreetMap").getByRole("switch", { name: "Включён" });
+  await on.click();
+  await expect(page.getByText("Не применено: 1 изменение")).toBeVisible();
+  await expect(page.getByLabel("Карты домена").locator("option:checked")).toContainText("есть правки");
+  await on.click();
+  await expect(page.getByText("Не применено")).toBeHidden();
+  await expect(page.getByLabel("Карты домена").locator("option:checked")).toHaveText("Домен 1");
+  await foreign(stand.url, { mapProviders: { osm: { enabled: false } } });
+  await expect(on).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByText("Не применено")).toBeHidden();
+});
+
+test("карты: ключ — без пробелов по краям и не длиннее предела; «Убрать ключ» стирает его на сервере", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp("#opt=maps");
+  await row(page, "Google Maps").click();
+  const key = page.getByLabel("Ключ API");
+  await key.fill("x".repeat(501));
+  await expect(key).toHaveAttribute("aria-invalid", "true");
+  await expect(key).toHaveAccessibleDescription(/^Ввести ключ не длиннее 500 знаков/);
+  await expect(row(page, "Google Maps")).toContainText("ошибка");
+  await expect(page.getByRole("button", { name: "Применить" })).toBeDisabled();
+  await key.fill("  TEST-google ");
+  const sent: unknown[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && /\/operations(\?|$)/.test(r.url())) sent.push(r.postDataJSON());
+  });
+  await apply(page);
+  expect(sent).toMatchObject([{ items: [{ patch: { properties: { mapGoogleKey: "TEST-google" } } }] }]);
+  // Применённый ключ второй раз не уходит
+  await block(page, "Google Maps").getByLabel("Название").fill("Google");
+  await apply(page);
+  expect(JSON.stringify(sent[1])).not.toContain("mapGoogleKey");
+  await page.getByRole("button", { name: "Убрать ключ" }).click();
+  await expect(key).toHaveAccessibleDescription(/^Сервер сотрёт ключ/);
+  await apply(page);
+  expect((await domain(stand.url)).secrets?.["mapGoogleKey"]).toBeFalsy();
+});
+
+test("карты: «Вернуть» после удаления возвращает и правки; уход из раздела их не теряет", async ({ page, openApp }) => {
+  await openApp("#opt=maps");
+  await row(page, "Google Maps").click();
+  await page.getByLabel("Ключ API").fill("TEST-google");
+  await block(page, "Слой «Карта»").getByLabel("Масштаб при открытии").fill("7");
+  await removeNow(page);
+  await expect(page.getByText("Не применено: 1 изменение")).toBeVisible();
+  await page.getByRole("button", { name: "Вернуть", exact: true }).click();
+  await expect(page.getByText("Не применено: 2 изменения")).toBeVisible();
+  await page.locator("#tree").getByRole("button", { name: "Время" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Время");
+  // Вкладку с правками браузер без вопроса не закроет
+  expect(await asksToLeave(page)).toBe(true);
+  await page.locator("#tree").getByRole("button", { name: "Карты" }).click();
+  await expect(block(page, "Слой «Карта»").getByLabel("Масштаб при открытии")).toHaveValue("7");
+  await expect(page.getByLabel("Ключ API")).toHaveValue("TEST-google");
+  await page.getByRole("button", { name: "Сбросить" }).click();
+  expect(await asksToLeave(page)).toBe(false);
+});
+
+test("карты: отказ сервера по слою Google — у поля этого слоя", async ({ page, openApp }) => {
+  await openApp("#opt=maps");
+  await row(page, "Google Maps").click();
+  await page.route(/\/operations(\?|$)/, (route) =>
+    route.fulfill({
+      status: 422,
+      contentType: "application/problem+json",
+      json: {
+        code: "VALIDATION_FAILED",
+        message: "Порядок масштабов",
+        field: "/properties/mapProviders/google/layers/hybrid",
+        params: { reason: "zoomOrder" },
+      },
+    }),
+  );
+  await block(page, "Слой «Гибрид»").getByLabel("Масштаб при открытии").fill("8");
+  await page.getByRole("button", { name: "Применить" }).click();
+  await expect(foot(page).getByRole("alert")).toContainText("Google Maps, слой «Гибрид»: Масштаб при открытии");
+  const field = (name: string) => block(page, `Слой «${name}»`).getByLabel("Масштаб при открытии");
+  await expect(field("Гибрид")).toHaveAttribute("aria-invalid", "true");
+  await expect(field("Карта")).not.toHaveAttribute("aria-invalid", "true");
+});
+
+test("карты: правка домена закрыта — настройки видно, менять нельзя; без права на настройки страницы нет", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  // Домен, у которого сервер закрыл правку вошедшему
+  await page.route(/\/units\?.*implements=core\.domain/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { items: object[] };
+    const items = body.items.map((u) => ({ ...u, denied: [{ ability: "edit", feature: "SETTINGS_SETUP" }] }));
+    await route.fulfill({ response, json: { ...body, items } });
+  });
+  await openApp("#opt=maps");
+  await row(page, "OpenStreetMap").click();
+  await expect(page.getByLabel("Адрес карты")).toBeDisabled();
+  await expect(page.getByLabel("Ключ API")).toBeDisabled();
+  await expect(block(page, "OpenStreetMap").getByRole("switch", { name: "Включён" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: /Добавить поставщика|Удалить поставщика|Убрать ключ/ })).toHaveCount(0);
+  const url = page.url();
+  await fetch(`${stand.url}/test/act-as`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ login: "olga" }),
+  });
+  await page.goto("about:blank");
+  await page.goto(url);
+  await expect(page.locator("#tree").getByRole("button", { name: "Язык и формат" })).toBeVisible();
+  await expect(list(page)).toHaveCount(0);
+});
+
+test("карты: система без списка поставщиков показывает прежние опции", async ({ page, stand }) => {
+  const kinds = demo().kinds.map((k) => {
+    if (k.kind !== "domain") return k;
+    const properties = Object.fromEntries(
+      Object.entries(k.schema.properties).filter(([name]) => name !== "mapProviders"),
+    );
+    return { ...k, schema: { ...k.schema, properties } };
+  });
+  await openPatched(page, stand.url, { kinds });
+  await expect(page.getByLabel("Поставщик карт")).toBeVisible();
+  await expect(page.getByLabel("Масштаб при открытии")).toBeVisible();
+  await expect(list(page)).toHaveCount(0);
 });

@@ -9,6 +9,9 @@ interface Props {
   disabled?: boolean | undefined;
   /** Знаки в пустом поле: у пароля, которого ещё нет, их не ставят */
   placeholder?: string;
+  /** id подсказки под полем: программа чтения называет её вместе с полем */
+  describedBy?: string;
+  invalid?: boolean;
   onChange: (value: string) => void;
 }
 /** Пароль: по умолчанию скрыт, глаз показывает введённое. */
@@ -18,6 +21,8 @@ export function PasswordInput({
   className = "dev-pass-input",
   disabled,
   placeholder = "****",
+  describedBy,
+  invalid,
   onChange,
 }: Props) {
   const t = useT();
@@ -33,6 +38,8 @@ export function PasswordInput({
         placeholder={placeholder}
         value={value}
         disabled={disabled}
+        aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
         onChange={(e) => onChange(e.target.value)}
       />
       <button
