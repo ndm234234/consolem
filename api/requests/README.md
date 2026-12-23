@@ -338,3 +338,4 @@
 | 2026-12-22 | mockup | ngp, владелец контракта | [Поставщики карт зависят от продукта (контракт 0.105.0, vms.domain.maps/1 1.2) — проверить](2026-12-22-162627Z-mockup-map-providers-by-product-done-request.md) | новый | |
 | 2026-12-22 | mockup | w2c, владелец контракта | [Учётные записи, навыки и вопросы агентов: профили `agent.account/1`, `agent.gitAccount/1`, `agent.skill/1`, `agent.question/1`, `agent.work/1` 1.0 — проверить](2026-12-22-171900Z-mockup-agent-profiles-done-request.md) | новый | |
 | 2026-12-22 | mockup | w2c | [Сколько агент ждёт ответа: время вопроса `openedAt`, самый старый вопрос первым](2026-12-22-171930Z-mockup-agent-waiting-time-request.md) | новый | |
+| 2026-12-23 | mockup | владелец контракта | [Отбор журнала по серверу и домену (контракт 0.106.0) — проверить](2026-12-23-091212Z-mockup-journal-by-server-done-request.md) | новый | |
