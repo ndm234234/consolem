@@ -113,7 +113,9 @@ test("на сервере папка-цель ещё внутри перенос
   await row(page, "Ангар").click();
   await page.keyboard.press("ControlOrMeta+v");
   await expect(
-    page.getByText("Сначала применить план. На сервере эта папка ещё лежит внутри той, которую вы переносите"),
+    page.getByText(
+      "Сначала нажать «Показать план» и применить план. На сервере эта папка ещё лежит внутри той, которую вы переносите",
+    ),
   ).toBeVisible();
   await apply(page);
   await expect(row(page, "Ангар", 2)).not.toContainText("не применено");
@@ -137,7 +139,7 @@ test("папку-цель удалили: перенос снят, папка с
   await plan(page).click();
   await expect(
     page.getByText(
-      "Консоль убрала из плана перенос папки «Ночной обход». Папки, в которую вы её переносили, больше нет",
+      "Консоль убрала из плана перенос папки «Ночной обход». На сервере больше нет папки, в которую вы её переносили",
     ),
   ).toBeVisible();
   await expect(plan(page)).toHaveCount(0);
@@ -165,7 +167,7 @@ test("подпапку вынесли в плане: её прежнюю пап�
   };
   await remove();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("Сначала применить план или убрать из него перенос папки «Ангар»");
+  await expect(dialog).toContainText("Консоль ничего не удалила. В плане ждёт перенос папки «Ангар»");
   await expect(dialog.getByRole("button", { name: "Удалить" })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Закрыть" }).last().click();
   expect((await fetch(`${stand.url}/units/${OTHER_SITES}`)).ok).toBe(true);

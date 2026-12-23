@@ -1,11 +1,13 @@
 {
-  "delete.folder.applyFirst": "{n, plural, one {Apply the plan first, or remove the move of folder {names} from it. On the server, this folder is still inside the folder that you are deleting. The server would delete both folders.} other {Apply the plan first, or remove the moves of folders {names} from it. On the server, these folders are still inside the folder that you are deleting. The server would delete them too.}}",
+  "delete.folder.applyFirst": "{n, plural, one {The console did not delete anything. The move of folder {names} is waiting in the plan. On the server, this folder is still inside the folder that you are deleting, so the server would delete it too.} other {The console did not delete anything. The moves of folders {names} are waiting in the plan. On the server, these folders are still inside the folder that you are deleting, so the server would delete them too.}}",
+  "delete.folder.applyFirst.how": "To continue, close this window, click “Show plan” at the bottom, and apply the plan. Then delete the folder.",
+  "delete.folder.applyFirst.title": "The folder cannot be deleted yet",
   "folder.done.back": "Folder “{name}” is back in its previous place. The console removed its move from the plan",
   "folder.done.place": "Move to “{to}” is waiting in the plan: folder “{name}”",
   "folder.done.root": "Move to the domain root is waiting in the plan: folder “{name}”",
   "plan.place": "Folder location",
-  "plan.place.gone": "The console removed the move of folder “{name}” from the plan. The target folder no longer exists",
+  "plan.place.gone": "The console removed the move of folder “{name}” from the plan. The folder that you were moving it to is no longer on the server",
   "plan.place.root": "Domain root",
   "problem.PARENT_MISMATCH.cycle": "A folder cannot be inside itself. Choose another place for it",
-  "tree.move.applyFirst": "Apply the plan first. On the server, this folder is still inside the folder that you are moving"
+  "tree.move.applyFirst": "First click “Show plan” and apply the plan. On the server, this folder is still inside the folder that you are moving"
 }

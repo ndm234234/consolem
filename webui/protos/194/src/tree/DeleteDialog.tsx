@@ -19,7 +19,9 @@ import { unitsByIds } from "../core/units/lists";
 import { presentUnits } from "../core/units/present";
 import { uuid } from "../core/uuid";
 import { useShowReport } from "../form/useShowReport";
+import { Button } from "../ui/Button";
 import { Confirm } from "../ui/Confirm";
+import { Dialog } from "../ui/Dialog";
 import { toast } from "../ui/toasts";
 import { useLeaving } from "./folderMoves";
 import { useStorageDelete } from "./useStorageDelete";
@@ -232,9 +234,20 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
   if (!read.data || !held) return null;
   if (held.length) {
     return (
-      <Confirm title={t("delete.title")} action={t("common.close")} onConfirm={onClose} onClose={onClose}>
-        {t("delete.folder.applyFirst", { names: held.map((f) => `«${f.name}»`).join(", "), n: held.length })}
-      </Confirm>
+      <Dialog
+        cross={false}
+        title={t("delete.folder.applyFirst.title")}
+        onEnter={onClose}
+        onClose={onClose}
+        foot={
+          <Button primary onClick={onClose}>
+            {t("common.close")}
+          </Button>
+        }
+      >
+        <p>{t("delete.folder.applyFirst", { names: held.map((f) => `«${f.name}»`).join(", "), n: held.length })}</p>
+        <p>{t("delete.folder.applyFirst.how")}</p>
+      </Dialog>
     );
   }
   if (!units.length) {

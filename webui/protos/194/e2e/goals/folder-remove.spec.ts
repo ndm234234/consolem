@@ -42,9 +42,9 @@ test("вынести вложенную папку и удалить прежн�
 
   // 2. Прежняя на вид пуста, но удалить её нельзя: консоль говорит, что сделать сначала
   await remove();
-  await expect(dialog).toContainText("Сначала применить план");
+  await expect(dialog).toContainText("Удалить папку пока нельзя");
   await expect(dialog).toContainText(inner.name);
-  await dialog.getByRole("button", { name: "Закрыть" }).last().click();
+  await dialog.getByRole("button", { name: "Закрыть" }).click();
   await row(inner.name).click();
   expect(await applyPlan(page), "перенос попал в план").toBe(true);
   await expect.poll(async () => (await api.unit(inner.uid)).parentId, { message: "папка в корне домена" }).toBeNull();
