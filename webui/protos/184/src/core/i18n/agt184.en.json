@@ -641,5 +641,6 @@
   "agt.ai.quotaLocal": "local",
   "agt.assistant.planNote": "Changes apply immediately without restart.",
   "agt.mail.oauthReconnecting": "Temporary connection loss, retrying…",
-  "agt.mail.oauthNetError": "Cannot reach the server (please sign in again)."
+  "agt.mail.oauthNetError": "Cannot reach the server (please sign in again).",
+  "agt.cli.finishedCanResume": "Session finished — you can resume it."
 }

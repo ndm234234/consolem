@@ -1089,6 +1089,10 @@ html[data-theme] .agt-ptab input.agt-ptab-input[type="text"]:focus,
   gap: 6px;
 }
 
+.agt-cli-resume-bar {
+  margin-block-start: 4px;
+}
+
 /* Переключатель вида Терминал / Лента в окне CLI */
 .agt-view-toggle {
   display: inline-flex;

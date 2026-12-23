@@ -279,7 +279,7 @@ export function CliSessionView({
             })}
             {session.why ? ` · ${session.why}` : ""}
           </div>
-          {(isRunning || (session.auto && !isFinished) || (canResume && !resuming)) && (
+          {(isRunning || (session.auto && !isFinished)) && (
             <div className="agt-row">
               {isRunning && (
                 <Button small busy={busy} onClick={() => void onInterrupt(session.id)}>
@@ -289,23 +289,6 @@ export function CliSessionView({
               {session.auto && !isFinished && (
                 <Button small primary busy={busy} onClick={() => void onTakeover(session.id)}>
                   {t("agt.cli.takeover")}
-                </Button>
-              )}
-              {canResume && !resuming && (
-                <Button
-                  small
-                  primary
-                  busy={busy}
-                  onClick={() => {
-                    if (effectiveMode === "terminal") {
-                      void handlePtyResume();
-                    } else {
-                      setResumeErrState(null);
-                      setResumingForId(session.id);
-                    }
-                  }}
-                >
-                  {t("agt.cli.resume")}
                 </Button>
               )}
             </div>
@@ -386,6 +369,24 @@ export function CliSessionView({
                   </Button>
                 )}
               </div>
+            </div>
+          ) : isFinished && canResume ? (
+            <div className="agt-row agt-cli-resume-bar">
+              <Button
+                primary
+                busy={busy}
+                onClick={() => {
+                  if (effectiveMode === "terminal") {
+                    void handlePtyResume();
+                  } else {
+                    setResumeErrState(null);
+                    setResumingForId(session.id);
+                  }
+                }}
+              >
+                {t("agt.cli.resume")}
+              </Button>
+              <span className="agt-meta">{t("agt.cli.finishedCanResume")}</span>
             </div>
           ) : isFinished ? (
             <p className="sub">{t("agt.cli.readOnlyClosed")}</p>

@@ -641,5 +641,6 @@
   "agt.ai.quotaLocal": "локальная",
   "agt.assistant.planNote": "Изменения применятся сразу без перезапуска.",
   "agt.mail.oauthReconnecting": "Временная потеря связи, повтор…",
-  "agt.mail.oauthNetError": "Нет связи с сервером (повторите вход)."
+  "agt.mail.oauthNetError": "Нет связи с сервером (повторите вход).",
+  "agt.cli.finishedCanResume": "Сессия завершена — можно продолжить."
 }
