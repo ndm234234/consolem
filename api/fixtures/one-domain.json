@@ -412,8 +412,6 @@
         "enum": [
          "osm",
          "google",
-         "yandex",
-         "2gis",
          "image"
         ],
         "default": "osm",
@@ -426,16 +424,6 @@
          "google": {
           "key": "enum.mapProvider.google",
           "text": "Google",
-          "lang": "ru"
-         },
-         "yandex": {
-          "key": "enum.mapProvider.yandex",
-          "text": "Яндекс",
-          "lang": "ru"
-         },
-         "2gis": {
-          "key": "enum.mapProvider.2gis",
-          "text": "2ГИС",
           "lang": "ru"
          },
          "image": {

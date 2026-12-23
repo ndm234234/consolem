@@ -5,6 +5,31 @@
   "domain": {
    "schema": {
     "properties": {
+     "map": {
+      "properties": {
+       "provider": {
+        "enum": [
+         "osm",
+         "google",
+         "yandex",
+         "2gis",
+         "image"
+        ],
+        "x-enum-labels": {
+         "yandex": {
+          "key": "enum.mapProvider.yandex",
+          "text": "Яндекс",
+          "lang": "ru"
+         },
+         "2gis": {
+          "key": "enum.mapProvider.2gis",
+          "text": "2ГИС",
+          "lang": "ru"
+         }
+        }
+       }
+      }
+     },
      "mapProviders": {
       "properties": {
        "osm": {

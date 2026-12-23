@@ -1194,9 +1194,9 @@
 
   test("Опции домена: карты — поставщик, масштабы по порядку (иначе 422 zoomOrder), центр; ключ API только на запись — secrets.mapApiKey", async () => {
     const env = await makeEnv();
-    const res = await domPatch(env, { map: { provider: "2gis", zoomMin: 2, zoomDefault: 10, zoomMax: 18, center: { lat: 55.75, lon: 37.62 } }, mapApiKey: "KEY-1" });
+    const res = await domPatch(env, { map: { provider: "google", zoomMin: 2, zoomDefault: 10, zoomMax: 18, center: { lat: 55.75, lon: 37.62 } }, mapApiKey: "KEY-1" });
     assert.status(res, 200);
-    assert.eq([res.body.properties.map.provider, res.body.properties.map.center, "mapApiKey" in res.body.properties, (res.body.secrets || {}).mapApiKey], ["2gis", { lat: 55.75, lon: 37.62 }, false, true], "записано, ключ скрыт");
+    assert.eq([res.body.properties.map.provider, res.body.properties.map.center, "mapApiKey" in res.body.properties, (res.body.secrets || {}).mapApiKey], ["google", { lat: 55.75, lon: 37.62 }, false, true], "записано, ключ скрыт");
     await optField(env, { map: { zoomDefault: 1 } }, "/properties/map", "zoomOrder");
     await optField(env, { map: { zoomMax: 20 } }, "/properties/map/zoomMax");
     assert.status(await domPatch(env, { map: { provider: "bing" } }), 422, "VALIDATION_FAILED", "поставщик вне списка");
