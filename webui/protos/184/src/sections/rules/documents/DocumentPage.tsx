@@ -37,6 +37,16 @@ type DashTab = "doc" | "tables" | "views";
 
 const COL_TYPES: readonly DocumentColumnType[] = ["text", "number", "currency", "date", "status", "boolean"];
 const VIEW_KINDS: readonly DocumentViewKind[] = ["table", "kpi", "bar", "line", "cards"];
+const DOC_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
+function autoDocSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+}
 
 function formatTimestamp(ts: number): string {
   if (!ts) return "—";
@@ -59,6 +69,8 @@ function NewDocumentPage() {
   const { open } = usePage();
 
   const [name, setName] = useState("");
+  const [docId, setDocId] = useState("");
+  const [idTouched, setIdTouched] = useState(false);
   const [description, setDescription] = useState("");
   const [template, setTemplate] = useState<DocumentTemplateKind>("finance");
   const [busy, setBusy] = useState(false);
@@ -70,11 +82,16 @@ function NewDocumentPage() {
       setError(t("agt.doc.errName"));
       return;
     }
+    const finalId = docId.trim().toLowerCase();
+    if (finalId && !DOC_ID_RE.test(finalId)) {
+      setError(t("agt.doc.errId"));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       const input = buildTemplateInput(template, trimmed, description);
-      const created = await createDocument(input);
+      const created = await createDocument({ ...input, ...(finalId ? { id: finalId } : {}) });
       if (!isDemoMode()) {
         await queryClient.invalidateQueries({ queryKey: ["agt", "documents"] });
       }
@@ -100,8 +117,30 @@ function NewDocumentPage() {
                   type="text"
                   value={name}
                   placeholder={t("agt.doc.fieldNamePlaceholder")}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    const nextName = e.target.value;
+                    setName(nextName);
+                    if (!idTouched) {
+                      setDocId(autoDocSlug(nextName));
+                    }
+                  }}
                 />
+              </div>
+
+              <div className="agt-field">
+                <label htmlFor="dash-new-id">{t("agt.doc.fieldId")}</label>
+                <input
+                  id="dash-new-id"
+                  type="text"
+                  className="agt-mono"
+                  value={docId}
+                  placeholder={t("agt.doc.fieldIdPlaceholder")}
+                  onChange={(e) => {
+                    setIdTouched(true);
+                    setDocId(e.target.value);
+                  }}
+                />
+                <span className="agt-meta">{t("agt.doc.fieldIdHint")}</span>
               </div>
 
               <div className="agt-field">
@@ -137,7 +176,7 @@ function NewDocumentPage() {
                 <Button primary busy={busy} onClick={() => void handleCreate()}>
                   <Icon name="plus" size={14} /> {t("agt.doc.createBtn")}
                 </Button>
-                <Button onClick={() => open({ type: "overview" })}>{t("agt.doc.cancel")}</Button>
+                <Button onClick={() => open({ type: "documents" })}>{t("agt.doc.cancel")}</Button>
               </div>
             </div>
           </Card>
@@ -157,6 +196,8 @@ function ExistingDocumentPage({ id }: { id: string }) {
 
   const [tab, setTab] = useState<DashTab>("doc");
   const [editing, setEditing] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [renameValue, setRenameValue] = useState("");
   const [draftName, setDraftName] = useState("");
   const [draftDesc, setDraftDesc] = useState("");
   const [draftMd, setDraftMd] = useState("");
@@ -172,15 +213,20 @@ function ExistingDocumentPage({ id }: { id: string }) {
     }
   };
 
-  const persistDocument = async (next: Document, feedback?: string) => {
+  const persistDocument = async (next: Document, feedback?: string): Promise<boolean> => {
     setSaving(true);
     setSaveErr(null);
     try {
-      await updateDocument(id, next);
+      const updated = await updateDocument(id, next);
+      if (!demo) {
+        queryClient.setQueryData(["agt", "documents", id], updated);
+      }
       await invalidate();
       if (feedback) setNotice(feedback);
+      return true;
     } catch (err) {
       setSaveErr(t("agt.doc.errSave", { reason: problemText(err) }));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -223,7 +269,7 @@ function ExistingDocumentPage({ id }: { id: string }) {
       setSaveErr(t("agt.doc.errName"));
       return;
     }
-    await persistDocument(
+    const ok = await persistDocument(
       {
         ...document,
         name: trimmed,
@@ -232,7 +278,31 @@ function ExistingDocumentPage({ id }: { id: string }) {
       },
       t("agt.doc.saved"),
     );
-    setEditing(false);
+    if (ok) setEditing(false);
+  };
+
+  const startRenaming = () => {
+    setRenameValue(document.name);
+    setSaveErr(null);
+    setNotice(null);
+    setRenaming(true);
+  };
+
+  const handleSaveRename = async () => {
+    const trimmed = renameValue.trim();
+    if (!trimmed) {
+      setSaveErr(t("agt.doc.errName"));
+      return;
+    }
+    if (trimmed === document.name) {
+      setRenaming(false);
+      return;
+    }
+    const ok = await persistDocument({ ...document, name: trimmed }, t("agt.doc.saved"));
+    if (ok) {
+      setDraftName(trimmed);
+      setRenaming(false);
+    }
   };
 
   const insertTagAtCursor = (tag: string) => {
@@ -288,17 +358,64 @@ function ExistingDocumentPage({ id }: { id: string }) {
       <PageHead
         under={t("agt.doc.navGroup")}
         title={
-          <span className="rl-h1">
-            <span className="rl-ic">
-              <Icon name="layout-grid" size={14} />
-            </span>{" "}
-            {document.name}
-          </span>
+          renaming ? (
+            <span className="agt-row" style={{ gap: 6, flexWrap: "nowrap" }}>
+              <input
+                type="text"
+                style={{ fontSize: 16, fontWeight: 600, minWidth: 220, padding: "4px 8px" }}
+                value={renameValue}
+                aria-label={t("agt.doc.fieldName")}
+                autoFocus
+                disabled={saving}
+                onChange={(e) => setRenameValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void handleSaveRename();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    setRenaming(false);
+                  }
+                }}
+              />
+              <Button small primary busy={saving} onClick={() => void handleSaveRename()}>
+                {t("agt.doc.save")}
+              </Button>
+              <Button small disabled={saving} onClick={() => setRenaming(false)}>
+                {t("agt.doc.cancel")}
+              </Button>
+            </span>
+          ) : (
+            <span className="rl-h1">
+              <span className="rl-ic">
+                <Icon name="book-open" size={14} />
+              </span>{" "}
+              {document.name}
+              <Button
+                small
+                style={{ marginInlineStart: 8 }}
+                title={t("agt.doc.rename")}
+                aria-label={t("agt.doc.rename")}
+                onClick={startRenaming}
+              >
+                <Icon name="pencil" size={13} />
+              </Button>
+            </span>
+          )
         }
         sub={
           <>
-            {document.description ? <span>{document.description}</span> : null}
-            {document.description ? " · " : null}
+            <span>
+              {`${t("agt.doc.idLabel")}: `}
+              <code className="agt-mono">{document.id}</code>
+            </span>
+            {" · "}
+            {document.description ? (
+              <>
+                <span>{document.description}</span>
+                {" · "}
+              </>
+            ) : null}
             <span>
               {t("agt.doc.updatedMeta", {
                 time: formatTimestamp(document.updated_at),
