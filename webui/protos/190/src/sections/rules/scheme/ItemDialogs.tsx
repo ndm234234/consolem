@@ -11,13 +11,12 @@ import { TriggerFields } from "../editor/TriggerFields";
 import { ManualOnly, WhenLogic } from "../editor/WhenFields";
 import { LogicChips } from "../parts";
 import { useProblems } from "../ruleIssue";
-import type { RuleWords } from "../words";
+import { useRuleWords } from "../words";
 import { NodeDialog } from "./NodeDialog";
 
 interface Common {
   content: RuleContent;
   rule: Rule | null;
-  words: RuleWords;
   onClose: () => void;
 }
 interface ItemProps<T> extends Common {
@@ -32,10 +31,12 @@ interface ItemProps<T> extends Common {
 }
 /** Окно события: вид, объект, уточнения. */
 export function TriggerDialog(props: ItemProps<RuleTrigger>) {
-  const { index, item, isNew, withItem, onSave, onRemove, onClose, rule, words } = props;
+  const { index, item, isNew, withItem, onSave, onRemove, onClose, rule } = props;
   const t = useT();
   const [trigger, setTrigger] = useState(item);
   const next = withItem(trigger);
+  // Имена — и у того, что выбрали здесь: в правиле на странице этих объектов ещё нет
+  const words = useRuleWords([next]);
   const problem = useProblems(words, [next]).items(next, rule?.id ?? null).triggers[index];
   const n = index + 1;
   return (
@@ -63,10 +64,11 @@ export function TriggerDialog(props: ItemProps<RuleTrigger>) {
 }
 /** Окно условия: вид, расписание или объекты. */
 export function ConditionDialog(props: ItemProps<RuleCondition>) {
-  const { content, index, item, isNew, withItem, onSave, onRemove, onClose, rule, words } = props;
+  const { content, index, item, isNew, withItem, onSave, onRemove, onClose, rule } = props;
   const t = useT();
   const [condition, setCondition] = useState(item);
   const next = withItem(condition);
+  const words = useRuleWords([next]);
   const problem = useProblems(words, [next]).items(next, rule?.id ?? null).conditions[index];
   const n = index + 1;
   return (
@@ -98,10 +100,10 @@ interface WholeProps extends Common {
   onSave: (content: RuleContent) => void;
 }
 /** Окно «Запуск»: связка и окно событий, «Только вручную», порядок правил — или дни и время. */
-export function StartDialog({ content, rule, words, onSave, onClose }: WholeProps) {
+export function StartDialog({ content, rule, onSave, onClose }: WholeProps) {
   const t = useT();
   const [draft, setDraft] = useState(content);
-  const problem = useProblems(words, [draft]).items(draft, rule?.id ?? null).start;
+  const problem = useProblems(useRuleWords([draft]), [draft]).items(draft, rule?.id ?? null).start;
   const many = draft.triggers.length > 1;
   return (
     <NodeDialog

@@ -52,3 +52,18 @@ test("помнит последние сто шагов", () => {
   expect(h?.past).toHaveLength(100);
   expect(h?.past.at(-1)?.content.name).toBe("129");
 });
+
+test("имя объекта сценария меняет только шаг, который его менял", () => {
+  const at = (name: string, objectName?: string): Moment => ({
+    ...moment(name),
+    ...(objectName !== undefined && { objectName }),
+  });
+  // Правка хода имя не трогает
+  let h = record(null, "r", at("ход", "Имя"), at("ход 2"), 0);
+  expect(h.past[0]).not.toHaveProperty("objectName");
+  // Возврат версии меняет и имя: назад — прежнее, вперёд — снова её
+  h = record(h, "r", at("ход 2", "Имя"), at("версия", "Старое имя"), 5000);
+  const back = step(h, at("версия", "Старое имя"), "undo");
+  expect(back?.moment.objectName).toBe("Имя");
+  expect(back && step(back.history, at("ход 2", "Имя"), "redo")?.moment.objectName).toBe("Старое имя");
+});

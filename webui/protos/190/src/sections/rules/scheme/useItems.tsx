@@ -12,13 +12,14 @@ import { addTrigger, dropTrigger, sameDomain } from "../editor/triggers";
 import { withTriggers } from "../model";
 import { useReference } from "../queries";
 import type { RuleWords } from "../words";
-import type { Fresh, NodeWords, SchemeEdit } from "./edit";
+import type { Fresh, From, NodeWords, SchemeEdit } from "./edit";
 import { ConditionDialog, LogicDialog, ModesDialog, StartDialog, TriggerDialog } from "./ItemDialogs";
 
-type Opened =
+type Opened = { from: From } & (
   | { what: "when"; index: number; item: RuleTrigger; isNew: boolean }
   | { what: "cond"; index: number; item: RuleCondition; isNew: boolean }
-  | { what: "start" | "conds" | "modes" | "events" };
+  | { what: "start" | "conds" | "modes" | "events" }
+);
 interface Props {
   content: RuleContent;
   rule: Rule | null;
@@ -39,6 +40,7 @@ export function useItems({ content: c, rule, words, onChange, fresh, show }: Pro
   const kinds = useConditionKinds();
   const [opened, setOpened] = useState<Opened | null>(null);
   const close = () => setOpened(null);
+  const from: From = { content: c, onChange };
 
   const parse = (at: string) => {
     const [what = "", index = ""] = at.split(":");
@@ -48,11 +50,11 @@ export function useItems({ content: c, rule, words, onChange, fresh, show }: Pro
     const { what, index } = parse(at);
     const trigger = c.triggers[index];
     const condition = c.conditions[index];
-    if (what === "when" && trigger) setOpened({ what, index, item: trigger, isNew: false });
-    else if (what === "cond" && condition) setOpened({ what, index, item: condition, isNew: false });
-    else if (what === "start" || what === "conds" || what === "modes") setOpened({ what });
+    if (what === "when" && trigger) setOpened({ from, what, index, item: trigger, isNew: false });
+    else if (what === "cond" && condition) setOpened({ from, what, index, item: condition, isNew: false });
+    else if (what === "start" || what === "conds" || what === "modes") setOpened({ from, what });
   };
-  const remove = (at: string) => {
+  const remove = (at: string, { content: c, onChange }: From = from) => {
     const { what, index } = parse(at);
     // Фокус — на соседа, а без него — на рамку событий или на «+ Условие»
     const beside = (left: number, none: string) => show(left ? `${what}:${String(Math.min(index, left - 1))}` : none);
@@ -87,25 +89,26 @@ export function useItems({ content: c, rule, words, onChange, fresh, show }: Pro
       },
     ];
   };
+  const eventSelect = (label: string) => (
+    <EventSelect
+      label={label}
+      value=""
+      first={t("rules.addEventPick")}
+      unknown=""
+      words={words}
+      onPick={(o) => setOpened({ from, what: "when", index: c.triggers.length, item: sameDomain(c, o), isNew: true })}
+    />
+  );
   const adders: Omit<SchemeEdit["adders"], "step"> = {
     event: (
       <div className="st-adds">
-        <AddPill text={t("rules.flow.addEvent")}>
-          <EventSelect
-            label={t("rules.addEvent")}
-            value=""
-            first={t("rules.addEventPick")}
-            unknown=""
-            words={words}
-            onPick={(o) => setOpened({ what: "when", index: c.triggers.length, item: sameDomain(c, o), isNew: true })}
-          />
-        </AddPill>
+        <AddPill text={t("rules.flow.addEvent")}>{eventSelect(t("rules.addEvent"))}</AddPill>
         {canAny && (
           <button
             type="button"
             className="lk lk-act"
             title={t("rules.evp.btnTip")}
-            onClick={() => setOpened({ what: "events" })}
+            onClick={() => setOpened({ from, what: "events" })}
           >
             {t("rules.evp.btn")}
           </button>
@@ -128,8 +131,8 @@ export function useItems({ content: c, rule, words, onChange, fresh, show }: Pro
             onChange={(kind) =>
               setOpened(
                 kind === MODES
-                  ? { what: "modes" }
-                  : { what: "cond", index: c.conditions.length, item: kinds.make(kind), isNew: true },
+                  ? { from, what: "modes" }
+                  : { from, what: "cond", index: c.conditions.length, item: kinds.make(kind), isNew: true },
               )
             }
           />
@@ -140,7 +143,9 @@ export function useItems({ content: c, rule, words, onChange, fresh, show }: Pro
 
   const view = () => {
     if (!opened) return null;
-    const common = { content: c, rule, words, onClose: close };
+    const { from } = opened;
+    const { content: c, onChange } = from;
+    const common = { content: c, rule, onClose: close };
     if (opened.what === "when") {
       const { index, item, isNew } = opened;
       const withItem = (x: RuleTrigger) =>
@@ -153,7 +158,7 @@ export function useItems({ content: c, rule, words, onChange, fresh, show }: Pro
             onChange(withItem(x));
             show(at);
           }}
-          onRemove={() => remove(at)}
+          onRemove={() => remove(at, from)}
         />
       );
     }
@@ -171,7 +176,7 @@ export function useItems({ content: c, rule, words, onChange, fresh, show }: Pro
             onChange(withItem(x));
             show(at);
           }}
-          onRemove={() => remove(at)}
+          onRemove={() => remove(at, from)}
         />
       );
     }
@@ -188,5 +193,5 @@ export function useItems({ content: c, rule, words, onChange, fresh, show }: Pro
       <StartDialog {...common} onSave={save} />
     );
   };
-  return { open, remove, words: nodeWords, menu, adders, dialog: view() };
+  return { open, remove, words: nodeWords, menu, adders, eventSelect, dialog: view() };
 }

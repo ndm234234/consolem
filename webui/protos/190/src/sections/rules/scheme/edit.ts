@@ -1,8 +1,9 @@
 import { createContext, type PointerEvent, type ReactNode, type RefCallback } from "react";
+import type { RuleContent, RuleStep } from "../../../core/api/gen/contract.schemas";
 import type { MenuEntry } from "../../../ui/Menu";
 import type { StepOption } from "../editor/StepKind";
 import type { Slot, WhyNot } from "../stepTree";
-import type { Added } from "./types";
+import type { Added, Fill } from "./types";
 
 /** Подписи узла: что сделает щелчок и чьё это меню */
 export interface NodeWords {
@@ -24,6 +25,8 @@ export interface SchemeEdit {
   add: (slot: Slot, option: string) => void;
   /** Кнопки «+ Событие», «+ Условие» и «+ Действие» */
   adders: Readonly<Record<Added, ReactNode>>;
+  /** Список поверх пустого узла: «событие не выбрано» */
+  fill: Readonly<Record<Fill, (label: string) => ReactNode>>;
   words: (at: string) => NodeWords;
   menu: (at: string) => MenuEntry[];
   open: (at: string) => void;
@@ -31,7 +34,7 @@ export interface SchemeEdit {
   /** Перенести шаг мышью */
   grab: (path: string, e: PointerEvent<HTMLElement>) => void;
   /** Шаг, который переносят */
-  moving: { path: string; by: "mouse" | "choice" } | null;
+  moving: { path: string; step: RuleStep; by: "mouse" | "choice" } | null;
   why: (slot: Slot) => WhyNot | null;
   /** Место, на которое шаг встанет, если отпустить мышь */
   over: string | null;
@@ -40,6 +43,14 @@ export interface SchemeEdit {
   spot: (slot: Slot) => RefCallback<HTMLElement>;
   /** Узел, который только что встал на место: берёт фокус и моргает */
   fresh: Fresh | null;
+}
+/**
+ * Правило, каким оно было, когда открыли окно, и запись правки того же показа. Пока окно открыто, правило могут
+ * изменить на сервере: номера шагов станут другими. Правка ложится на прежнее, а с новым её соединяет страница.
+ */
+export interface From {
+  content: RuleContent;
+  onChange: (content: RuleContent) => void;
 }
 export interface Fresh {
   at: string;

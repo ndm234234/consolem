@@ -38,6 +38,7 @@ import { askDraft, dropDraft, openDialog, usePage, useView, view } from "./view"
 import { useMayRun } from "./runRight";
 import { useRuleWords } from "./words";
 import { UndoContext } from "./Undo";
+import type { Moment } from "./history";
 import { useSteps } from "./useSteps";
 import { useObjectEdits, useScenarios } from "./work/objects";
 import { RunsTab } from "./work/RunsTab";
@@ -102,10 +103,14 @@ export function RulePage({ rule }: { rule: Rule }) {
   const count = { runs: (runs.known ? runs.runs : fires.data)?.length ?? 0, hist: versions.data?.length ?? 0 };
 
   // Каждый шаг назад помнит правило, с которого начали: чужая правка на сервере не теряется и при отмене
-  const steps = useSteps(option, { ...draft, base: rule, content: edited }, (moment) => {
+  const editable = can("putRule") && !pending;
+  const shown: Moment = { ...draft, base: rule, content: edited, ...(unit && { objectName: object.name }) };
+  const back = ({ objectName, ...moment }: Moment) => {
     clearError();
+    if (unit && objectName !== undefined) editUnit(unit, ["name"], objectName);
     view.setState({ kept: { ...moment, option } });
-  });
+  };
+  const steps = useSteps(option, shown, back, editable && (tab === "cfg" || tab === "pass"));
   const edit = (next: RuleContent) => {
     clearError();
     // Новое имя пишет план, а не правка хода: сбросили имя — прежнее и у правила
@@ -130,7 +135,7 @@ export function RulePage({ rule }: { rule: Rule }) {
     // Имя сценария — имя объекта: не меняется у него — остаётся и у правила
     const name = unit && !renames ? edited.name : back.name;
     const kept = { option, base: rule, content: { ...back, name }, restored: v.number };
-    steps.note(kept);
+    steps.note({ ...kept, ...(renames && { objectName: back.name }) });
     view.setState({ kept });
     openTab({ type: "rule", id: rule.id }, "cfg");
     setPlan(true);
@@ -192,7 +197,6 @@ export function RulePage({ rule }: { rule: Rule }) {
     });
   };
 
-  const editable = can("putRule") && !pending;
   const check = useProblems(words, [content]);
   const serverWord = useServerWord();
   const seen = check.of(content, rule.id);

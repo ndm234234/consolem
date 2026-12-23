@@ -51,5 +51,6 @@
   "rules.condDlg.openLogic": "How conditions join…",
   "rules.modesDlg.open": "Select modes…",
   "rules.startDlg.open": "Set up the start…",
+  "rules.flow.byHandOnly": "Only by hand: events do not start the rule",
   "rules.flow.addStep": "{of, select, work {Task} other {Action}}"
 }

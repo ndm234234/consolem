@@ -66,7 +66,7 @@ test("в повтор и из повтора; отмена возвращает 
   await expect(undo).toBeDisabled();
 });
 
-test("переход повтора нельзя вынести из повтора, повтор — поставить в повтор", async ({ page }) => {
+test("повтор нельзя поставить в него самого; «Отмена» прекращает перенос", async ({ page }) => {
   const to = (n: string) => flow(page).getByRole("button", { name: `Перенести сюда: место ${n}`, exact: true });
   await more(page, "2").click();
   await page.getByRole("menuitem", { name: "Перенести…" }).click();

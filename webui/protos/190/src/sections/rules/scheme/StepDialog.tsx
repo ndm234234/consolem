@@ -10,9 +10,10 @@ import { useProblems } from "../ruleIssue";
 import { changeTask, isJump, isLoop, isTask, worksUnder } from "../work/flow";
 import { ItemFields } from "../work/ItemFields";
 import { useTasks } from "../work/tasks";
+import { useRuleWords } from "../words";
 import { NodeDialog } from "./NodeDialog";
 
-interface Props extends StepContext {
+interface Props extends Omit<StepContext, "words"> {
   num: string;
   step: RuleStep;
   /** Шага в правиле ещё нет */
@@ -30,15 +31,17 @@ interface Props extends StepContext {
 }
 /** Шаг правила или пункт сценария в окне над схемой: те же поля, что в списке. */
 export function StepDialog(props: Props) {
-  const { num, step: first, isNew, options, inLoop, canNest, withSteps, onSave, onRemove, onClose, ...ctx } = props;
+  const { num, step: first, isNew, options, inLoop, canNest, withSteps, onSave, onRemove, onClose, ...own } = props;
   const t = useT();
   const [step, setStep] = useState(first);
   // Действие добавило рядом ещё одно: оно встанет следом
   const [after, setAfter] = useState<readonly RuleStep[]>([]);
   const { ask, question } = useDropQuestion();
-  const work = isScenario(ctx.content);
+  const work = isScenario(own.content);
   const tasks = useTasks(work);
   const content = withSteps([step, ...after]);
+  // Имена — и у того, что выбрали здесь: в правиле на странице этих объектов ещё нет
+  const ctx = { ...own, words: useRuleWords([content]) };
   const problem = useProblems(ctx.words, [content]).items(content, ctx.selfId).steps.get(step);
   const of = work ? "work" : "rule";
   const change = (next: RuleStep, keeps: boolean) => {

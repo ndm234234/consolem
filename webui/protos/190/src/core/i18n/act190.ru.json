@@ -51,5 +51,6 @@
   "rules.condDlg.openLogic": "Связь условий…",
   "rules.modesDlg.open": "Выбрать режимы…",
   "rules.startDlg.open": "Настроить запуск…",
+  "rules.flow.byHandOnly": "Только вручную: события правило не запускают",
   "rules.flow.addStep": "{of, select, work {Задание} other {Действие}}"
 }

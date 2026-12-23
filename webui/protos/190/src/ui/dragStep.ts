@@ -11,7 +11,7 @@ interface Drag {
 }
 /**
  * Перенос мышью: начинается, когда мышь ушла от места нажатия, поэтому обычный щелчок остаётся щелчком. У края страницы
- * раздела она прокручивается. Не draggable: Firefox не переносит кнопку.
+ * раздела она прокручивается. Не draggable: Firefox не переносит кнопку. Возвращает отмену: схемы на экране больше нет.
  */
 export function dragStep(from: { x: number; y: number; el: HTMLElement }, { onStart, onMove, onEnd }: Drag) {
   const off = new AbortController();
@@ -68,4 +68,8 @@ export function dragStep(from: { x: number; y: number; el: HTMLElement }, { onSt
     },
     { signal, capture: true },
   );
+  return () => {
+    off.abort();
+    cancelAnimationFrame(frame);
+  };
 }

@@ -1,7 +1,10 @@
 import type { Kept } from "./view";
 
 /** Состояние правки, к которому можно вернуться */
-export type Moment = Pick<Kept, "content" | "base" | "restored" | "auto">;
+export type Moment = Pick<Kept, "content" | "base" | "restored" | "auto"> & {
+  /** Имя объекта сценария: его меняет вместе с ходом только возврат прежней версии */
+  objectName?: string;
+};
 export interface History {
   /** Страница правила */
   option: string;
@@ -12,6 +15,11 @@ export interface History {
 }
 const PAUSE = 1000;
 const DEPTH = 100;
+
+/** Имя объекта помнит только тот шаг, который его меняет: остальные шаги имя не трогают */
+function tied({ objectName, ...rest }: Moment, other: Moment): Moment {
+  return objectName === undefined || other.objectName === undefined ? rest : { ...rest, objectName };
+}
 
 const isPlain = (v: unknown) => v === undefined || v === null || typeof v !== "object";
 /** Единственное значение, которое изменилось: «steps.0.params.text». Изменилось не одно — null. */
@@ -35,7 +43,7 @@ export function record(h: History | null, option: string, was: Moment, now: Mome
   const typing = place !== null && own.last?.place === place && at - own.last.at < PAUSE && own.past.length > 0;
   return {
     option,
-    past: typing ? own.past : [...own.past, was].slice(-DEPTH),
+    past: typing ? own.past : [...own.past, tied(was, now)].slice(-DEPTH),
     future: [],
     last: place === null ? undefined : { place, at },
   };
@@ -45,8 +53,10 @@ export function step(h: History, now: Moment, by: "undo" | "redo"): { moment: Mo
   const { option, past, future } = h;
   if (by === "undo") {
     const moment = past.at(-1);
-    return moment ? { moment, history: { option, past: past.slice(0, -1), future: [now, ...future] } } : null;
+    return moment
+      ? { moment, history: { option, past: past.slice(0, -1), future: [tied(now, moment), ...future] } }
+      : null;
   }
   const [moment, ...rest] = future;
-  return moment ? { moment, history: { option, past: [...past, now], future: rest } } : null;
+  return moment ? { moment, history: { option, past: [...past, tied(now, moment)], future: rest } } : null;
 }

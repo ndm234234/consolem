@@ -189,6 +189,13 @@ function NodeView({ node: x }: { node: Node }) {
   );
   const className = classes("rch-node", x.look);
   const at = path ?? row;
+  if (edit && x.fill)
+    return (
+      <span className={classes(className, "st-over")}>
+        {body}
+        {edit.fill[x.fill](x.text)}
+      </span>
+    );
   if (at === undefined) return <span className={className}>{body}</span>;
   if (edit)
     return (

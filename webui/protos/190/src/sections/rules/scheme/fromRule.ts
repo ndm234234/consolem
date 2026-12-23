@@ -101,18 +101,20 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
         text: t("rules.flow.bySchedule", { at: words.runAt(c) }),
         tag: marks.fields("runAt"),
         row: row("start"),
+        ...trouble(problems?.start, false),
       };
     // Настраивать у такого запуска нечего: на схеме, которую правят, это просто подпись
     if (isScenario(c))
       return { icon: "circle-play", text: t("rules.start.work"), row: edit ? undefined : row("start") };
-    if (c.start === "manual" || byHand)
+    // «Только вручную» события не убирает: их видно и правят и тогда
+    if (c.start === "manual" || (byHand && !edit))
       return {
         icon: "circle-play",
         text: t(c.operatorMenu ? "rules.flow.byMenu" : "rules.flow.byButton"),
         tag: marks.fields("runMode", "operatorMenu", "start"),
-        row: byHand === !!edit ? row("start") : undefined,
+        row: byHand || edit ? undefined : row("start"),
       };
-    const none: Node = { icon: "triangle-alert", text: t("rules.flow.noEvent"), look: "bad" };
+    const none: Node = { icon: "triangle-alert", text: t("rules.flow.noEvent"), look: "bad", fill: "event" };
     if (!c.triggers.length && !edit) return none;
     const set = c.triggers.map((x, i): Node => ({
       icon: "zap",
@@ -126,14 +128,15 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
     return {
       icon: "zap",
       part: "if",
-      head:
-        set.length < 2
+      head: byHand
+        ? t("rules.flow.byHandOnly")
+        : set.length < 2
           ? t("rules.start.event")
           : c.whenLogic === "any"
             ? t("rules.flow.anyEvent", { n: set.length })
             : t("rules.flow.allEvents", { n: c.windowSec || 30 }),
       set: only ? set : [none],
-      tag: marks.fields("whenLogic", "windowSec"),
+      tag: marks.fields("whenLogic", "windowSec", "runMode"),
       ...(edit && { row: row("start"), add: "event", ...(only && trouble(problems?.start, false)) }),
     };
   };
@@ -321,7 +324,7 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
 
   const first = start();
   const all = steps(c.steps);
-  const none: Node = { icon: "triangle-alert", text: t("rules.flow.noStep"), look: "bad" };
+  const none: Node = { icon: "triangle-alert", text: t("rules.flow.noStep"), look: "bad", fill: "step" };
   // Действия правила — в рамке «То», как события и условия. У сценария рамок нет: он весь из пунктов
   const then = (): Item[] => {
     if (!edit || isScenario(c)) return all.length ? all : [{ ...none, into: "" }];

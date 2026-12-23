@@ -1,16 +1,19 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Rule, RuleContent, RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Button } from "../../../ui/Button";
+import { openDialogs } from "../../../ui/Dialog";
 import { dragStep } from "../../../ui/dragStep";
 import type { MenuEntry } from "../../../ui/Menu";
 import type { StepContext } from "../editor/context";
+import { GroupedSelect } from "../editor/GroupedSelect";
 import type { StepOption } from "../editor/StepKind";
 import { useDropQuestion } from "../editor/useDropQuestion";
 import { useNewStep } from "../editor/useNewStep";
 import { isControl, isScenario, nestedCount } from "../model";
+import { same } from "../rebase";
 import {
   checksAbove,
   depthOf,
@@ -40,7 +43,7 @@ import {
 } from "../work/flow";
 import { useTasks } from "../work/tasks";
 import { useNewItem } from "../work/useNewItem";
-import { isStepPath, SchemeEditContext, type Fresh, type SchemeEdit } from "./edit";
+import { isStepPath, SchemeEditContext, type Fresh, type From, type SchemeEdit } from "./edit";
 import { SlotView } from "./Slot";
 import { StepDialog } from "./StepDialog";
 import { stepNumber } from "./types";
@@ -65,7 +68,7 @@ interface Maker {
   pick: (id: string, put: (step: RuleStep) => void) => void;
   dialog: ReactNode;
 }
-type Opened = { slot: Slot; step: RuleStep; isNew: boolean };
+type Opened = { from: From; slot: Slot; step: RuleStep; isNew: boolean };
 interface Props extends StepContext {
   /** null — правила на сервере ещё нет */
   rule: Rule | null;
@@ -112,6 +115,11 @@ function Editor(props: Props & Maker) {
   const spots = useRef(new Map<string, { slot: Slot; el: HTMLElement }>());
   const ghost = useRef<HTMLDivElement>(null);
   const mouse = useRef({ x: 0, y: 0 });
+  const drag = useRef<(() => void) | null>(null);
+  useEffect(() => () => drag.current?.(), []);
+  const from: From = { content, onChange };
+  // Шаг убрали, или ход стал другим: по этому пути стоит уже не тот шаг, который переносили
+  if (moving?.by === "choice" && !same(stepAt(steps, moving.path), moving.step)) setMoving(null);
 
   const number = (path: string) => stepNumber(path, (b) => t(`rules.branch.letter.${b}`));
   const put = (next: RuleStep[]) => onChange({ ...content, steps: next });
@@ -133,11 +141,12 @@ function Editor(props: Props & Maker) {
     setSaid(t("rules.stepMoved", { n: number(to) }));
     show(to);
   };
-  const removeStep = (path: string) => {
+  const removeStep = (path: string, { content, onChange }: From = from) => {
+    const { steps } = content;
     const step = stepAt(steps, path);
     if (!step) return;
     ask(of === "work" ? "work.drop" : "dropStep", of === "work" ? worksUnder(step) : nestedCount(step), () => {
-      put(edited(steps, { drop: path }));
+      onChange({ ...content, steps: edited(steps, { drop: path }) });
       const { list, index } = slotOf(path);
       // Фокус — на соседний шаг, а в пустой ветке — на шаг над ней
       const beside = [`${list}${String(index + 1)}`, `${list}${String(index - 1)}`].findIndex((x) => stepAt(steps, x));
@@ -153,7 +162,7 @@ function Editor(props: Props & Maker) {
       if (isJump(step) || (isControl(step) && step.control === "abort")) {
         put(edited(steps, { put: { slot, steps: [step] } }));
         show(pathOf(slot));
-      } else setOpened({ slot, step, isNew: true });
+      } else setOpened({ from, slot, step, isNew: true });
     });
   /** «В повтор»: в соседний, а без него — в новый */
   const repeat = (path: string) => {
@@ -195,12 +204,13 @@ function Editor(props: Props & Maker) {
   };
   const grab = (path: string, e: PointerEvent<HTMLElement>) => {
     // Пальцем страницу прокручивают: там шаг переносят из его меню
-    if (e.button !== 0 || e.pointerType === "touch") return;
+    const step = stepAt(steps, path);
+    if (e.button !== 0 || e.pointerType === "touch" || !step) return;
     let to: Slot | null = null;
-    dragStep(
+    drag.current = dragStep(
       { x: e.clientX, y: e.clientY, el: e.currentTarget },
       {
-        onStart: () => setMoving({ path, by: "mouse" }),
+        onStart: () => setMoving({ path, step, by: "mouse" }),
         onMove: (x, y) => {
           mouse.current = { x, y };
           if (ghost.current) ghost.current.style.translate = `${String(x + 12)}px ${String(y + 12)}px`;
@@ -220,6 +230,18 @@ function Editor(props: Props & Maker) {
     setMoving(null);
   };
   const by = moving?.by;
+  // Фокус после щелчка по пустому месту — не на схеме: Esc слушает вся страница
+  const onEsc = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key !== "Escape" || e.defaultPrevented || openDialogs.getState().count) return;
+    e.preventDefault();
+    cancel();
+  });
+  useEffect(() => {
+    if (by !== "choice") return;
+    const listen = (e: KeyboardEvent) => onEsc(e);
+    document.addEventListener("keydown", listen);
+    return () => document.removeEventListener("keydown", listen);
+  }, [by]);
   useLayoutEffect(() => {
     if (by === "mouse" && ghost.current)
       ghost.current.style.translate = `${String(mouse.current.x + 12)}px ${String(mouse.current.y + 12)}px`;
@@ -227,7 +249,7 @@ function Editor(props: Props & Maker) {
 
   const openStep = (path: string) => {
     const step = stepAt(steps, path);
-    if (step) setOpened({ slot: slotOf(path), step, isNew: false });
+    if (step) setOpened({ from, slot: slotOf(path), step, isNew: false });
   };
   const stepMenu = (path: string): MenuEntry[] => {
     const step = stepAt(steps, path);
@@ -239,7 +261,7 @@ function Editor(props: Props & Maker) {
       ...(of === "work" && isTask(step)
         ? [{ id: "task", label: t("rules.work.openTask"), onPick: () => openPage({ type: "task", id: step.kind }) }]
         : []),
-      { id: "move", label: t("rules.move"), onPick: () => setMoving({ path, by: "choice" as const }) },
+      { id: "move", label: t("rules.move"), onPick: () => setMoving({ path, step, by: "choice" as const }) },
       ...(of === "work" && control("loop") && !looped && canRepeat(step, depthOf(list), deepest)
         ? [
             {
@@ -266,6 +288,22 @@ function Editor(props: Props & Maker) {
     numberAt: (slot) => number(pathOf(slot)),
     options: (slot) => optionsAt(slot.list),
     add,
+    fill: {
+      event: items.eventSelect,
+      step: (label) => {
+        const slot = { list: "", index: 0 };
+        const first = `${t(of === "work" ? "rules.work.add" : "rules.then.add")}…`;
+        return (
+          <GroupedSelect
+            {...{ label, first }}
+            value=""
+            unknown=""
+            options={optionsAt("")}
+            onChange={(id) => add(slot, id)}
+          />
+        );
+      },
+    },
     adders: { ...items.adders, step: <SlotView slot={{ list: "", index: steps.length }} look="end" /> },
     words: (at) =>
       isStepPath(at)
@@ -273,7 +311,7 @@ function Editor(props: Props & Maker) {
         : items.words(at),
     menu: (at) => (isStepPath(at) ? stepMenu(at) : items.menu(at)),
     open: (at) => (isStepPath(at) ? openStep : items.open)(at),
-    remove: (at) => (isStepPath(at) ? removeStep : items.remove)(at),
+    remove: (at) => (isStepPath(at) ? removeStep(at) : items.remove(at)),
     grab,
     moving,
     why,
@@ -297,8 +335,11 @@ function Editor(props: Props & Maker) {
   const withSteps = (next: readonly RuleStep[]) =>
     open
       ? {
-          ...content,
-          steps: edited(steps, { ...(!open.isNew && { drop: open.path }), put: { slot: open.slot, steps: next } }),
+          ...open.from.content,
+          steps: edited(open.from.content.steps, {
+            ...(!open.isNew && { drop: open.path }),
+            put: { slot: open.slot, steps: next },
+          }),
         }
       : content;
   return (
@@ -318,17 +359,7 @@ function Editor(props: Props & Maker) {
           <span className="sub">{t("rules.flow.editHint", { of })}</span>
         )}
       </div>
-      <div
-        className={moving ? "rch-ed moving" : "rch-ed"}
-        onKeyDown={(e) => {
-          if (e.key !== "Escape" || by !== "choice") return;
-          e.preventDefault();
-          e.stopPropagation();
-          cancel();
-        }}
-      >
-        {children}
-      </div>
+      <div className={moving ? "rch-ed moving" : "rch-ed"}>{children}</div>
       {by === "mouse" &&
         createPortal(
           <div className="rch-ghost" ref={ghost} aria-hidden="true">
@@ -338,9 +369,11 @@ function Editor(props: Props & Maker) {
         )}
       {open && (
         <StepDialog
-          {...ctx}
           key={open.path}
-          checks={checksAbove(steps, open.slot.list)}
+          content={open.from.content}
+          selfId={ctx.selfId}
+          example={ctx.example}
+          checks={checksAbove(open.from.content.steps, open.slot.list)}
           num={number(open.path)}
           step={open.step}
           isNew={open.isNew}
@@ -349,10 +382,10 @@ function Editor(props: Props & Maker) {
           canNest={depthOf(open.slot.list) < deepest}
           withSteps={withSteps}
           onSave={(next) => {
-            onChange(withSteps(next));
+            open.from.onChange(withSteps(next));
             show(open.path);
           }}
-          onRemove={() => removeStep(open.path)}
+          onRemove={() => removeStep(open.path, open.from)}
           onClose={() => setOpened(null)}
         />
       )}

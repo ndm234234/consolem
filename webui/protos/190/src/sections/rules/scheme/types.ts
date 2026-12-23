@@ -51,6 +51,8 @@ export interface Node extends Common {
   text: string;
   /** Шагов ещё нет: узел стоит на месте этого списка */
   into?: string;
+  /** Пустой узел: щелчок по нему открывает список, из которого выбирают недостающее */
+  fill?: Fill | undefined;
 }
 /** Рамка: события или условия (set), шаги правила, повтор, уровни эскалации, запущенное правило (list). */
 export interface Box extends Common {
@@ -69,6 +71,7 @@ export interface Box extends Common {
   note?: string | undefined;
 }
 export type Added = "event" | "cond" | "step";
+export type Fill = Exclude<Added, "cond">;
 /** Кнопка на линии: условий у правила ещё нет */
 export interface Plus {
   plus: Added;

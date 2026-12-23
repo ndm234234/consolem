@@ -88,7 +88,7 @@ fieldset:disabled .rl-ins {
 }
 
 /* Причина ошибки — под полями строки; пустое место строку не раздвигает */
-.st-errs {
+.rl-row > .st-errs {
   flex: 1 0 100%;
   margin-block-start: -8px;
 }
@@ -101,6 +101,8 @@ fieldset:disabled .rl-ins {
 }
 .st-errs .st-err {
   padding-block: 6px 2px;
+}
+.rl-row > .st-errs .st-err {
   padding-inline-start: 42px;
 }
 .st-err .ic-svg {
@@ -387,7 +389,14 @@ fieldset:disabled .rl-ins {
   color: var(--one-fg);
   font: var(--one-type-label);
 }
-.st-add select {
+.st-over {
+  position: relative;
+}
+.st-over:hover {
+  background: var(--one-control-hover);
+}
+.st-add select,
+.st-over select {
   position: absolute;
   inset: 0;
   width: auto;
@@ -403,7 +412,8 @@ fieldset:disabled .rl-ins {
   border-color: var(--one-accent);
   background: var(--one-control-hover);
 }
-.st-add:focus-within {
+.st-add:focus-within,
+.st-over:focus-within {
   outline: 2px solid var(--one-focus-ring);
   outline-offset: 2px;
 }

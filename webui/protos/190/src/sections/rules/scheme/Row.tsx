@@ -19,30 +19,25 @@ export function Row({ at, className, children, ...props }: Props) {
   useLayoutEffect(() => {
     if (here && line.current) arrive(line.current);
   }, [here]);
-  const own = at !== "start";
   return (
     <div
       {...props}
       {...(problem !== undefined && { "aria-describedby": id })}
       ref={line}
       className={
-        [className, own && "rl-own", problem !== undefined && "rl-wrong", here && "acc-flash"]
-          .filter(Boolean)
-          .join(" ") || undefined
+        [className, problem !== undefined && "rl-wrong", here && "acc-flash"].filter(Boolean).join(" ") || undefined
       }
     >
       {children}
-      {own && (
-        <div className="st-errs">
-          <Grow>
-            {problem !== undefined && (
-              <div className="st-err" id={id}>
-                <Icon name="triangle-alert" /> {problem}
-              </div>
-            )}
-          </Grow>
-        </div>
-      )}
+      <div className="st-errs">
+        <Grow>
+          {problem !== undefined && (
+            <div className="st-err" id={id}>
+              <Icon name="triangle-alert" /> {problem}
+            </div>
+          )}
+        </Grow>
+      </div>
     </div>
   );
 }

@@ -265,7 +265,7 @@ test("новое правило: пустая схема, событие и де
   await page.getByRole("button", { name: "Правило", exact: true }).first().click();
   await page.getByRole("dialog").getByRole("button", { name: "Далее" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Создать правило" }).click();
-  await expect(main(page).locator(".rch-node.bad")).toHaveText(["событие не выбрано", "действие не выбрано"]);
+  await expect(main(page).locator(".rch-node.bad")).toContainText(["событие не выбрано", "действие не выбрано"]);
   await main(page)
     .getByRole("combobox", { name: "Добавить событие", exact: true })
     .selectOption({ label: "Детектор: движение" });
@@ -277,6 +277,152 @@ test("новое правило: пустая схема, событие и де
     .selectOption({ label: "Прервать выполнение" });
   await expect(main(page).locator(".rch-ed")).toContainText("Прервать выполнение");
   await expect(main(page).locator(".rch-node.bad")).toHaveCount(1);
+  await expect(undo(page)).toBeEnabled();
+});
+
+const MONDAY = "70000006-0000-4000-8000-000000000000";
+// Поля, которые пишет только сервер
+const OWN = "id createdAt createdBy changedAt changedBy auto mute order version status".split(" ");
+/** Правило изменил другой администратор, пока окно открыто; ждём, когда консоль его перечитает */
+async function another(page: Page, url: string, id: string, change: (rule: Foreign) => object) {
+  const at = `${url}/rules/${id}`;
+  const rule = (await (await fetch(at)).json()) as Foreign;
+  const reread = page.waitForResponse((r) => r.url() === `${url}/rules`);
+  const headers = { "Content-Type": "application/json", "If-Match": `"${rule.version}"` };
+  const kept = Object.entries(rule).filter(([key]) => !OWN.includes(key));
+  const body = { ...Object.fromEntries(kept), ...change(rule) };
+  const res = await fetch(at, { method: "PUT", headers, body: JSON.stringify(body) });
+  expect(res.ok, await res.text()).toBe(true);
+  await reread;
+}
+interface Foreign {
+  version: string;
+  steps: Step[];
+  triggers: Step[];
+}
+
+test("устройство в окне: названо по имени; Enter в поиске не закрывает окно события", async ({ page, openApp }) => {
+  await openApp(`#rule=${NIGHT}`);
+  await main(page)
+    .getByRole("combobox", { name: "Добавить событие", exact: true })
+    .selectOption({ label: "Детектор: движение" });
+  const event = dialog(page, "Новое событие 3");
+  await event.getByRole("button", { name: "Выбрать камеру…" }).click();
+  const pick = dialog(page, /^Выбрать/);
+  await pick.getByRole("textbox").fill("Касса");
+  await pick.getByRole("textbox").press("Enter");
+  await expect(pick).toBeVisible();
+  const camera = pick.getByRole("checkbox", { name: /^Касса/ }).first();
+  await camera.click();
+  await pick.getByRole("button", { name: "Готово" }).click();
+  await expect(event.getByRole("button", { name: /^Касса/ })).toBeVisible();
+  await expect(event).not.toContainText("30000");
+  await expect(event.getByRole("status")).toBeEmpty();
+});
+
+test("правило изменили, пока окно открыто: чужое остаётся, шаг не двоится", async ({ page, openApp, stand }) => {
+  await openApp(`#rule=${SIREN}`);
+  await main(page).getByRole("button", { name: "Настроить запуск…" }).click();
+  const start = dialog(page, "Запуск");
+  await start.getByRole("checkbox", { name: /только вручную/ }).check();
+  await another(page, stand.url, SIREN, (r) => ({ steps: [{ control: "wait", sec: 9 }, ...r.steps] }));
+  await expect(
+    main(page)
+      .locator(".rch-node")
+      .filter({ hasText: /^1 Ждать/ }),
+  ).toHaveCount(1);
+  await start.getByRole("button", { name: "Изменить запуск" }).click();
+  await expect(node(page, "1 Ждать")).toBeVisible();
+
+  await node(page, "2 Реле").click();
+  const relay = dialog(page, "Шаг 2");
+  await relay.getByRole("spinbutton").first().fill("777");
+  await another(page, stand.url, SIREN, (r) => ({ steps: r.steps.slice(1) }));
+  await relay.getByRole("button", { name: "Изменить шаг" }).click();
+  await apply(page);
+  const rule = await ruleOf(stand.url, SIREN);
+  // Окно видело три шага: они и остались, каждый — один раз
+  expect(named(rule.steps)).toEqual(["wait", "output", "email", "escalate"]);
+  expect(rule).toMatchObject({ runMode: "manual" });
+});
+
+test("событие убрал другой администратор, пока открыто его окно: консоль не падает", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp(`#rule=${NIGHT}`);
+  await node(page, "Вход устройства · Датчик двери · сработал").click();
+  const event = dialog(page, "Событие 2");
+  await another(page, stand.url, NIGHT, (r) => ({ triggers: r.triggers.slice(0, 1), windowSec: 0 }));
+  await expect(main(page).locator(".rch-box.p-if .rch-node")).toHaveCount(1);
+  await expect(event).toBeVisible();
+  await event.getByRole("button", { name: "Отмена", exact: true }).click();
+  await expect(main(page).locator(".rch-box.p-if .rch-node")).toHaveCount(1);
+  await expect(plan(page)).toHaveCount(0);
+});
+
+test("«Только вручную»: события остаются на схеме, и их правят", async ({ page, openApp }) => {
+  await openApp(`#rule=${SIREN}`);
+  await main(page).getByRole("button", { name: "Настроить запуск…" }).click();
+  await dialog(page, "Запуск")
+    .getByRole("checkbox", { name: /только вручную/ })
+    .check();
+  await dialog(page, "Запуск").getByRole("button", { name: "Изменить запуск" }).click();
+  const box = main(page).locator(".rch-box.p-if");
+  await expect(box).toContainText("Только вручную: события правило не запускают");
+  await expect(box.locator(".rch-node")).toHaveCount(1);
+  await more(page, "Действия с событием 1").click();
+  await page.getByRole("menuitem", { name: "Убрать событие" }).click();
+  await expect(box.locator(".rch-node.bad")).toContainText("событие не выбрано");
+  // Щелчок по пустому узлу открывает тот же список, что «+ Событие»
+  await box.locator(".rch-node.bad").click();
+  await page.locator(".cbx-o").filter({ hasText: "Детектор: движение" }).click();
+  await expect(dialog(page, "Новое событие 1")).toBeVisible();
+});
+
+test("запуск по расписанию без дней: причина у узла и в списке", async ({ page, openApp }) => {
+  await openApp(`#rule=${MONDAY}`);
+  await node(page, "По расписанию").click();
+  const start = dialog(page, "Запуск");
+  const days = start.getByRole("group", { name: "Дни запуска" }).getByRole("button", { pressed: true });
+  while (await days.count()) await days.first().click();
+  await start.getByRole("button", { name: "Изменить запуск" }).click();
+  const why = "Задать в расписании дни недели и время запуска";
+  await expect(node(page, "По расписанию")).toContainText(why);
+  await look(page, "Список").click();
+  await expect(main(page).locator(".rl-wrong")).toContainText(why);
+});
+
+test("«Перенести…»: Esc отменяет и после щелчка мимо; шаг убрали — переносить нечего", async ({ page, openApp }) => {
+  await openApp(`#rule=${NIGHT}`);
+  const here = main(page).getByRole("button", { name: /^Перенести сюда/ });
+  const start = async () => {
+    await more(page, "Действия с шагом 2").click();
+    await page.getByRole("menuitem", { name: "Перенести…" }).click();
+    await expect(here.first()).toBeVisible();
+  };
+  await start();
+  await main(page)
+    .locator(".rch-hint")
+    .click({ position: { x: 4, y: 4 } });
+  await page.keyboard.press("Escape");
+  await expect(here).toHaveCount(0);
+  await start();
+  await node(page, "1 Записывать").focus();
+  await page.keyboard.press("Delete");
+  await expect(node(page, "1 Реле")).toBeVisible();
+  await expect(here).toHaveCount(0);
+});
+
+test("правило удаляют: Ctrl+Z его уже не меняет", async ({ page, openApp }) => {
+  await openApp(`#rule=${SIREN}`);
+  await plus(page, "1").selectOption({ label: "Прервать выполнение" });
+  await expect(node(page, "2 Реле")).toBeVisible();
+  await page.getByRole("tab", { name: /^Запуски/ }).click();
+  await page.keyboard.press("ControlOrMeta+Z");
+  await page.getByRole("tab", { name: "Настройка" }).click();
+  await expect(node(page, "2 Реле")).toBeVisible();
   await expect(undo(page)).toBeEnabled();
 });
 
