@@ -116,6 +116,7 @@
 | 0.106.0 | Отбор журнала по серверу и домену: `serverId` и `domainId` у списка, счётчиков и CSV, возможность `journalByServer` (пробел F350, прототип 187). | механизм | `Feature`; параметры `GET /journal`, `/journal/facets`, `/journal/export` |
 | 0.107.0 | Признак, что у выгрузки был пароль: клиент спрашивает его снова перед повтором неудачных частей | `video` | `Export.hasPassword` |
 | 0.108.0 | Вход по запросам ngp: время неизвестно (`whenUnknown`), причина `passwordChangeDenied`, необязательная причина `expired`, `401` у шагов входа; допуск TOTP — за доменом, `singleLogon` может отказать; «Запомнить меня» с хранением пароля — исключение в BACKEND.md | механизм | `DomainSignIn`; ответы `continueSignIn` |
+| 0.109.0 | Ломающая: права и безопасность — запрет из `Unit.denied` стал отказом 403, уровень `ur: DEV`, свой пароль только с текущим, `409 BUILTIN` у встроенного пользователя, 2FA только с выданным ключом и себе с кодом, каталог: подключение у администратора, пароль при смене адреса, `LICENSE_EXCEEDED` ldap; права у `dryRun` и `retryClusters`; `409 NOT_RUNNABLE` у правила `refused` | механизм | `UnitDenial`, `MyRights`, `RoleGlobal.feat`, `TwoFactorEnableRequest`; описания `/units`, `/access/*`, `/rules/{ruleId}/run` |
 
 Версии 0.86.0 и 0.87.0 сняты по просьбе владельца контракта (2026-12-16). Из 0.86.0 остался `runWork` обычного правила и `Reference.ruleControls[].starts` (механизм) — `api/README.md`, «Снято: 0.86.0 и 0.87.0».
 

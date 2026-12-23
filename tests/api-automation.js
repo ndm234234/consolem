@@ -2289,6 +2289,20 @@
     for (const t of [dev(camera.uid), fromEvent("cameras")]) assert.status(await env.call("POST", "/rules", onLock(lock, { steps: [check("online", t, [act("unit", dev(lock.uid), { operation: "open" })], [])] })), 201, null, "шаг check");
   }, { needs: [...REF, "retryRuleFire", "ruleField:runAsRoleId", "ruleCheck:online", "ruleAction:acfa_lock.unit"] });
 
+  test("Правило на несколько доменов (0.109.0): правило в состоянии refused из-за rule.crossDomain вручную не запускают — 409 NOT_RUNNABLE", async () => {
+    const cams = (d) => FX.devices.filter((x) => x.type === "camera" && x.domainId === d.id);
+    const [a, b] = FX.domains.filter((d) => cams(d).length).map((d) => cams(d)[0]);
+    if (!b) ApiTest.skip("камер двух доменов нет");
+    // Правило из набора: система, где запись на несколько доменов не объявлена (ruleCrossDomainActions без record)
+    const rule = Object.assign(JSON.parse(JSON.stringify(FX.rules[0])), { id: "7fff0109-0000-4000-8000-000000000001", name: "Запись в двух доменах", steps: [at_(step, dev(a.id)), at_(step, dev(b.id))] });
+    const env = await makeEnv({ fixturePatch: { reference: { ruleCrossDomainActions: ["preset"] }, rules: FX.rules.concat([rule]) } });
+    const got = await env.ok("GET", `/rules/${rule.id}`);
+    if (!got.status || got.status.state !== "refused") ApiTest.skip("система правило из набора не судит");
+    const run = await env.call("POST", `/rules/${rule.id}/run`, { idempotencyKey: ApiTest.key() });
+    assert.status(run, 409, "NOT_RUNNABLE", "ручной запуск");
+    assert.eq(((run.body.params || {}).reason || {}).code, "rule.crossDomain", "причина — как в Rule.status");
+  }, { needs: ["runRule", "kind:camera", "cap:domain:create"] });
+
   test("Цель eventRef (0.101.0): камера чужого домена у системы с ruleCrossDomainActions не подходит — target.noEventRef; без списка — как прямая цель", async () => {
     declared();
     for (const only of [["email"], null, ["record"]]) {

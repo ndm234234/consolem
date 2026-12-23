@@ -1523,10 +1523,16 @@
     assert.ok(!(await readUser(env, u.id)).mustChangePassword, "новый пароль без признака");
   }, PASSWORD_CHANGE);
 
-  test("Смена пароля (0.93.0): oldPassword проверяется у себя; нет поля — без проверки; значения в ответах нет; у другого не действует", async () => {
+  test("Смена пароля (0.93.0, 0.109.0): oldPassword проверяется у себя; нет поля — 422 required; значения в ответах нет; у другого не действует", async () => {
     const env = await makeEnv();
     const mine = await readUser(env, meId);
-    assert.status(await sendUser(env, Object.assign({}, mine, { password: "Own-Secret-41" })), 200, undefined, "прежний запрос без поля");
+    const bare = await sendUser(env, Object.assign({}, mine, { password: "Own-Secret-41" }));
+    if (mine.hasPassword !== false) {
+      assert.status(bare, 422, "VALIDATION_FAILED", "свой пароль без текущего (0.109.0)");
+      assert.eq([bare.body.field, bare.body.params.reason], ["oldPassword", "required"], "поле и причина");
+      // Стенд не знает пароль набора и принимает первый текущий любой; бэкенд — только настоящий
+      assert.status(await sendUser(env, Object.assign({}, mine, { password: "Own-Secret-41", oldPassword: "Stand-Current-1" })), 200, undefined, "с текущим");
+    } else assert.status(bare, 200, undefined, "пароля ещё нет — текущий не нужен");
     const wrong = await sendUser(env, Object.assign({}, mine, { password: "Own-Secret-42", oldPassword: "Not-This-77" }));
     assert.status(wrong, 422, "VALIDATION_FAILED");
     assert.eq([wrong.body.field, wrong.body.params.reason], ["oldPassword", "wrong"], "поле и причина");
@@ -1549,11 +1555,25 @@
     const env = await makeEnv({ fixturePatch: { access: { users } } });
     const mine = await readUser(env, meId);
     assert.eq(mine.mustChangePassword, true, "признак из набора");
-    assert.status(await sendUser(env, Object.assign({}, mine, { password: "Own-Secret-41" })), 200);
+    assert.status(await sendUser(env, Object.assign({}, mine, { password: "Own-Secret-41", oldPassword: "Stand-Current-1" })), 200);
     assert.ok(!(await readUser(env, meId)).mustChangePassword, "свой пароль снял признак");
     if (!cat) return;
     assert.status(await sendUser(env, Object.assign({}, await readUser(env, u.id), { catalogId: cat.id })), 200);
     assert.ok(!(await readUser(env, u.id)).mustChangePassword, "пользователь каталога");
+  }, PASSWORD_CHANGE);
+
+  test("Смена пароля (0.109.0): свой пароль меняет и человек без «Настройки прав» — только с текущим; другое в той же записи — 403", async () => {
+    const login = A.users.find((u) => u.enabled && !u.catalogId && u.id !== meId && u.roleIds.length && u.roleIds.every((id) => { const r = A.roles.find((x) => x.id === id); return r && !r.global.unr && !r.global.feat.includes("USERS_RIGHTS_SETUP"); }) && !A.groups.some((g) => g.memberIds.includes(u.id)));
+    if (!login) ApiTest.skip("в наборе нет человека без «Настройки прав»");
+    const env = await makeEnv({ actAs: login.login });
+    const mine = await readUser(env, login.id);
+    const res = await sendUser(env, Object.assign({}, mine, { password: "Own-Secret-51" }));
+    if (mine.hasPassword !== false) {
+      assert.status(res, 422, "VALIDATION_FAILED", "без текущего — 422, раньше отказа по правам");
+      assert.eq(res.body.field, "oldPassword", "поле");
+    }
+    assert.status(await sendUser(env, Object.assign({}, mine, { password: "Own-Secret-52", oldPassword: "Stand-Current-1" })), 200, undefined, "свой пароль с текущим");
+    assert.status(await sendUser(env, Object.assign({}, await readUser(env, login.id), { name: "Другое имя", password: "Own-Secret-53", oldPassword: "Own-Secret-52" })), 403, "PERMISSION_DENIED", "имя — уже правка прав");
   }, PASSWORD_CHANGE);
 
   test("Смена пароля без accessPasswordChange (0.93.0): oldPassword и mustChangePassword — 422 NOT_SUPPORTED; без них — 200", async () => {
@@ -1693,6 +1713,8 @@
   };
   const TWO = { needs: ["createTwoFactorSecret", "enableTwoFactor", "disableTwoFactor"] };
   const enable = (env, ...assignments) => env.call("POST", "/access/two-factor/enable", { assignments });
+  // Ключ, который выдал сервер (0.109.0): включают только такой, и только тому, кому он выдан
+  const keyFor = async (env, userId) => (await env.ok("POST", "/access/two-factor/secret", { userId })).secret;
   const disable = (env, ...assignments) => env.call("POST", "/access/two-factor/disable", { assignments });
   const resultsOf = (res, msg) => { assert.status(res, 200, undefined, msg); return res.body.results.map((x) => x.result); };
   const twoUsers = () => {
@@ -1710,22 +1732,28 @@
   // Исходное состояние — выключено: в наборе 2FA у кого-то уже включена
   const offFor = async (env, ...users) => { await disable(env, ...users.map((u) => ({ userId: u.id }))); };
 
-  test("2FA (0.98.0): коды — TOTP по векторам RFC 6238; сервер принимает код нынешнего шага и соседних, другие — wrongCode; ключ длиннее блока SHA-1 тоже годится", async () => {
+  test("2FA (0.98.0): коды — TOTP по векторам RFC 6238; сервер принимает код нынешнего шага и соседних, другие — wrongCode; ключ — только выданный этому пользователю (0.109.0)", async () => {
     for (const [sec, code] of [[59, "94287082"], [1111111109, "07081804"], [1111111111, "14050471"], [1234567890, "89005924"], [2000000000, "69279037"], [20000000000, "65353130"]])
       assert.eq([totpDigits(RFC_KEY, sec * 1000, 8), totpDigits(RFC_KEY, sec * 1000, 6)], [code, code.slice(2)], `вектор RFC 6238, ${sec} с`);
-    const env = await makeEnv(), { u1 } = twoUsers(), far = env.frozen ? 2 : 4;
+    const env = await makeEnv(), { u1, u2 } = twoUsers(), far = env.frozen ? 2 : 4;
     await offFor(env, u1);
-    for (const secret of [RFC_KEY, RFC_KEY.repeat(4)]) {
-      const near = [-1, 0, 1].map((n) => codeOf(env, secret, n));
-      for (const n of [-far, far]) {
-        const code = codeOf(env, secret, n);
-        if (!near.includes(code)) assert.eq(resultsOf(await enable(env, { userId: u1.id, secret, code })), ["wrongCode"], `код на ${n} шага от нынешнего`);
-      }
-      // По настоящим часам шаг может смениться между расчётом и ответом: там проверяется только нынешний код
-      for (const n of env.frozen ? [-1, 0, 1] : [0]) {
-        assert.eq(resultsOf(await enable(env, { userId: u1.id, secret, code: codeOf(env, secret, n) })), ["ok"], `код на ${n} шаг от нынешнего`);
-        await offFor(env, u1);
-      }
+    // Ключ, которого сервер не выдавал, и ключ другого пользователя — failed, даже с верным кодом
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: RFC_KEY, code: codeOf(env, RFC_KEY) })), ["failed"], "ключ не выдан");
+    const alien = await keyFor(env, u2.id);
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: alien, code: codeOf(env, alien) })), ["failed"], "ключ выдан другому");
+    let secret = await keyFor(env, u1.id);
+    const near = [-1, 0, 1].map((n) => codeOf(env, secret, n));
+    for (const n of [-far, far]) {
+      const code = codeOf(env, secret, n);
+      if (!near.includes(code)) assert.eq(resultsOf(await enable(env, { userId: u1.id, secret, code })), ["wrongCode"], `код на ${n} шага от нынешнего`);
+    }
+    // По настоящим часам шаг может смениться между расчётом и ответом: там проверяется только нынешний код
+    for (const n of env.frozen ? [-1, 0, 1] : [0]) {
+      assert.eq(resultsOf(await enable(env, { userId: u1.id, secret, code: codeOf(env, secret, n) })), ["ok"], `код на ${n} шаг от нынешнего`);
+      await offFor(env, u1);
+      // Включённый ключ второй раз не включают: он больше не выдан
+      assert.eq(resultsOf(await enable(env, { userId: u1.id, secret, code: codeOf(env, secret) })), ["failed"], "ключ уже использован");
+      secret = await keyFor(env, u1.id);
     }
   }, TWO);
 
@@ -1738,7 +1766,8 @@
     assert.eq([(await env.ok("GET", "/access")).version, (await readUser(env, u1.id)).twoFactorEnabled], [was.version, false], "создание ключа ничего не записало");
     assert.status(await env.call("POST", "/access/two-factor/secret", { userId: NEW_ID }), 404, "NOT_FOUND");
     const seen = [], stop = ApiTest.subscribeForTest((m) => m.type === "entity.changed" && m.kind === "access" && seen.push(m.version));
-    const res = await enable(env, { userId: u1.id, secret: k1.secret, code: codeOf(env, k1.secret) }, { userId: NEW_ID, secret: KEY2 }, { userId: u2.id, secret: KEY2, code: badCode(env, KEY2) }, { userId: u3.id, secret: KEY2 });
+    const [s2, s3] = [await keyFor(env, u2.id), await keyFor(env, u3.id)];
+    const res = await enable(env, { userId: u1.id, secret: k1.secret, code: codeOf(env, k1.secret) }, { userId: NEW_ID, secret: KEY2 }, { userId: u2.id, secret: s2, code: badCode(env, s2) }, { userId: u3.id, secret: s3 });
     assert.eq(res.body.results, [{ userId: u1.id, result: "ok" }, { userId: NEW_ID, result: "userNotFound" }, { userId: u2.id, result: "wrongCode" }, { userId: u3.id, result: "ok" }], "итоги в порядке списка");
     const now = (await env.ok("GET", "/access")).version;
     assert.ok(now !== was.version && res.headers.etag === `"${now}"`, "новая версия снимка прав в ETag");
@@ -1750,8 +1779,8 @@
       assert.ok((await env.ok("GET", "/journal?kind=api.enableTwoFactor&limit=5")).items.some((x) => x.fields && x.fields.path === "/access/two-factor/enable"), "запись аудита");
     // Уже включён — прежний ключ остаётся: код нового ключа его не выключит
     assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: KEY2 })), ["alreadyEnabled"]);
-    // Длина 17 — у Base32 такой не бывает: ключ не разобрать
-    assert.eq(resultsOf(await enable(env, { userId: u2.id, secret: KEY2.slice(0, 17) })), ["failed"]);
+    // Ключ, которого сервер не выдавал (0.109.0), — failed
+    assert.eq(resultsOf(await enable(env, { userId: u2.id, secret: KEY2 })), ["failed"]);
     assert.eq([(await env.ok("GET", "/access")).version, await flags()], [now, [true, false, true]], "без ok ничего не меняется, и версия тоже");
     await ApiTest.settle();
     stop();
@@ -1761,7 +1790,7 @@
   test("2FA (0.98.0): администратор выключает без кода — ok, notEnabled, userNotFound; выключенный включается снова с другим ключом", async () => {
     const env = await makeEnv(), { u1, u2, admin2 } = twoUsers();
     await offFor(env, u1, u2, admin2);
-    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: RFC_KEY }, { userId: admin2.id, secret: KEY2 })), ["ok", "ok"], "администратор включает и администратору");
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: await keyFor(env, u1.id) }, { userId: admin2.id, secret: await keyFor(env, admin2.id) })), ["ok", "ok"], "администратор включает и администратору");
     const was = (await env.ok("GET", "/access")).version;
     const res = await disable(env, { userId: u1.id }, { userId: u2.id }, { userId: NEW_ID }, { userId: admin2.id });
     assert.eq(resultsOf(res), ["ok", "notEnabled", "userNotFound", "ok"]);
@@ -1772,7 +1801,8 @@
     assert.eq((await readUser(env, u1.id)).twoFactorEnabled, false, "признак снят");
     assert.eq(resultsOf(await disable(env, { userId: u1.id })), ["notEnabled"], "повтор");
     assert.eq((await env.ok("GET", "/access")).version, now, "повтор версию не меняет");
-    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: KEY2, code: codeOf(env, KEY2) })), ["ok"], "снова, с другим ключом");
+    const again = await keyFor(env, u1.id);
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: again, code: codeOf(env, again) })), ["ok"], "снова, с другим ключом");
   }, TWO);
 
   test("2FA (0.98.0): обычный человек — только себя: включает, выключает с верным кодом, без кода и с неверным — wrongCode; чужой в списке — 403, и не меняется никто", async () => {
@@ -1799,8 +1829,10 @@
     const twice = await enable(env, { userId: u1.id, secret: RFC_KEY }, { userId: u1.id, secret: KEY2 });
     assert.status(twice, 422, "VALIDATION_FAILED");
     assert.eq([twice.body.field, twice.body.params.reason], ["assignments/1/userId", "duplicate"], "поле и причина");
-    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: RFC_KEY })), ["ok"]);
-    assert.status(await disable(env, { userId: u1.id, code: badCode(env, RFC_KEY) }, { userId: u1.id, code: codeOf(env, RFC_KEY) }), 422, "VALIDATION_FAILED");
+    const own = await keyFor(env, u1.id);
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: own })), ["wrongCode"], "себе — без кода нельзя (0.109.0)");
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: own, code: codeOf(env, own) })), ["ok"]);
+    assert.status(await disable(env, { userId: u1.id, code: badCode(env, own) }, { userId: u1.id, code: codeOf(env, own) }), 422, "VALIDATION_FAILED");
     assert.eq((await readUser(env, u1.id)).twoFactorEnabled, true, "2FA осталась");
   }, TWO);
 
@@ -1811,7 +1843,8 @@
     assert.status(await env.call("POST", "/access/two-factor/secret", { userId: admin2.id }), 403, "PERMISSION_DENIED", "ключ для администратора");
     assert.status(await enable(env, { userId: u1.id, secret: RFC_KEY }, { userId: admin2.id, secret: KEY2 }), 403, "PERMISSION_DENIED", "администратор в списке включения");
     assert.eq((await readUser(env, u1.id)).twoFactorEnabled, false, "обычного пользователя из списка тоже не включил");
-    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: RFC_KEY }, { userId: man.id, secret: KEY2 })), ["ok", "ok"], "другому и себе");
+    const [k1, km] = [await keyFor(env, u1.id), await keyFor(env, man.id)];
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: k1 }, { userId: man.id, secret: km, code: codeOf(env, km) })), ["ok", "ok"], "другому без кода, себе — с кодом");
     assert.status(await disable(env, { userId: u1.id }, { userId: admin2.id }), 403, "PERMISSION_DENIED", "администратор в списке выключения");
     assert.eq((await readUser(env, u1.id)).twoFactorEnabled, true, "обычного из списка тоже не выключил");
     assert.eq(resultsOf(await disable(env, { userId: u1.id }, { userId: man.id })), ["ok", "ok"], "без кода");
@@ -1828,9 +1861,10 @@
     const letters = await enable(env, { userId: u1.id, secret: RFC_KEY, code: "12345x" });
     assert.status(letters, 422, "VALIDATION_FAILED", "код не из цифр");
     assert.ok(!letters.body.message.includes("12345x"), "код в текст ошибки не попал");
-    const on = await enable(env, { userId: u1.id, secret: RFC_KEY, code: codeOf(env, RFC_KEY) });
+    const secret = await keyFor(env, u1.id);
+    const on = await enable(env, { userId: u1.id, secret, code: codeOf(env, secret) });
     assert.eq(resultsOf(on), ["ok"]);
-    const again = await enable(env, { userId: u1.id, secret: RFC_KEY });
+    const again = await enable(env, { userId: u1.id, secret });
     const applied = await sendUser(env, Object.assign({}, await readUser(env, u1.id), { name: "Другое имя" }));
     assert.status(applied, 200);
     const stale = await env.call("POST", "/access/apply", { version: "net-takoi", changes: [], history: [], cellHistory: [] });
@@ -1843,7 +1877,7 @@
     assert.ok(seen.length > 0, "поток шёл");
     // Начало ключа: и обрезанное значение — утечка
     const all = JSON.stringify([wrong, short, letters, on, again, applied, stale, off, reads, seen]);
-    assert.ok(!all.includes(RFC_KEY.slice(0, 12)), "ключа нет");
+    assert.ok(!all.includes(RFC_KEY.slice(0, 12)) && !all.includes(secret.slice(0, 12)), "ключа нет");
   }, TWO);
 
   test("2FA (0.98.0): POST /access/apply признак не меняет — прочитанная запись, старая запись с другим признаком, запись без поля; новый пользователь — выключен; удаление стирает и ключ", async () => {
@@ -1851,7 +1885,7 @@
     await offFor(env, u1);
     const before = await readUser(env, u1.id);
     assert.eq(before.twoFactorEnabled, false, "прочитано до включения");
-    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: RFC_KEY })), ["ok"]);
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: await keyFor(env, u1.id) })), ["ok"]);
     const { twoFactorEnabled, ...bare } = before;
     for (const [value, what] of [[await readUser(env, u1.id), "прочитанная запись"], [before, "признак сменился между чтением и применением"], [bare, "прежний запрос без поля"]]) {
       assert.status(await sendUser(env, Object.assign({}, value, { name: `Имя — ${what}` })), 200, undefined, what);
@@ -1861,7 +1895,7 @@
     assert.status(await sendUser(env, Object.assign({}, bare, { id: NEW_ID, login: "novyi.chelovek", twoFactorEnabled: true })), 200, undefined, "новый пользователь с присланным признаком");
     assert.eq((await readUser(env, NEW_ID)).twoFactorEnabled, false, "у нового пользователя 2FA выключена");
     // Удалили и создали с тем же id: ключ прежнего пользователя к новому не переходит
-    assert.eq(resultsOf(await enable(env, { userId: NEW_ID, secret: RFC_KEY })), ["ok"]);
+    assert.eq(resultsOf(await enable(env, { userId: NEW_ID, secret: await keyFor(env, NEW_ID) })), ["ok"]);
     const { version } = await env.ok("GET", "/access");
     assert.status(await env.call("POST", "/access/apply", { version, changes: [{ kind: "user", id: NEW_ID, op: "delete" }], history: [], cellHistory: [] }), 200, undefined, "удаление");
     assert.status(await sendUser(env, Object.assign({}, bare, { id: NEW_ID, login: "novyi.chelovek" })), 200, undefined, "создан с тем же id");
@@ -1877,7 +1911,7 @@
     };
     const env = await makeEnv();
     await offFor(env, u1);
-    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: RFC_KEY })), ["ok"]);
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: await keyFor(env, u1.id) })), ["ok"]);
     assert.status(await again(env, u1.id), 200);
     assert.eq([(await readUser(env, u1.id)).twoFactorEnabled, resultsOf(await disable(env, { userId: u1.id }))], [false, ["notEnabled"]], "ключ стёрт");
     // Запись та же, но пакет снял бы 2FA: себе — без кода, управляющий — у администратора
@@ -1895,7 +1929,7 @@
     const gone = A.users.find((u) => u.catalogId === cat0.id && u.login === people[people.length - 1].login);
     const env = await withPeople(people.slice(0, -1));
     await offFor(env, gone);
-    assert.eq(resultsOf(await enable(env, { userId: gone.id, secret: RFC_KEY })), ["ok"]);
+    assert.eq(resultsOf(await enable(env, { userId: gone.id, secret: await keyFor(env, gone.id) })), ["ok"]);
     await sync(env);
     assert.eq(await userRow(env, gone.id), undefined, "синхронизация удалила");
     assert.status(await sendUser(env, Object.assign({}, copy(plainUser), { id: gone.id, login: "novyi.chelovek" })), 200, undefined, "создан с тем же id");
@@ -1905,9 +1939,10 @@
   test("2FA (0.98.0): аудит называет, кого изменили и кому не удалось — логин и result; кода и ключа в записи нет", async () => {
     const env = await makeEnv(), { u1, u2 } = twoUsers();
     await offFor(env, u1, u2);
-    const code = codeOf(env, RFC_KEY), wrong = badCode(env, KEY2);
+    const [k1, k2] = [await keyFor(env, u1.id), await keyFor(env, u2.id)];
+    const code = codeOf(env, k1), wrong = badCode(env, k2);
     const last = async (op) => (await env.ok("GET", `/journal?kind=api.${op}&limit=1`)).items[0];
-    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: RFC_KEY, code }, { userId: u2.id, secret: KEY2, code: wrong })), ["ok", "wrongCode"]);
+    assert.eq(resultsOf(await enable(env, { userId: u1.id, secret: k1, code }, { userId: u2.id, secret: k2, code: wrong })), ["ok", "wrongCode"]);
     const on = await last("enableTwoFactor");
     assert.ok(on.text.includes(u1.name) && on.text.includes(`${u2.login} — wrongCode`), `включение: ${on.text}`);
     assert.eq(resultsOf(await disable(env, { userId: u1.id, code }, { userId: u2.id, code: wrong })), ["ok", "notEnabled"]);
@@ -1915,7 +1950,7 @@
     assert.ok(off.text.includes(u1.name) && off.text.includes(`${u2.login} — notEnabled`), `выключение: ${off.text}`);
     // id и время записи и id узла (fields.node, с 0.104.0) тоже из цифр: совпасть с кодом они не должны
     const seen = JSON.stringify([on, off].map(({ text, fields: { node, ...fields } }) => [text, fields]));
-    assert.ok(![RFC_KEY.slice(0, 12), KEY2.slice(0, 12), code, wrong].some((x) => seen.includes(x)), "кода и ключа нет");
+    assert.ok(![k1.slice(0, 12), k2.slice(0, 12), code, wrong].some((x) => seen.includes(x)), "кода и ключа нет");
   }, { needs: [...TWO.needs, "listJournal", "feature:journalAudit"] });
 
   test("2FA (0.98.0): признак в черновике права управляющего не расширяет — чужая запись администратора с другим признаком правкой не считается", async () => {
@@ -1986,16 +2021,21 @@
     assert.status(await sendRole(env, Object.assign({}, role, { twoFactorRequired: false })), 200, undefined, "false — прежнее поведение");
   }, RULE);
 
-  test("Требование 2FA (0.99.0): обязательную себе 2FA не снять ролью; требование роли администратора меняет только администратор; у «Администратора» не меняется", async () => {
+  test("Требование 2FA (0.99.0, 0.109.0): обязательную себе 2FA не снять ролью — администратору можно; требование роли администратора меняет только администратор; у «Администратора» не меняется", async () => {
     const admin = A.roles.find((r) => r.global.unr);
     const env = await makeEnv();
-    // Своя роль: требование включить можно, снять его или уйти из роли — нет
+    // Своя роль: администратор требование включает и снимает (0.109.0), уходит из роли
     const me0 = await readUser(env, meId);
     assert.status(await sendUser(env, Object.assign({}, me0, { roleIds: [...me0.roleIds, weakRole.id] })), 200, undefined, "себе ещё роль");
     const role = await readRole(env, weakRole.id);
     assert.status(await sendRole(env, Object.assign({}, role, { twoFactorRequired: true })), 200, undefined, "своей роли — требовать");
-    assert.status(await sendRole(env, Object.assign({}, role, { twoFactorRequired: false })), 403, "PERMISSION_DENIED", "своей роли — снять");
-    assert.status(await sendUser(env, me0), 403, "PERMISSION_DENIED", "уйти из роли, которая требует 2FA");
+    assert.status(await sendRole(env, Object.assign({}, await readRole(env, weakRole.id), { twoFactorRequired: false })), 200, undefined, "администратор — своей роли снять");
+    // Не администратор: обязательную себе 2FA ролью не снять
+    const { roles: ownRoles, man: boss } = twoUsers();
+    const bossRole = ownRoles.find((r) => boss.roleIds.includes(r.id) && r.global.feat.includes("USERS_RIGHTS_SETUP"));
+    bossRole.twoFactorRequired = true;
+    const self = await makeEnv({ actAs: boss.login, fixturePatch: { access: { roles: ownRoles } } });
+    assert.status(await sendRole(self, Object.assign({}, await readRole(self, bossRole.id), { twoFactorRequired: false })), 403, "PERMISSION_DENIED", "управляющий — своей роли снять");
     const builtin = await readRole(env, admin.id);
     assert.status(await sendRole(env, Object.assign({}, builtin, { twoFactorRequired: true })), 409, "BUILTIN", "у «Администратора»");
     // Управляющий не меняет требование роли, которую держит администратор
@@ -2099,7 +2139,7 @@
     assert.eq(denial(await first(await as({ login: two.login, roles }, users)), "edit"), "cam:FULL", "функция и уровень — у одной роли");
   }, { needs: ["kind:camera"] });
 
-  test("Права вошедшего, СКУД (vms.acs/1 1.4, F247): объект СКУД без уровня CONF класса acfa — edit и delete с правом acfa:CONF; уровень из исключения объекта и папки; замок на камере — сначала cam:FULL; правка принимается, как раньше", async () => {
+  test("Права вошедшего, СКУД (vms.acs/1 1.4, F247): объект СКУД без уровня CONF класса acfa — edit и delete с правом acfa:CONF; уровень из исключения объекта и папки; замок на камере — сначала cam:FULL; правка без права — 403 (0.109.0)", async () => {
     const boss = await makeEnv();
     if (!(await boss.ok("GET", "/me")).rights) ApiTest.skip("система прав вошедшего не называет");
     const unitOf = async (env, uid) => env.ok("GET", `/units/${uid}`);
@@ -2118,8 +2158,10 @@
     const low = await as("FULL", "MANAGE");
     const u = await unitOf(low, lock.id);
     both(u, "acfa:CONF", "уровень ниже CONF");
-    // Только называет запрет: прежний запрос сервер принимает
-    assert.eq((await low.ok("PATCH", `/units/${lock.id}`, { name: "Замок — правка" }, { "If-Match": `"${u.version}"` })).name, "Замок — правка", "правка принята");
+    // С 0.109.0 запрет — и отказ: 403 с тем же правом, что в denied
+    const no = await low.call("PATCH", `/units/${lock.id}`, { name: "Замок — правка" }, { "If-Match": `"${u.version}"` });
+    assert.status(no, 403, "PERMISSION_DENIED", "правка без уровня CONF");
+    assert.eq(no.body.params.right, { class: "acfa", level: "CONF" }, "params.right — как в denied");
     both(await unitOf(await as("FULL", "CONF"), lock.id), undefined, "уровень CONF");
     both(await unitOf(await as("FULL", "FORBID", { objectAccess: { [lock.id]: { acfa: "CONF" } } }), lock.id), undefined, "CONF в исключении объекта");
     both(await unitOf(await as("FULL", "FORBID", { folderAccess: { [lock.domainId]: { acfa: "CONF" } } }), lock.id), undefined, "CONF у домена объекта");
@@ -2129,6 +2171,53 @@
       both(await unitOf(await as("FULL", "FORBID"), onCam.id), "acfa:CONF", "замок на камере без уровня CONF");
     }
   }, { needs: ["kind:acfa_lock", "patchUnit"], layer: "profile:vms.acs/1", since: "1.4" });
+
+  test("Права вошедшего (0.109.0): запрет из denied — отказ 403: правка, удаление, папки, шаг операции, создание; можно — 200", async () => {
+    if (!(await (await makeEnv()).ok("GET", "/me")).rights) ApiTest.skip("система прав вошедшего не называет");
+    const as = async ({ login, roles }) => makeEnv({ actAs: login, fixturePatch: { access: { roles } } });
+    const first = async (env) => (await env.ok("GET", "/units?kind=camera&limit=1")).items[0];
+    const no = (res, feature, msg) => {
+      assert.status(res, 403, "PERMISSION_DENIED", msg);
+      if (feature) assert.eq((res.body.params || {}).feature, feature, `${msg}: params.feature`);
+    };
+    // Без функции DEVICES_SETUP камеру не меняют, не удаляют и не создают
+    const reader = await as(oneRole({ feat: ["WEB_UI_LOGIN"] }, "FULL"));
+    const cam = await first(reader);
+    const ifm = { "If-Match": `"${cam.version}"` };
+    no(await reader.call("PATCH", `/units/${cam.uid}`, { name: `${cam.name} — правка` }, ifm), "DEVICES_SETUP", "правка без функции");
+    if ((cam.denied || []).some((d) => d.ability === "delete")) no(await reader.call("DELETE", `/units/${cam.uid}`, null, ifm), "DEVICES_SETUP", "удаление без функции");
+    // То же значение — не правка: запрета нет, ответ — как раньше
+    assert.status(await reader.call("PATCH", `/units/${cam.uid}`, { name: cam.name }, ifm), 200, undefined, "имя то же — 200");
+    const now = await reader.ok("GET", `/units/${cam.uid}`);
+    const start = await reader.call("POST", "/operations", { idempotencyKey: ApiTest.key(), items: [{ uid: cam.uid, patch: { name: `${cam.name} — шаг` } }], expectedVersions: { [cam.uid]: now.version }, wait: true });
+    assert.ok([200, 201, 202].includes(start.status), `POST /operations: ${start.status} ${(start.body || {}).code || ""}`);
+    const op = start.status === 202 && start.body.state === "running" ? await reader.finished(start.body.id) : start.body;
+    assert.eq([op.items[0].state, op.items[0].code, (op.items[0].params || {}).feature], ["fail", "PERMISSION_DENIED", "DEVICES_SETUP"], "шаг операции без функции");
+    if (ApiTest.can("createUnit")) {
+      const made = await reader.call("POST", "/units", { items: [{ kind: "camera", parentId: cam.parentId, name: "Новая камера" }] });
+      if (made.status === 200 && made.body.failed.length) assert.eq([made.body.failed[0].code, (made.body.failed[0].params || {}).feature], ["PERMISSION_DENIED", "DEVICES_SETUP"], "создание без функции");
+    }
+    // С функцией и полным доступом — правка проходит; папки ведёт администратор
+    const full = await as(oneRole({ feat: ["WEB_UI_LOGIN", "DEVICES_SETUP"] }, "FULL"));
+    const c2 = await first(full);
+    const done = await full.call("PATCH", `/units/${c2.uid}`, { name: `${c2.name} — правка` }, { "If-Match": `"${c2.version}"` });
+    assert.status(done, 200, undefined, "правка с функцией и уровнем FULL");
+    const folder = (await full.pages(`/units?implements=${encodeURIComponent("core.folder/1")}`)).find((f) => f.domainId === c2.domainId && !(c2.folders || []).includes(f.uid));
+    if (folder && (done.body.denied || []).some((d) => d.ability === "folders")) {
+      const res = await full.call("PATCH", `/units/${c2.uid}`, { folders: [...new Set((done.body.folders || []).concat(folder.uid))] }, { "If-Match": `"${done.body.version}"` });
+      assert.status(res, 403, "PERMISSION_DENIED", "папки — только администратор");
+    }
+    // Запись камеры в хранилища без ARCHIVES_SETUP: denied называет поля — правка этих полей 403, имени — можно
+    const part = (done.body.denied || []).find((d) => d.ability === "edit" && d.fields);
+    if (part && part.fields.length) {
+      const key = part.fields.find((k) => k in (done.body.properties || {}));
+      if (key) {
+        const cur = await full.ok("GET", `/units/${c2.uid}`);
+        const value = typeof cur.properties[key] === "number" ? cur.properties[key] + 1 : typeof cur.properties[key] === "boolean" ? !cur.properties[key] : null;
+        if (value !== null) no(await full.call("PATCH", `/units/${c2.uid}`, { properties: { [key]: value } }, { "If-Match": `"${cur.version}"` }), "ARCHIVES_SETUP", `запись в хранилища (${key}) без функции архивов`);
+      }
+    }
+  }, { needs: ["kind:camera", "patchUnit", "testActAs"] });
 
   test("Права вошедшего (0.97.0): сценарии и задания меняет «Настройка автоматизации»", async () => {
     if (!(await (await makeEnv()).ok("GET", "/me")).rights) ApiTest.skip("система прав вошедшего не называет");
@@ -2173,6 +2262,128 @@
     const lateGroup = await as(all, { users: userWith({ roleIds: [] }), groups: group("2020-01-01") });
     assert.eq(await feats(lateGroup), [], "срок ролей группы прошёл");
   }, { needs: ["kind:camera"] });
+
+  /* ----- Права и безопасность (0.109.0, ответы владельца 2026-12-23 на 085544Z, 130745Z, 152400Z, 153000Z, 154207Z, 091726Z, 132832Z, 092633Z) ----- */
+  const applyRaw = async (env, changes, more) => {
+    const { version } = await env.ok("GET", "/access");
+    return env.call("POST", "/access/apply", Object.assign({ version, changes, history: [], cellHistory: [] }, more));
+  };
+  // Человек без функции «Настройка прав»: ни лично, ни через группу
+  const readerLogin = () => {
+    const strong = new Set(A.roles.filter((r) => r.global.unr || r.global.feat.includes("USERS_RIGHTS_SETUP")).map((r) => r.id));
+    return (A.users.find((u) => u.enabled && u.id !== meId && !u.roleIds.some((r) => strong.has(r)) && !A.groups.some((g) => g.memberIds.includes(u.id) && g.roleIds.some((r) => strong.has(r)))) || {}).login;
+  };
+
+  test("Встроенный пользователь (0.109.0): не удаляется, «Администратор» с него не снимается — 409 BUILTIN, и администратором", async () => {
+    const adm = A.roles.find((r) => r.global.unr);
+    // Другой администратор: себя удалить не дал бы и SELF_LOCKOUT
+    const other = A.users.find((u) => u.enabled && !u.builtin && u.roleIds.includes(adm.id) && !u.roleUntil[adm.id] && !u.expiresDate);
+    if (!other) ApiTest.skip("второго администратора нет");
+    const env = await makeEnv({ actAs: other.login });
+    const root = (await env.pages("/access/users")).find((u) => u.builtin);
+    if (!root) ApiTest.skip("встроенного пользователя нет");
+    assert.status(await applyRaw(env, [{ kind: "user", id: root.id, op: "delete" }]), 409, "BUILTIN", "удалить");
+    const { hasPassword, passwordByAdmin, lockedUntil, builtin, loginInvalid, twoFactorEnabled, ...bare } = root;
+    const off = await applyRaw(env, [{ kind: "user", id: root.id, op: "set", value: Object.assign({}, bare, { roleIds: bare.roleIds.filter((r) => r !== adm.id) }) }]);
+    assert.status(off, 409, "BUILTIN", "снять «Администратора»");
+    assert.eq(off.body.field, "roleIds", "поле");
+    assert.ok((await env.pages("/access/users")).some((u) => u.id === root.id && u.roleIds.includes(adm.id)), "ничего не записано");
+  }, { needs: ["feature:accessPasswordChange", "testActAs"] });
+
+  test("Уровень DEV (0.109.0): только права чужих ролей на папки и объекты; пользователи, имя роли, политика, чужая 2FA — 403", async () => {
+    const one = oneRole({ feat: ["WEB_UI_LOGIN", "USERS_RIGHTS_SETUP"], ur: "DEV" });
+    const env = await makeEnv({ actAs: one.login, fixturePatch: { access: { roles: one.roles } } });
+    assert.eq((await env.ok("GET", "/me")).rights.ur, "DEV", "уровень DEV");
+    const a = await env.access();
+    const other = await readRole(env, a.roles.find((r) => !r.global.unr && r.id !== one.role.id).id);
+    const level = (((FX.reference.access || {}).levels || {}).cam || [])[1];
+    const dom = FX.domains[0].id;
+    const fa = Object.assign({}, other, { folderAccess: Object.assign({}, other.folderAccess, { [dom]: Object.assign({}, (other.folderAccess || {})[dom], { cam: level }) }) });
+    assert.status(await applyRaw(env, [{ kind: "role", id: other.id, op: "set", value: fa }]), 200, undefined, "права чужой роли на домен");
+    const renamed = await applyRaw(env, [{ kind: "role", id: other.id, op: "set", value: Object.assign({}, await readRole(env, other.id), { name: `${other.name} — другое` }) }]);
+    assert.status(renamed, 403, "PERMISSION_DENIED", "имя роли");
+    assert.eq([renamed.body.field, renamed.body.params.ur], ["roles", "DEV"], "поле и уровень");
+    const plain = a.users.find((u) => u.id !== one.user.id && !u.builtin && !u.roleIds.some((r) => a.roles.find((x) => x.id === r && x.global.unr)));
+    const { hasPassword, passwordByAdmin, lockedUntil, builtin, loginInvalid, twoFactorEnabled, ...row } = plain;
+    assert.status(await applyRaw(env, [{ kind: "user", id: plain.id, op: "set", value: Object.assign({}, row, { name: "Другое имя" }) }]), 403, "PERMISSION_DENIED", "пользователь");
+    if (ApiTest.can("updateAccessPolicy") || ApiTest.can("patchAccessPolicy")) assert.status(await policyPatch(env, { pwdHistory: 1 }), 403, "PERMISSION_DENIED", "политика");
+    if (ApiTest.can("createTwoFactorSecret")) assert.status(await env.call("POST", "/access/two-factor/secret", { userId: plain.id }), 403, "PERMISSION_DENIED", "чужая 2FA");
+  }, { needs: ["feature:accessUserRights", "testActAs"] });
+
+  test("Обязательная себе 2FA (0.109.0): управляющий не снимает её политикой и не выключает себе — 403; администратор — может", async () => {
+    const { roles, man } = twoUsers();
+    const env = await makeEnv({ fixturePatch: { access: { roles } } });
+    assert.status(await policyPatch(env, { twoFactorAll: true }), 200, undefined, "администратор: 2FA всем");
+    const key = await keyFor(env, man.id);
+    assert.eq(resultsOf(await enable(env, { userId: man.id, secret: key })), ["ok"], "администратор включил управляющему");
+    await env.ok("POST", "/test/act-as", { login: man.login });
+    assert.status(await policyPatch(env, { twoFactorAll: false }), 403, "PERMISSION_DENIED", "политикой — себе");
+    assert.status(await disable(env, { userId: man.id, code: codeOf(env, key) }), 403, "PERMISSION_DENIED", "выключить себе");
+    assert.eq((await readUser(env, man.id)).twoFactorEnabled, true, "2FA осталась");
+    await env.ok("POST", "/test/act-as", { login: A.users.find((u) => u.id === meId).login });
+    assert.status(await policyPatch(env, { twoFactorAll: false }), 200, undefined, "администратор снимает");
+  }, { needs: [...TWO.needs, "feature:accessTwoFactorRule", "testActAs"] });
+
+  test("Права при dryRun и повторе (0.109.0): проверка без права — 403, как запись; retryClusters — только тот, кто применяет права", async () => {
+    const login = readerLogin();
+    if (!login) ApiTest.skip("в наборе нет человека без «Настройки прав»");
+    const env = await makeEnv({ actAs: login });
+    const a = await env.access();
+    const plain = a.users.find((u) => u.login !== login && !u.builtin && !u.roleIds.some((r) => a.roles.find((x) => x.id === r && x.global.unr)));
+    const { hasPassword, passwordByAdmin, lockedUntil, builtin, loginInvalid, twoFactorEnabled, ...row } = plain;
+    assert.status(await applyRaw(env, [{ kind: "user", id: plain.id, op: "set", value: Object.assign({}, row, { name: "Другое имя" }) }], { dryRun: true }), 403, "PERMISSION_DENIED", "dryRun без права");
+    const again = await applyRaw(env, [], { retryClusters: ["Кластер 1"] });
+    assert.status(again, 403, "PERMISSION_DENIED", "retryClusters без права");
+    assert.eq(again.body.field, "retryClusters", "поле");
+  }, { needs: ["testActAs"] });
+
+  test("Каталог (0.109.0): адрес с сохранённым паролем — только с паролем, 422; подключение и новый каталог — только администратор, 403", async () => {
+    const cat = Object.assign({}, A.catalogs[0], { hasPassword: true });
+    const env = await makeEnv({ fixturePatch: { access: { catalogs: [cat] } } });
+    const { hasPassword, ...row } = (await env.access()).catalogs[0];
+    const moved = Object.assign({}, row, { host: "ldap-new.example.invalid" });
+    const bad = await applyRaw(env, [{ kind: "catalog", id: row.id, op: "set", value: moved }]);
+    assert.status(bad, 422, "VALIDATION_FAILED", "новый адрес без пароля");
+    assert.eq([bad.body.field, bad.body.params.reason], ["password", "required"], "поле и причина");
+    assert.status(await applyRaw(env, [{ kind: "catalog", id: row.id, op: "set", value: Object.assign({}, moved, { password: "Ldap-Secret-41" }) }]), 200, undefined, "с паролем");
+    // Управляющий: правка пользователя в том же пакете подключение каталога не открывает
+    const { roles, man } = twoUsers();
+    const boss = await makeEnv({ actAs: man.login, fixturePatch: { access: { roles, catalogs: [cat] } } });
+    const now = (await boss.access()).catalogs[0];
+    const { hasPassword: h, ...cur } = now;
+    const res = await applyRaw(boss, [{ kind: "catalog", id: cur.id, op: "set", value: Object.assign({}, cur, { baseDn: "dc=other,dc=invalid" }) }]);
+    assert.status(res, 403, "PERMISSION_DENIED", "поиск каталога — управляющий");
+    assert.eq(res.body.field, "catalogs", "поле");
+    assert.status(await applyRaw(boss, [{ kind: "catalog", id: newCatalog().id, op: "set", value: newCatalog() }]), 403, "PERMISSION_DENIED", "новый каталог — управляющий");
+  }, CATALOG_PASSWORD);
+
+  test("Лицензия каталогов (0.109.0): новый каталог сверх функции ldap — 409 LICENSE_EXCEEDED; каталог сверх неё не синхронизируют", async () => {
+    const lic = (total) => ({ licenseKeys: [], licenses: [{ kind: "ldap", used: A.catalogs.length, total }] });
+    const env = await makeEnv({ fixturePatch: lic(A.catalogs.length) });
+    const over = await applyRaw(env, [{ kind: "catalog", id: newCatalog().id, op: "set", value: newCatalog() }]);
+    assert.status(over, 409, "LICENSE_EXCEEDED", "новый каталог сверх лицензии");
+    assert.eq([over.body.params.kind, over.body.params.total], ["ldap", A.catalogs.length], "функция и предел");
+    assert.status(await env.call("POST", `/access/catalogs/${A.catalogs[0].id}/sync`, { groupId: null }), 202, undefined, "в пределах — синхронизация идёт");
+    const none = await makeEnv({ fixturePatch: lic(0) });
+    assert.status(await none.call("POST", `/access/catalogs/${A.catalogs[0].id}/sync`, { groupId: null }), 409, "LICENSE_EXCEEDED", "лицензия каталогов не даёт");
+    const free = await makeEnv({ fixturePatch: lic(null) });
+    assert.status(await applyRaw(free, [{ kind: "catalog", id: newCatalog().id, op: "set", value: newCatalog() }]), 200, undefined, "без предела");
+  }, { needs: ["feature:accessCatalogs", "syncCatalog", "listAccessGroups"] });
+
+  test("Списки лиц и номеров (0.109.0): настраивает «Распознавание», если функция есть в справочнике; без неё — 403", async () => {
+    if (!(await (await makeEnv()).ok("GET", "/me")).rights) ApiTest.skip("система прав вошедшего не называет");
+    if (!((FX.reference.access || {}).features || []).includes("REALTIME_RECOGNITION_SETUP")) ApiTest.skip("функции нет в справочнике");
+    const as = async (feat) => { const one = oneRole({ feat: ["WEB_UI_LOGIN", ...feat] }, "FULL"); return makeEnv({ actAs: one.login, fixturePatch: { access: { roles: one.roles } } }); };
+    const dev = await as(["DEVICES_SETUP"]);
+    const list = (await dev.ok("GET", "/units?kind=facelist&limit=1")).items[0];
+    if (!list) ApiTest.skip("списков лиц нет");
+    if (!(list.denied || []).some((d) => d.ability === "edit")) ApiTest.skip("списки лиц в наборе не правятся");
+    assert.eq(denial(list, "edit"), "REALTIME_RECOGNITION_SETUP", "нужна функция распознавания");
+    assert.status(await dev.call("PATCH", `/units/${list.uid}`, { name: `${list.name} — правка` }, { "If-Match": `"${list.version}"` }), 403, "PERMISSION_DENIED", "правка без неё");
+    const rec = await as(["REALTIME_RECOGNITION_SETUP"]);
+    const mine = await rec.ok("GET", `/units/${list.uid}`);
+    assert.eq(denial(mine, "edit"), undefined, "с функцией — можно");
+  }, { needs: ["kind:facelist", "patchUnit", "testActAs"] });
 
   ApiTest.loaded("api-access.js");
 })();

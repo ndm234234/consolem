@@ -250,7 +250,9 @@ test("уже включён кем-то другим: новый ключ не �
   await keyOf(page);
   const { items } = (await json(`${stand.url}/access/users?limit=1000`)) as { items: { id: string; login: string }[] };
   const userId = items.find((u) => u.login === "guard1")?.id;
-  await json(`${stand.url}${ENABLE}`, { assignments: [{ userId, secret: GUARD2_KEY }] });
+  // С 0.109.0 включают только ключ, который выдал сервер
+  const { secret } = (await json(`${stand.url}/access/two-factor/secret`, { userId })) as { secret: string };
+  await json(`${stand.url}${ENABLE}`, { assignments: [{ userId, secret }] });
   await turnOn(page).click();
   await expect(dialog(page)).toContainText("новый ключ не действует");
   await expect(dialog(page).locator("code")).toHaveCount(0);

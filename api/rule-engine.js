@@ -1200,7 +1200,8 @@
           const t = ruleById(a.ruleId), lvl = (o.chain || 1) + 1;
           let why = !t ? msg("chain.ruleGone") : t.start === "work" ? msg("chain.work", { ruleId: t.id }) : t.allowChain === false ? msg("chain.forbidden", { ruleId: t.id }) : lvl > RULE_CHAIN_MAX ? msg("chain.max", { max: RULE_CHAIN_MAX }) : !t.enabled ? msg("chain.ruleOff") : null;
           if (t && !why) {
-            if (issue(t)) why = msg("chain.invalid", { ruleId: t.id });
+            // Правило, которое не проходит проверку (refused: и undeclared, и rule.crossDomain, с 0.109.0), цепочка не запускает
+            if (refusal(t, ref())) why = msg("chain.invalid", { ruleId: t.id });
             else {
               const bad = checksFor(t, { via: "chain", date: o.date, now: o.now }).find((c) => !c.ok);
               if (bad) why = msg("chain.check", { ruleId: t.id, check: bad });

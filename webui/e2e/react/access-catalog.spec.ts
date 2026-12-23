@@ -101,6 +101,8 @@ test("каталог: смена SSL переключает обычный по�
   await port.fill("");
   await port.press("Enter");
   await expect(port).toHaveValue("389");
+  // С 0.109.0 сменили порт или SSL каталога с сохранённым паролем — пароль вводят снова: иначе он ушёл бы на новый адрес
+  await main.getByLabel("Пароль", { exact: true }).fill(SECRET);
   await (await plan(page)).getByRole("button", { name: "Применить", exact: true }).click();
   await expect.poll(() => catalog(stand.url, "corp.local")).toEqual({ port: 389, ssl: false, hasPassword: true });
 });

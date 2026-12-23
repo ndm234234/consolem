@@ -695,6 +695,8 @@
     // Ключи 2FA (0.98.0): id пользователя → ключ Base32. Отдельно от db.access: ни снимок прав, ни список пользователей,
     // ни аудит их не видят, наружу — только признак twoFactorEnabled. Ключи набора — stand.twoFactorKeys
     let twoFactorKeys = new Map();
+    // Ключи, которые выдал POST /access/two-factor/secret (0.109.0): ключ → {userId, until}
+    let twoFactorIssued = new Map();
     const seq = {};
     let ops = new Map();
     // Стопки повтора — своя у каждого пользователя (с 0.51.0): логин → отменённые операции, последняя отменённая — в конце
@@ -751,6 +753,7 @@
       db.passMisses = db.passMisses || {};
       db.accessKeys = db.accessKeys || [];
       db.stand = db.stand || {};
+      twoFactorIssued = new Map();
       twoFactorKeys = new Map(db.access.users.map((u) => [u.id, (db.stand.twoFactorKeys || {})[u.id]]).filter(([, key]) => key));
       delete db.stand.twoFactorKeys;
       // Склад — из units набора; старые разделы, если набор их принёс (fixturePatch тестов старых путей), заменяют объекты
@@ -3403,9 +3406,11 @@
       const mine = (a) => (a.users.find((u) => u.id === me) || {}).twoFactorRule || null;
       if (was.users.some((u) => u.id === me) && next.users.some((u) => u.id === me) && mine(was) !== mine(next))
         return problem(403, "PERMISSION_DENIED", "Своё требование 2FA менять нельзя", { field: "twoFactorRule", params: { id: me } });
+      // Администратор снимает обязательную себе 2FA (0.109.0): он и так меняет политику и роли.
+      // Встроенного пользователя не удаляет и «Администратора» с него не снимает и он (0.109.0); остальным раньше — 403
+      if (holdsAdmin(was, me)) return builtinUserProblem(was, next);
       if (twoFactorNeeded(was, me) && next.users.some((u) => u.id === me) && !twoFactorNeeded(next, me))
         return problem(403, "PERMISSION_DENIED", "Снять обязательную себе 2FA нельзя", { field: "twoFactorRequired", params: { id: me } });
-      if (holdsAdmin(was, me)) return null;
       // Пароль каталога — учётные данные чужой системы: его задаёт только администратор, в каком бы пакете он ни пришёл
       if (catalogPasswords.size) return problem(403, "PERMISSION_DENIED", "Пароль каталога задаёт только администратор", { field: "password", params: { id: [...catalogPasswords][0] } });
       const byId = (list) => new Map(list.map((x) => [x.id, x]));
@@ -3421,18 +3426,34 @@
       // Подключение и поиск каталога, через который входит администратор (0.96.0), меняет только администратор: иначе сменили бы адрес
       // и вошли под ним со своего сервера. Имя, расписание и роли новых пользователей — как раньше
       const entry = (c) => CATALOG_ENTRY.map((k) => c[k] || null);
+      // Подключение и поиск любого каталога (0.109.0) — тоже только администратор: иначе в пакет с правкой пользователя клали бы
+      // и адрес каталога. Новый каталог задаёт подключение, удаление его не меняет
+      const reconnected = next.catalogs.find((c) => !wc.has(c.id) || !sameJson(entry(wc.get(c.id)), entry(c)));
+      if (reconnected) return problem(403, "PERMISSION_DENIED", "Подключение и поиск каталога меняет только администратор", { field: "catalogs", params: { id: reconnected.id } });
       const adminVia = catalogUsersOn() && was.catalogs.find((c) => !(nc.has(c.id) && sameJson(entry(c), entry(nc.get(c.id)))) && was.users.some((u) => u.catalogId === c.id && holdsAdmin(was, u.id)));
       if (adminVia) return problem(403, "PERMISSION_DENIED", "Подключение каталога, через который входит администратор, меняет только администратор", { field: "catalogs", params: { id: adminVia.id } });
       // Удалить и записать снова без изменений — тоже правка, если стирает ключ 2FA: иначе её снял бы кто угодно
       const userChanged = (id) => passwords.has(id) || unkeyed.has(id) || !wu.has(id) || !nu.has(id) || !sameJson(bare(wu.get(id)), bare(nu.get(id)));
       const groupChanged = (id) => !wg.has(id) || !ng.has(id) || !sameJson(wg.get(id), ng.get(id));
       const roleChanged = (id) => !wr.has(id) || !nr.has(id) || !sameJson(wr.get(id), nr.get(id));
-      const users = [...new Set([...wu.keys(), ...nu.keys()])].filter(userChanged);
+      // Свой пароль (0.109.0) меняет каждый, с текущим паролем (его проверка — раньше, 422): запись, где у себя изменился
+      // только пароль (и снятый им признак смены), правкой прав не считается
+      const pwdChange = db.reference.capabilities.features.includes("accessPasswordChange");
+      const plainOf = (u) => { const c = bare(u); delete c.mustChangePassword; return c; };
+      const ownPassword = (id) => pwdChange && id === me && passwords.has(id) && !unkeyed.has(id) && wu.has(id) && nu.has(id) && sameJson(plainOf(wu.get(id)), plainOf(nu.get(id)));
+      const users = [...new Set([...wu.keys(), ...nu.keys()])].filter(userChanged).filter((id) => !ownPassword(id));
       const groups = [...new Set([...wg.keys(), ...ng.keys()])].filter(groupChanged);
       const roles = [...new Set([...wr.keys(), ...nr.keys()])].filter(roleChanged);
       if (!users.length && !groups.length && !roles.length && !sameJson(was.catalogs, next.catalogs)) return problem(403, "PERMISSION_DENIED", "Нет права менять права");
       if (!users.length && !groups.length && !roles.length) return null;
       if (!managesUsers(was, me)) return problem(403, "PERMISSION_DENIED", "Нет права менять права");
+      // Уровень DEV (0.109.0): только права чужих ролей на папки и объекты (folderAccess, objectAccess)
+      if (myRights().ur === "DEV") {
+        const held = new Set(myRoleIds());
+        const only = (id) => wr.has(id) && nr.has(id) && !held.has(id) && sameJson(Object.assign({}, wr.get(id), { folderAccess: null, objectAccess: null }), Object.assign({}, nr.get(id), { folderAccess: null, objectAccess: null }));
+        const bad = users.length ? "users" : groups.length ? "groups" : !sameJson(was.catalogs, next.catalogs) ? "catalogs" : roles.find((id) => !only(id)) ? "roles" : null;
+        if (bad) return problem(403, "PERMISSION_DENIED", "С уровнем DEV меняют только права чужих ролей на папки и объекты", { field: bad, params: { ur: "DEV" } });
+      }
       const deny = () => problem(403, "PERMISSION_DENIED", "Менять администратора может только администратор");
       if (users.some((id) => holdsAdmin(was, id) || holdsAdmin(next, id))) return deny();
       const unr = new Set(next.roles.filter((r) => r.global.unr).map((r) => r.id));
@@ -3444,6 +3465,14 @@
       const asks = (r) => !!r && !!r.twoFactorRequired;
       const adminHolds = (id) => [was, next].some((a) => [...holdersOf(a, id)].some((u) => holdsAdmin(was, u) || holdsAdmin(next, u)));
       if (roles.some((id) => asks(wr.get(id)) !== asks(nr.get(id)) && adminHolds(id))) return deny();
+      return builtinUserProblem(was, next);
+    }
+    // Встроенный пользователь (0.109.0): не удаляется, «Администратор» с него не снимается — 409 BUILTIN, как у встроенной роли
+    function builtinUserProblem(was, next) {
+      const u = was.users.find((x) => x.builtin);
+      if (!u) return null;
+      if (!next.users.some((x) => x.id === u.id)) return problem(409, "BUILTIN", "Встроенного пользователя удалить нельзя", { params: { id: u.id } });
+      if (holdsAdmin(was, u.id) && !holdsAdmin(next, u.id)) return problem(409, "BUILTIN", "Со встроенного пользователя роль «Администратор» не снимают", { field: "roleIds", params: { id: u.id } });
       return null;
     }
     // «Администратора» не назначить тому, чей последний пароль задал не он сам и не администратор
@@ -3502,7 +3531,8 @@
     const twoFactorOn = () => caps().operations.includes("enableTwoFactor");
     function twoFactorRefused(ids) {
       const a = db.access, admin = holdsAdmin(a, me);
-      const alien = admin || managesUsers(a, me) ? undefined : ids.find((id) => id !== me);
+      // Уровень DEV чужую 2FA не меняет (0.109.0)
+      const alien = admin || (managesUsers(a, me) && myRights().ur !== "DEV") ? undefined : ids.find((id) => id !== me);
       if (alien !== undefined) return problem(403, "PERMISSION_DENIED", "Менять 2FA другого пользователя может администратор или тот, кто управляет пользователями", { params: { id: alien } });
       const strong = admin ? undefined : ids.find((id) => holdsAdmin(a, id));
       return strong === undefined ? null : problem(403, "PERMISSION_DENIED", "Менять администратора может только администратор", { params: { id: strong } });
@@ -3532,18 +3562,25 @@
       const about = [changed.map((u) => u.name).join(", "), failed.length ? `не удалось: ${failed.join(", ")}` : ""].filter(Boolean).join("; ");
       return { status: 200, body: { results }, headers: { ETag: etag(a) }, about };
     }
+    // Выданные ключи (0.109.0): ключ включают только тот, что выдал POST /access/two-factor/secret этому пользователю,
+    // пока не прошёл срок; включили — ключ больше не выдан
+    const TWO_FACTOR_ISSUED_SEC = 900;
     function twoFactorEnable(x) {
       if (twoFactorKeys.has(x.userId)) return "alreadyEnabled";
+      const issued = twoFactorIssued.get(x.secret);
       const key = unbase32(x.secret);
-      if (!key) return "failed";
+      if (!key || !issued || issued.userId !== x.userId || issued.until < now()) return "failed";
+      // Себе — только с кодом (0.109.0): иначе включили бы ключ, которого нет в приложении
+      if (x.code === undefined && x.userId === me) return "wrongCode";
       if (x.code !== undefined && !totpFits(key, x.code, now())) return "wrongCode";
       twoFactorKeys.set(x.userId, x.secret);
+      twoFactorIssued.delete(x.secret);
       return "ok";
     }
     function twoFactorDisable(x) {
       const secret = twoFactorKeys.get(x.userId);
       if (!secret) return "notEnabled";
-      const free = holdsAdmin(db.access, me) || managesUsers(db.access, me);
+      const free = holdsAdmin(db.access, me) || (managesUsers(db.access, me) && myRights().ur !== "DEV");
       if (!free && !(x.code !== undefined && totpFits(unbase32(secret), x.code, now()))) return "wrongCode";
       twoFactorKeys.delete(x.userId);
       return "ok";
@@ -4187,7 +4224,8 @@
         send("entity.changed", { kind: "access", version: db.access.version });
         fired.push({ kind: "catalog", id: cid });
       });
-      db.access.catalogs.filter((c) => syncByPeriod(c) && !syncing.has(c.id) && Date.parse(c.nextSyncAt) <= now()).forEach((c) => {
+      // Каталог сверх лицензии по расписанию тоже не синхронизируется (0.109.0)
+      db.access.catalogs.filter((c, i) => syncByPeriod(c) && !syncing.has(c.id) && Date.parse(c.nextSyncAt) <= now() && !ldapLicenseProblem(i + 1)).forEach((c) => {
         c.nextSyncAt = nextSync(c);
         startSync(c, null, null);
       });
@@ -4807,6 +4845,18 @@
     // Что стенд «прочёл» из ключа: серийный номер с DEMO — демо на 30 дней, иначе professional на год; 32 камеры и 4 точки СКУД.
     // Номер с начала FREE- или файл ключа с имени free… (0.60.0) — бесплатная версия: edition free, без срока, 16 камер, без СКУД
     // Каталоги LDAP (0.92.0): бесплатная версия их не даёт (total 0), остальные — без предела
+    // Сколько каталогов даёт лицензия (0.109.0): сумма ключей, null у одного ключа — без предела; строки ldap нет — без предела
+    function ldapTotal() {
+      const rows = db.licenseKeys && db.licenseKeys.length ? db.licenseKeys.flatMap((k) => k.features.filter((f) => f.code === "ldap")) : (db.licenses || []).filter((x) => x.kind === "ldap");
+      if (!rows.length || rows.some((x) => x.total == null)) return null;
+      return rows.reduce((n, x) => n + x.total, 0);
+    }
+    // Каталог сверх лицензии (0.109.0): новый не создаётся, сверх числа по порядку списка не синхронизируется — 409 LICENSE_EXCEEDED
+    function ldapLicenseProblem(count, field, id) {
+      const total = ldapTotal();
+      if (total == null || count <= total) return null;
+      return problem(409, "LICENSE_EXCEEDED", "Лицензия не даёт столько каталогов", Object.assign({ params: Object.assign({ kind: "ldap", used: db.access.catalogs.length, total }, id ? { id } : {}) }, field ? { field } : {}));
+    }
     const licLdap = (total) => ({ code: "ldap", label: { key: "license.ldap", text: "Каталоги LDAP", lang: "ru" }, total, domains: [] });
     function keyRead(serial) {
       if (/^(FREE-|FILE-FREE)/i.test(serial)) return { product: "free", edition: "free", expiresAt: null, state: "active", stateText: null,
@@ -4999,8 +5049,8 @@
       });
       return out;
     }
-    /* Права вошедшего (0.97.0): GET /me → rights и Unit.denied. Они только называют запрет: запрос, который сервер
-       принимал раньше, он принимает и теперь */
+    /* Права вошедшего (0.97.0): GET /me → rights и Unit.denied. С 0.109.0 запрет — и отказ: правка, удаление, перенос,
+       папки и создание, которые denied называет, — 403 PERMISSION_DENIED (denialErr) */
     const UR = ["NO", "DEV", "ALL"];
     // Действующие роли вошедшего: считаются один раз на запрос, иначе список объектов искал бы их заново на каждом
     let mineNow = null;
@@ -5063,23 +5113,34 @@
     }
     // Уровень, который профиль вида требует на сам объект сверх функции (хук setupNeed: объект СКУД — CONF класса acfa), или null
     const setupNeedOf = (u, feature) => hooksOf(u.kind).map((h) => h.setupNeed && h.setupNeed(u, feature, pctx)).find(Boolean) || null;
+    const named = (need) => ({ class: need.cls, level: need.level });
+    // Чего не хватает для функции feature на объекте u: {feature}, {right}, {} (только администратор) или null — хватает.
+    // Функция действует вместе с уровнем той же роли: функция одной роли и уровень другой права не дают.
+    // fresh — объект ещё не создан: судят функция и уровень камеры, на которой он встанет, без уровня самого объекта
+    function lackOf(u, feature, fresh) {
+      if (feature === null) return {};
+      const roles = mine().roles.filter((r) => r.global.feat.includes(feature));
+      if (!roles.length) return { feature };
+      const need = cameraNeed(feature), camera = need && cameraOver(u);
+      if (camera && !roles.some((r) => engine.roleAllows(r.id, camera.uid, need))) return { right: named(need) };
+      if (fresh) return null;
+      // Камера дала право (или камеры нет) — уровень, которого требует профиль объекта (с профиля vms.acs/1 1.4)
+      const own = setupNeedOf(u, feature);
+      return own && !roles.some((r) => engine.roleAllows(r.id, u.uid, own)) ? { right: named(own) } : null;
+    }
+    // Функция вида, которой настраивают его объекты: списки лиц и номеров — «Распознавание», если она есть в справочнике (0.109.0)
+    function kindFeature(kind) {
+      const f = setupFeature(kind);
+      // Список лиц или номеров — вид с записями и их числом (entries, entryCount), как у счёта записей в unitView
+      const list = !!((((kinds.get(kind) || {}).schema || {}).properties || {}).entryCount);
+      return list && f === "DEVICES_SETUP" && ((db.reference.access || {}).features || []).includes("REALTIME_RECOGNITION_SETUP") ? "REALTIME_RECOGNITION_SETUP" : f;
+    }
     function deniedOf(u) {
       if (!kinds.get(u.kind) || mine().admin) return [];
       const is = (p) => !!kinds.profileOf(u.kind, p);
-      const having = (f) => mine().roles.filter((r) => r.global.feat.includes(f));
-      const can = deniable(u.kind), named = (need) => ({ class: need.cls, level: need.level }), out = [];
-      // Функция действует вместе с уровнем той же роли: функция одной роли и уровень другой права не дают
-      const lack = (feature) => {
-        if (feature === null) return {};
-        const roles = having(feature);
-        if (!roles.length) return { feature };
-        const need = cameraNeed(feature), camera = need && cameraOver(u);
-        if (camera && !roles.some((r) => engine.roleAllows(r.id, camera.uid, need))) return { right: named(need) };
-        // Камера дала право (или камеры нет) — уровень, которого требует профиль объекта (с профиля vms.acs/1 1.4)
-        const own = setupNeedOf(u, feature);
-        return own && !roles.some((r) => engine.roleAllows(r.id, u.uid, own)) ? { right: named(own) } : null;
-      };
-      const lacks = lack(setupFeature(u.kind));
+      const can = deniable(u.kind), out = [];
+      const lack = (feature) => lackOf(u, feature, false);
+      const lacks = lack(kindFeature(u.kind));
       // Состав домена: серверы и сами домены — своя функция
       const ofDomain = is("vms.server/1") || is("core.domain/1");
       const structure = ofDomain ? lack("DOMAIN_MANAGING_OPS") : lacks;
@@ -5097,6 +5158,32 @@
         if (!judged.get(key)) out.push({ ability: `action:${id}`, right: named(need) });
       });
       return out;
+    }
+    // Запрет → ошибка строки: 403 PERMISSION_DENIED, params — feature или right, как в UnitDenial; нет обоих — только администратор
+    const denialToErr = (d, field) => Object.assign(err("PERMISSION_DENIED", field, Object.assign({ ability: d.ability }, d.feature ? { feature: d.feature } : {}, d.right ? { right: clone(d.right) } : {})), { status: 403 });
+    // Что правка меняет: имя и свойства, значение которых другое (то же значение — не правка)
+    function editTouched(u, patch) {
+      const out = [];
+      if (patch.name !== undefined && patch.name !== u.name) out.push("name");
+      Object.keys(patch.properties || {}).forEach((k) => !sameJson(patch.properties[k], props(u)[k]) && out.push(k));
+      return out;
+    }
+    // С 0.109.0: запрет из Unit.denied — отказ. ability — edit, delete, move, folders; у edit судится только то, что правка меняет
+    function denialErr(u, ability, patch) {
+      if (!kinds.get(u.kind) || mine().admin) return null;
+      const touched = ability === "edit" ? editTouched(u, patch || {}) : null;
+      if (touched && !touched.length) return null;
+      if (ability === "folders" && patch && sameJson([...new Set(patch.folders || [])].sort(), [...new Set(u.folders || [])].sort())) return null;
+      const hit = deniedOf(u).filter((d) => d.ability === ability).find((d) => !touched || (d.fields ? touched.some((k) => d.fields.includes(k)) : !d.except || touched.some((k) => !d.except.includes(k))));
+      if (!hit) return null;
+      const field = ability === "edit" ? (touched[0] === "name" ? "/name" : `/properties/${esc(touched.find((k) => k !== "name"))}`) : ability === "folders" ? "/folders" : ability === "move" ? "/parentId" : undefined;
+      return denialToErr(hit, field);
+    }
+    // Создание: судит функция вида и уровень камеры, на которой объект встанет; папку создаёт администратор
+    function createDenialErr(spec, parent) {
+      if (!kinds.get(spec.kind) || mine().admin) return null;
+      const lack = lackOf({ uid: null, kind: spec.kind, parentId: parent ? parent.uid : null }, kindFeature(spec.kind), true);
+      return lack ? denialToErr(Object.assign({ ability: "create" }, lack), "/kind") : null;
     }
     // Объект в ответе: значений секретов (writeOnly) нет — только secrets[имя] = true. Вид без описания — свойства как есть.
     // Наследуемые свойства (x-inherit) — со значением, откуда оно, — в inherited
@@ -5400,6 +5487,8 @@
     // Первая ошибка — в code/field/params, все — в errors. Статус — заданный, у ошибки хука — её (409 NAME_TAKEN…), иначе 422
     function errsProblem(errs, message, status) {
       const [first] = errs;
+      // Запрет из Unit.denied (0.109.0) — свой текст: «не подходит под описание» вводил бы в заблуждение
+      if (first.code === "PERMISSION_DENIED") message = first.params && first.params.feature ? `Нужна функция роли ${first.params.feature}` : first.params && first.params.right ? `Нужен уровень ${first.params.right.level} класса ${first.params.right.class}` : "Это делает только администратор";
       return problem(status || first.status || 422, first.code, message, Object.assign(first.field !== undefined ? { field: first.field } : {}, first.params ? { params: clone(first.params) } : {}, { errors: errs.map(errOut) }));
     }
     const kindErrs = (kind, at) => (coreKind(kind) ? [] : [err("NOT_SUPPORTED", `${at || ""}/kind`, { kind })]);
@@ -5494,6 +5583,8 @@
       if (!capOf(u.kind, "folders")) return [err("NOT_SUPPORTED", "/folders", { capability: "folders" })];
       const errs = foldersErrs(u.kind, u.domainId, folders, "");
       if (errs.length) return errs;
+      const denied = denialErr(u, "folders", { folders });
+      if (denied) return [denied];
       const was = u.folders || [];
       const bad = hFolder.memberProblem(u, folders.filter((f) => !was.includes(f)).concat(was.filter((f) => !folders.includes(f))), pctx);
       return bad ? [hookErr(bad, "", undefined, u.kind)] : [];
@@ -5520,6 +5611,9 @@
     function unitPatchErrs(u, patch) {
       const out = membersOnly(u, patch) ? [] : kindErrs(u.kind);
       if (out.length) return out;
+      // С 0.109.0: запрет из Unit.denied — отказ 403 (судится только то, что правка меняет)
+      const denied = denialErr(u, "edit", patch);
+      if (denied) return [denied];
       if (patch.name !== undefined && patch.name !== u.name) {
         if (!String(patch.name).trim()) return [err("NAME_REQUIRED", "/name")];
         if (!capOf(u.kind, "rename")) return [err("NOT_SUPPORTED", "/name", { capability: "rename" })];
@@ -5669,6 +5763,11 @@
       // create снят с вида — отдельно его не заводят, но первый том (vms.volume/1 в children нового хранилища, createParents пуст) идёт его дочерней строкой
       if (!capOf(spec.kind, "create") && !(withParent && kinds.profileOf(spec.kind, "vms.volume/1"))) return [err("NOT_SUPPORTED", `${at}/kind`, { kind: spec.kind, capability: "create" })];
       if (!withParent && !(k.createParents || []).includes(pk)) return [(k.parents || []).includes(pk) ? err("NOT_SUPPORTED", `${at}/kind`, { kind: spec.kind, parentKind: pk }) : err("PARENT_MISMATCH", `${at}/parentId`, { kind: spec.kind, parentKind: pk })];
+      // С 0.109.0: создание судит функция вида (дочерние строки нового родителя — вместе с ним)
+      if (!(par && par.fresh)) {
+        const denied = createDenialErr(spec, par);
+        if (denied) return [Object.assign(denied, { field: `${at}/kind` })];
+      }
       // Домен — сам себе корень: domainId у него нет
       const selfRoot = isArea(spec.kind);
       const domainId = selfRoot ? null : par ? par.domainId : spec.domainId;
@@ -5920,6 +6019,8 @@
       const out = kindErrs(u.kind);
       if (out.length) return out;
       if (!capOf(u.kind, "delete")) return [err("NOT_SUPPORTED", "/kind", { kind: u.kind, capability: "delete" })];
+      const denied = denialErr(u, "delete");
+      if (denied) return [denied];
       const locked = lockedProblem(unitSubtree(u).map((x) => x.uid), heldNow || held);
       if (locked) return [Object.assign(err("BUSY", undefined, locked.body.params), { status: 409 })];
       // С 0.85.0: на объект (или его потомка) ссылаются свойством с x-ref onDelete: refuse — удалить нельзя, кто держит — в usedBy
@@ -5942,6 +6043,8 @@
       const out = kindErrs(u.kind);
       if (out.length) return out;
       if (!capOf(u.kind, "move")) return [err("NOT_SUPPORTED", "/parentId", { capability: "move" })];
+      const denied = denialErr(u, "move");
+      if (denied) return [denied];
       if (hookOf(u.kind, "move")) {
         const bad = hooksProblem(u.kind, "beforeMove", [u, parentId == null ? null : parentId, params || {}]);
         return bad ? [hookErr(bad, "", "/params/", u.kind)] : [];
@@ -7644,6 +7747,9 @@
           if (why) return why;
           const unlinked = catalogUsersProblem(a, next);
           if (unlinked) return unlinked;
+          const born = next.catalogs.find((c) => !a.catalogs.some((x) => x.id === c.id));
+          const overLicense = born && ldapLicenseProblem(next.catalogs.length, "catalogs", born.id);
+          if (overLicense) return overLicense;
           if (catalogPasswords.size && !db.reference.capabilities.features.includes("accessCatalogPassword"))
             return problem(422, "NOT_SUPPORTED", "Система этого не поддерживает: пароль каталога", { field: "password", params: { id: [...catalogPasswords][0] } });
           if (!db.reference.capabilities.features.includes("accessCatalogSearch")) for (const c of next.catalogs) {
@@ -7672,22 +7778,35 @@
             if (u.catalogId) return problem(422, "VALIDATION_FAILED", "Пароль хранится в каталоге", { field: "password", params: { id } });
             // Текущий пароль (0.93.0) — только у себя. Стенд знает пароли, заданные после загрузки набора: прежние он принимает любые
             const known = (pwdUsed.get(id) || [])[0];
+            // Свой пароль — только с текущим (0.109.0), если пароль уже есть
+            const had = (a.users.find((x) => x.id === id) || {}).hasPassword !== false;
+            if (id === me && had && !oldPasswords.has(id) && db.reference.capabilities.features.includes("accessPasswordChange"))
+              return problem(422, "VALIDATION_FAILED", "Нужен текущий пароль", { field: "oldPassword", params: { id, reason: "required" } });
             if (id === me && oldPasswords.has(id) && known != null && oldPasswords.get(id) !== known)
               return problem(422, "VALIDATION_FAILED", "Текущий пароль неверный", { field: "oldPassword", params: { id, reason: "wrong" } });
             const weak = policyProblem(u, pwd);
             if (weak) return weak;
             if (keep && (pwdUsed.get(id) || []).slice(0, keep).includes(pwd)) return problem(422, "PASSWORD_POLICY", "Этот пароль уже был недавно", { field: "password", params: { id, reason: "history" } });
           }
-          if (body.dryRun) return { status: 200, body: { applied: false, access: null }, headers: { ETag: etag(a) } };
           // Повтор на кластеры без изменений записей: версия снимка не меняется, меняется расхождение
           const again = body.retryClusters || [];
           // Удалённый пользователь теряет ключ 2FA, даже если этот же пакет записал его снова
           const unkeyed = new Set(body.changes.filter((c) => c.kind === "user" && c.op === "delete" && twoFactorKeys.has(c.id)).map((c) => c.id));
+          // Права — и у dryRun (0.109.0): проверка не отвечает 200 тому, кто сохранить не сможет
           const refused = applierProblem(a, next, passwords, catalogPasswords, unkeyed) || passwordProblem(a, next, passwords);
           if (refused) return refused;
+          // Сменили адрес, порт, защиту или учётную запись каталога с сохранённым паролем — пароль заново (0.109.0): иначе
+          // синхронизация отправила бы его на новый сервер. Правило — как у testCatalog
+          if (db.reference.capabilities.features.includes("accessCatalogPassword")) for (const c of next.catalogs) {
+            const was = a.catalogs.find((x) => x.id === c.id);
+            if (was && was.hasPassword && !catalogPasswords.has(c.id) && ["host", "port", "ssl", "bindDn"].some((k) => !sameJson(was[k] == null ? null : was[k], c[k] == null ? null : c[k])))
+              return problem(422, "VALIDATION_FAILED", "Адрес каталога сменился: введите пароль снова", { field: "password", params: { id: c.id, reason: "required" } });
+          }
           const admin = holdsAdmin(a, me);
-          // Повторяет тот, кто применяет права: администратор или управляющий людьми (0.94.0)
+          // Повторяет тот, кто применяет права: администратор или управляющий людьми (0.94.0); раздачу на кластеры — тоже (0.109.0)
           if ((body.retryObjects || []).length && !admin && !managesUsers(a, me)) return problem(403, "PERMISSION_DENIED", "Нет права повторять запись прав", { field: "retryObjects" });
+          if (again.length && !admin && !managesUsers(a, me)) return problem(403, "PERMISSION_DENIED", "Нет права повторять раздачу прав", { field: "retryClusters" });
+          if (body.dryRun) return { status: 200, body: { applied: false, access: null }, headers: { ETag: etag(a) } };
           // Доставлять нужно то, что изменилось, и то, что уже ждёт: пустая правка права не пишет
           const waiting = failedObjects();
           const waits = (roleId, objectId) => waiting.some((f) => f.roleId === roleId && f.objectId === objectId);
@@ -7737,7 +7856,17 @@
           const P = accessPolicy();
           const bad = precondition(P, headers);
           if (bad) return bad;
-          if (!holdsAdmin(db.access, me) && !managesUsers(db.access, me)) return problem(403, "PERMISSION_DENIED", "Нет права менять политику паролей и входа");
+          const boss = holdsAdmin(db.access, me);
+          if (!boss && !managesUsers(db.access, me)) return problem(403, "PERMISSION_DENIED", "Нет права менять политику паролей и входа");
+          if (!boss && myRights().ur === "DEV") return problem(403, "PERMISSION_DENIED", "С уровнем DEV политику не меняют", { params: { ur: "DEV" } });
+          // Снять обязательную себе 2FA политикой нельзя, как и ролью (0.109.0); администратору можно
+          if (!boss && twoFactorNeeded(db.access, me)) {
+            const was = db.accessPolicy;
+            db.accessPolicy = Object.assign({}, P, clone(body), "twoFactor" in body && !("twoFactorAll" in body) ? { twoFactorAll: false } : {});
+            const still = twoFactorNeeded(db.access, me);
+            db.accessPolicy = was;
+            if (!still) return problem(403, "PERMISSION_DENIED", "Снять обязательную себе 2FA нельзя", { field: "twoFactor", params: { id: me } });
+          }
           const seen = new Set();
           for (const [i, r] of (body.clientIpAllow || []).entries()) {
             const k = `${r.address}/${r.prefix}`;
@@ -7805,10 +7934,22 @@
       [
         "POST",
         "/access/two-factor/secret",
-        (p, q, body) => twoFactorRefused([body.userId]) || (db.access.users.some((u) => u.id === body.userId) ? { status: 200, body: { secret: base32(randomBytes(20)) } } : notFound("Пользователь")),
+        (p, q, body) => {
+          const bad = twoFactorRefused([body.userId]);
+          if (bad) return bad;
+          if (!db.access.users.some((u) => u.id === body.userId)) return notFound("Пользователь");
+          const secret = base32(randomBytes(20));
+          twoFactorIssued.set(secret, { userId: body.userId, until: now() + TWO_FACTOR_ISSUED_SEC * 1000 });
+          return { status: 200, body: { secret } };
+        },
       ],
       ["POST", "/access/two-factor/enable", (p, q, body) => twoFactorChange(body.assignments, "включена 2FA у пользователя", twoFactorEnable)],
-      ["POST", "/access/two-factor/disable", (p, q, body) => twoFactorChange(body.assignments, "выключена 2FA у пользователя", twoFactorDisable)],
+      ["POST", "/access/two-factor/disable", (p, q, body) => {
+        // Выключить себе обязательную 2FA нельзя (0.109.0); администратору можно
+        if (!holdsAdmin(db.access, me) && (body.assignments || []).some((x) => x.userId === me) && twoFactorNeeded(db.access, me))
+          return problem(403, "PERMISSION_DENIED", "Выключить обязательную себе 2FA нельзя", { params: { id: me } });
+        return twoFactorChange(body.assignments, "выключена 2FA у пользователя", twoFactorDisable);
+      }],
       // Проверка подключения (0.92.0). Встроенный сервер к каталогу не подключается: итог — по введённым данным, чтобы
       // показать каждую причину. Адрес на .invalid — host; порт 636 без защиты или 389 с ней — tls; в пароле есть wrong —
       // credentials; в baseDn нет DC= или O= — baseDn. Пароль не хранится и в журнал не попадает
@@ -7836,6 +7977,8 @@
           // С 0.96.0 каталог целиком создаёт и удаляет людей: его запускает тот, кто ими управляет
           if (!body.groupId && catalogUsersOn() && !holdsAdmin(db.access, me) && !managesUsers(db.access, me)) return problem(403, "PERMISSION_DENIED", "Синхронизировать каталог может администратор или тот, кто управляет пользователями");
           if (syncing.has(c.id)) return problem(409, "BUSY", "Синхронизация уже идёт");
+          const over = ldapLicenseProblem(db.access.catalogs.indexOf(c) + 1);
+          if (over) return over;
           startSync(c, body.groupId, me);
           return { status: 202, body: clone(c) };
         },
@@ -7962,9 +8105,9 @@
           if (!r) return notFound("Правило");
           const denied = ruleRunProblem(r);
           if (denied) return denied;
-          const out = engine.undeclared(r, db.reference);
-          // Сценарий задачи запускает только корневая работа (с 0.85.0)
-          const why = !r.enabled ? { code: "off" } : r.start === "work" ? { code: "rule.needsWork", params: {} } : out ? out.issue : engine.issue(r);
+          // Сценарий задачи запускает только корневая работа (с 0.85.0); правило, которое не проходит проверку (refused, с 0.109.0
+          // и rule.crossDomain), не запускают и вручную
+          const why = !r.enabled ? { code: "off" } : r.start === "work" ? { code: "rule.needsWork", params: {} } : engine.refusal(r, db.reference);
           if (why) return problem(409, "NOT_RUNNABLE", "Правило сейчас не запустить", { params: { reason: why } });
           return { status: 201, body: clone(ruleStart(r, { via: "manual" })) };
         },
@@ -7998,7 +8141,7 @@
           if (!r || !f) return notFound(r ? "Запуск" : "Правило");
           const denied = ruleRunProblem(r);
           if (denied) return denied;
-          const why = !r.enabled ? { code: "off" } : r.logOnly ? { code: "logOnly" } : engine.issue(r);
+          const why = !r.enabled ? { code: "off" } : r.logOnly ? { code: "logOnly" } : engine.refusal(r, db.reference);
           if (why) return problem(409, "NOT_RUNNABLE", "Правило сейчас не запустить", { params: { reason: why } });
           if (!f.steps.some(engine.retryable)) return problem(409, "NOT_RUNNABLE", "В запуске нет невыполненных шагов", { params: { reason: { code: "nothing" } } });
           const rec = storeFire(engine.retry(r, f, now()));
