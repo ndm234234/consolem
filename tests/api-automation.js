@@ -1731,7 +1731,7 @@
     assert.eq(await fired(), [1, 1, 0], "файл изменён");
     assert.status(await unitEvent(env, srv.uid, "integrity.violation", { reason: "fileNotFound", path: "/opt/a.so" }), 200);
     assert.eq(await fired(), [2, 1, 1], "файл отсутствует");
-  }, { needs: ["createRule", "kind:server"], layer: "profile:vms.server/1", since: "1.11" });
+  }, { needs: ["createRule", "kind:server", "ruleEvent:server.integrity.violation", "testEvent", "listRuleFires"], layer: "profile:vms.server/1", since: "1.11" });
 
   // Пункт D6: «вне диапазона» — ключ outside: true в диапазоне (0.71.0, признак matchOutside)
   const srvUnit = () => (FX.units || []).find((x) => x.kind === "server");

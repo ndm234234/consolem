@@ -393,6 +393,12 @@
         const at = n.indexOf(".", 10), k = KINDS && KINDS.items.find((i) => i.kind === n.slice(10, at));
         return !k || !(k.events || []).some((e) => e.id === n.slice(at + 1) && e.rule !== false);
       }
+      // kindEvent:<вид>.<событие> — событие объявлено у вида (UnitKind.events), в том числе только для журнала (rule: false):
+      // система, которая событие не шлёт и не объявила, — SKIP (запрос ngp 113217Z)
+      if (n.startsWith("kindEvent:")) {
+        const at = n.indexOf(".", 10), k = KINDS && KINDS.items.find((i) => i.kind === n.slice(10, at));
+        return !k || !(k.events || []).some((e) => e.id === n.slice(at + 1));
+      }
       // ruleFeature:<имя> — логику правила объявила система (GET /reference → ruleFeatures): диапазон в match (matchRange, с 0.58.0)
       if (n.startsWith("ruleFeature:")) return !REF || !(REF.ruleFeatures || []).includes(n.slice(12));
       // section:<id> — раздел приложения объявила система (capabilities.sections): без объявления тест пропускается

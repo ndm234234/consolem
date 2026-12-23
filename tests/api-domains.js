@@ -246,10 +246,17 @@
       if (x.state === "trusted") assert.eq([x.files || [], x.manifest ?? "trusted"], [[], "trusted"], `${s.name}: в порядке — нарушений нет`);
       if (x.state === "compromised") assert.ok((x.files || []).length > 0 || (x.manifest ?? "trusted") !== "trusted", `${s.name}: нарушена — названа причина`);
     }
+    // Правка, которую система принимает: метки, а если они только для чтения — имя (запрос ngp 113217Z, п. 4); нет обеих — без этой части
     const [s, x] = all[0];
-    const res = await env.call("PATCH", U(s.uid), { properties: { labels: ["целостность"] } }, v(s));
+    const desc = await env.ok("GET", `/kinds/${s.kind}`);
+    const labels = (((desc.schema || {}).properties || {}).labels || null);
+    const patch = labels && !labels.readOnly ? { properties: { labels: ["целостность"] } }
+      : (desc.capabilities || []).includes("rename") ? { name: `${s.name} (целостность)` } : null;
+    if (!patch) return "у сервера не правятся ни метки, ни имя: часть с правкой пропущена";
+    const res = await env.call("PATCH", U(s.uid), patch, v(s));
     assert.status(res, 200, undefined, "прежняя правка");
     assert.eq(res.body.status.observed.integrity, x, "состояние прежнее");
+    if (patch.name) await env.ok("PATCH", U(s.uid), { name: s.name }, v(res.body));
   }, { needs: ["patchUnit", "implements:vms.server/1"], layer: "profile:vms.server/1", since: "1.11" });
 
   test("Серверы: нарушение целостности в журнале (F305) — событие integrity.violation с причиной и файлом на каждый файл из status.observed.integrity", async () => {
@@ -257,11 +264,14 @@
     const bad = (await env.pages("/units?kind=server&limit=1000")).filter((s) => (((s.status || {}).observed || {}).integrity || {}).state === "compromised");
     if (!bad.length) ApiTest.skip("в системе нет сервера с нарушенной целостностью");
     const REASON = { notFound: "fileNotFound", modified: "fileModified", forbidden: "fileForbidden" };
+    // files необязателен; подписанный список не trusted — своя запись manifestSignature (запрос ngp 113217Z, п. 3)
     for (const s of bad) {
-      const rows = (await env.pages(`/journal?kind=integrity.violation&deviceId=${s.uid}`)).map((e) => [e.fields.path, e.fields.reason]);
-      for (const f of s.status.observed.integrity.files) assert.ok(rows.some(([path, reason]) => path === f.path && reason === REASON[f.error]), `${s.name}: ${f.path} — запись журнала`);
+      const x = s.status.observed.integrity;
+      const rows = (await env.pages(`/journal?kind=integrity.violation&deviceId=${s.uid}`)).map((e) => [(e.fields || {}).path, (e.fields || {}).reason]);
+      for (const f of x.files || []) assert.ok(rows.some(([path, reason]) => path === f.path && reason === REASON[f.error]), `${s.name}: ${f.path} — запись журнала`);
+      if ((x.manifest ?? "trusted") !== "trusted") assert.ok(rows.some(([, reason]) => reason === "manifestSignature"), `${s.name}: список ${x.manifest} — запись manifestSignature`);
     }
-  }, { needs: ["listJournal", "implements:vms.server/1"], layer: "profile:vms.server/1", since: "1.11" });
+  }, { needs: ["listJournal", "feature:journalSearch", "kindEvent:server.integrity.violation", "implements:vms.server/1"], layer: "profile:vms.server/1", since: "1.11" });
 
   // Me.serverId (контракт 0.39.0) — отдельно от ownConfig: система без ownConfig отдаёт сервер сессии (запрос ngp 150535Z, п. 4)
   test("Серверы: Me.serverId — сервер сессии, объект вида server", async () => {
