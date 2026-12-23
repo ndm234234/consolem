@@ -11,10 +11,10 @@ import { Control } from "./Controls";
 import { EXTRAS } from "./extras";
 import { OptionRow } from "./OptionRow";
 import { SETTINGS, type Setting } from "./settings";
-import { isOffline, useDrafted, useDraftedPolicy, usePolicy, useShownDomains } from "./useSettings";
+import { isOffline, useDomainSchema, useDrafted, useDraftedPolicy, usePolicy, useShownDomains } from "./useSettings";
 import { useEditSetting } from "./useEditSetting";
 import { useSettingText } from "./useSettingText";
-import { same, valueOf } from "./values";
+import { same, schemaOf, settingAt, valueOf } from "./values";
 
 const settingOf = (id: string | undefined) => SETTINGS.find((s) => s.id === id);
 
@@ -35,7 +35,10 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
   const read = (d: Unit) => valueOf(setting, drafted(d), policy);
   const isEdited = (d: Unit) => !same(read(d), valueOf(setting, d, saved));
   // Опция-переключатель выключена — значение остаётся, но менять его нельзя
-  const gate = settingOf(setting.needs);
+  const needs = settingOf(setting.needs);
+  const schema = useDomainSchema();
+  // Система такого переключателя не знает — и закрывать нечем
+  const gate = needs && schemaOf(needs, schema) ? needs : undefined;
   const isShut = (d: Unit) => gate !== undefined && valueOf(gate, drafted(d), undefined) !== true;
   const first = online[0];
   const open = online.filter((d) => !isShut(d));
@@ -104,7 +107,7 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
             </span>
             <span className="op-dc">
               <Control
-                setting={setting}
+                setting={settingAt(setting, [d])}
                 value={read(d)}
                 readOnly={closed || isShut(d)}
                 tip={!closed && isShut(d) && gate ? t("opt.needs", { x: t(gate.label) }) : undefined}
@@ -136,7 +139,7 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
     control = (
       <>
         <Control
-          setting={setting}
+          setting={settingAt(setting, all)}
           value={value}
           readOnly={closed || shut}
           tip={tip}

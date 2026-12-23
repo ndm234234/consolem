@@ -52,6 +52,7 @@ import { useQueueFree } from "../form/useQueueFree";
 import { cardFor, planCardFor } from "./cardFor";
 import { CARDS } from "./cards";
 import { PlanTable, type Cut } from "./PlanTable";
+import { planOfStep, refreshSteps } from "./sectionPlans";
 import { Refusals, type FieldRefusal, type Refusal } from "./Refusals";
 import { useClearPlan } from "./useClearPlan";
 import { useGoToRefused } from "./useGoToRefused";
@@ -103,10 +104,13 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
     structuralSharing: false,
     queryFn: async () => {
       if (!(await flushPage())) toast(t("page.noFlush"));
+      if (uid === undefined) await refreshSteps(client);
       const { own, steps } = draftsOf(uid, section?.owners);
       const uids = own.map((d) => d.base.uid);
+      const settling = [...uids, ...steps.filter(planOfStep).map((s) => s.owner)];
       if (isBusy(uids)) return { plan: NO_PLAN, refused: "note.busy" as const };
-      if (anySending(drafts.getState().sending, uids)) return { plan: NO_PLAN, refused: "card.planSettling" as const };
+      if (anySending(drafts.getState().sending, settling))
+        return { plan: NO_PLAN, refused: "card.planSettling" as const };
       const notes = new Set<MessageKey>();
       for (const draft of own) {
         const card = planCardFor(system, draft.base, CARDS);
@@ -154,16 +158,21 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
   const less = sent.filter((u) => shrinkTo(u) !== null);
   // С чужими правками выбирают по свойствам: считаем их, а не строки карточки
   const split = new Set(units.filter((u) => !u.rows.some((r) => r.theirs)).map((u) => u.unit.uid));
-  const size = ({ unit: u, rows }: UnitPlan) => (split.has(u.uid) ? linesOf(u, rows).length : rows.length);
+  const size = ({ unit: u, rows }: UnitPlan) =>
+    section || split.has(u.uid) ? linesOf(u, rows, section !== undefined).length : rows.length;
   const count = (list: readonly UnitPlan[]) => list.reduce((sum, u) => sum + size(u), steps.length);
   const total = count(units);
   const ready = count(sent);
   const unit = useQuery({ ...unitQuery(uid ?? ""), enabled: uid !== undefined }).data;
   const name = unit?.name ?? "";
-  const objects = new Set([...units.map((u) => u.unit.uid), ...steps.map((s) => s.owner)]).size;
+  // Политика входа — не объект: она одна на систему
+  const [shared] = steps.flatMap((s) => planOfStep(s) ?? []);
+  const objects = new Set([...units.map((u) => u.unit.uid), ...steps.filter((s) => !planOfStep(s)).map((s) => s.owner)])
+    .size;
 
-  const jobTitle = section
-    ? t(section.plan.name)
+  const about = section?.plan ?? (objects ? undefined : shared);
+  const jobTitle = about
+    ? t(about.name)
     : uid === undefined
       ? t("plan.objects", { n: objects })
       : t("plan.named", { name });
@@ -173,9 +182,7 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
     // Раздел правит много страниц сразу: отчёт называет каждую правку, а не их число
     const stepsOf = (u: UnitPlan): string[] =>
       section
-        ? split.has(u.unit.uid)
-          ? linesOf(u.unit, u.rows).map(({ row, own }) => own?.label ?? fieldName(u.unit, row.path))
-          : u.rows.map(({ path }) => fieldName(u.unit, path))
+        ? linesOf(u.unit, u.rows, true).map(({ row, own }) => own?.label ?? fieldName(u.unit, row.path))
         : Array.from({ length: size(u) }, () => stepOf(u.unit.name, size(u)));
     return [
       ...items.flatMap((u, item) =>
@@ -189,11 +196,12 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
       ),
       // Шаг после операции — не её шаг: его состояние ведёт очередь
       ...more.map((s, i) => {
-        const at = section?.plan.placeOfStep(s);
+        const plan = planOfStep(s);
+        const at = plan?.placeOfStep(s);
         return {
           uid: s.item.uid,
-          name: at && section ? t(section.plan.shared) : s.label,
-          step: section ? s.label : stepOf(s.label, 1),
+          name: plan ? t(plan.shared) : s.label,
+          step: plan ? s.label : stepOf(s.label, 1),
           ...(at && { system: at }),
           ...(s.late ? { own: { state: "wait" as const } } : { item: items.length + i }),
         };
@@ -233,9 +241,10 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
         n > 0 && t("plan.applied", { n }),
         kept > 0 && t("queue.accepted", { n: kept }),
         first && !stay && t("plan.failed", { name: first.unit.name, reason: problemText(first.error) }),
+        out.stopped && t("plan.failed", { name: out.stopped.step.label, reason: problemText(out.stopped.error) }),
       ].filter(Boolean);
-      // Операции нет, и её «Отменить» тоже: возвращаем шаги своими запросами
-      const undos = out.shown ? [] : out.steps.flatMap((s) => s.undo ?? []);
+      // План раздела обещает «Отменить». Операции нет — возвращаем шаги своими запросами; объекты так не вернуть
+      const undos = !section || out.shown || out.ok.length ? [] : out.steps.flatMap((s) => s.undo ?? []);
       if (!out.shown && said.length)
         toast(
           said.join(". "),
@@ -249,6 +258,8 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
         );
         return false;
       }
+      // Окно показывает, что осталось
+      if (out.stopped && again === undefined) return false;
     } catch (error) {
       const [left] = refused;
       const stale = error instanceof ApiError && error.problem?.code === "VERSION_MISMATCH";
@@ -357,7 +368,9 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
         section
           ? t(section.plan.title, { n: total })
           : uid === undefined
-            ? t("plan.titleAll", { objects, n: total })
+            ? shared
+              ? t("opt.plan.all", { n: total })
+              : t("plan.titleAll", { objects, n: total })
             : t("plan.titleOf", { name, n: total })
       }
       onClose={onClose}
@@ -388,7 +401,9 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
             title={problem ?? (invalid ? t("plan.refusedFirst") : total && !ready ? t("plan.settle") : undefined)}
             onClick={() => (less.length ? setShrinking(true) : void submit())}
           >
-            {uid === undefined && !section ? t("plan.applyAll", { n: objects }) : t("plan.apply", { n: ready })}
+            {uid === undefined && !section && !shared
+              ? t("plan.applyAll", { n: objects })
+              : t("plan.apply", { n: ready })}
           </Button>
         </>
       }
@@ -405,14 +420,14 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
           {refusals.length > 0 && <Refusals list={refusals} uid={uid} onGo={goTo} />}
           {clash && (
             <div className="nt bk-warn">
-              <Icon name="triangle-alert" /> {t(uid === undefined ? "plan.clashAll" : "plan.clash")}
+              <Icon name="triangle-alert" /> {t(uid === undefined && !section ? "plan.clashAll" : "plan.clash")}
             </div>
           )}
           <PlanTable
             units={units}
             steps={steps}
             uid={uid}
-            shared={section && t(section.plan.shared)}
+            inSection={section !== undefined}
             clash={clash}
             onOpen={(id) => {
               onClose();

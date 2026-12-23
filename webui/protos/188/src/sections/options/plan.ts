@@ -6,13 +6,14 @@ import { pointerPath, type Path } from "../../core/draft/draft";
 import { dropPaths, openDrafts, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import type { SectionPlan } from "../../core/kinds/section";
+import { isOf } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { keep } from "../../core/kept";
 import { forgetTyped, hasBadEdit, mapEdits, mapsDraft, nameOf, orphans, providersOf, typed } from "./maps/draft";
 import { hasProviders } from "./maps/finds";
 import { isSecret, PROVIDERS, providerOf } from "./maps/model";
 import { OptionsNote } from "./OptionPlanNote";
-import { POLICY_OWNER, settingOfStep } from "./optionsDraft";
+import { POLICY_OWNER, refreshPolicy, settingOfStep } from "./optionsDraft";
 import type { PageId } from "./pages";
 import { SETTINGS } from "./settings";
 import { useDomainSchema } from "./useSettings";
@@ -34,16 +35,26 @@ function spotOf([top, name = "", ...rest]: Path): Spot | null {
 
 const useDomainList = (): readonly Unit[] => useDomains().data ?? [];
 
+/** Черновики доменов. И того, который уже удалили: его правки снимает план и говорит об этом. */
+function useDomainDrafts() {
+  const system = useSystem();
+  const domains = useDomainList();
+  const open = openDrafts(useDrafts((s) => s));
+  const at = (uid: string) => domains.findIndex((d) => d.uid === uid);
+  return Object.values(open)
+    .filter((d) => isOf(system, d.base.kind, "core.domain/1"))
+    .toSorted((a, b) => at(a.base.uid) - at(b.base.uid));
+}
+
 /** Правки и отказы на страницах «Опций» — во всех доменах, и в тех, что рельс сейчас не показывает. */
 export function useOptionEdits() {
   const state = useDrafts((s) => s);
   const domains = useDomainList();
   const problems = useMapsProblems();
-  const open = openDrafts(state);
-  const spots = domains.flatMap(({ uid }) =>
-    (open[uid]?.edits ?? []).flatMap((e) => {
+  const spots = useDomainDrafts().flatMap(({ base, edits }) =>
+    edits.flatMap((e) => {
       const spot = spotOf(e.path);
-      return spot ? [{ uid, ...spot }] : [];
+      return spot ? [{ uid: base.uid, ...spot }] : [];
     }),
   );
   const policy = (state.steps[POLICY_OWNER] ?? []).flatMap((s) => settingOfStep(s)?.page ?? []);
@@ -98,11 +109,9 @@ function useNoOrphans() {
 export const optionsPlan: SectionPlan = {
   useOwners: () => {
     useNoOrphans();
-    const state = useDrafts((s) => s);
-    const domains = useDomainList();
-    const open = openDrafts(state);
-    const ids = domains.map((d) => d.uid).filter((uid) => open[uid]);
-    return state.steps[POLICY_OWNER]?.length ? [...ids, POLICY_OWNER] : ids;
+    const policy = useDrafts((s) => s.steps[POLICY_OWNER]);
+    const ids = useDomainDrafts().map((d) => d.base.uid);
+    return policy?.length ? [...ids, POLICY_OWNER] : ids;
   },
   useProblem: () => {
     const t = useT();
@@ -130,7 +139,8 @@ export const optionsPlan: SectionPlan = {
     return { app: "sys", option: spot.option };
   },
   placeOfStep: (step) => {
-    const setting = settingOfStep(step);
+    const setting = step.owner === POLICY_OWNER ? settingOfStep(step) : undefined;
     return setting ? { app: "sys", option: setting.id } : null;
   },
+  refresh: refreshPolicy,
 };

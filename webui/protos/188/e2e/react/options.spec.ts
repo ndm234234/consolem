@@ -1,47 +1,27 @@
-import type { Locator, Page } from "@playwright/test";
-import { applyOptions, foot, openPlan, undoOptions } from "../options-plan.ts";
+import type { Page } from "@playwright/test";
+import {
+  applyOptions,
+  domainsOf,
+  foot,
+  foreign,
+  isOnline,
+  openPage,
+  openPlan,
+  rowOf,
+  type,
+  undoOptions,
+  type Domain,
+} from "../options-plan.ts";
 import { clickApply, expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 
-interface Domain {
-  uid: string;
-  name: string;
-  status?: { link?: string };
-  properties: {
-    keep?: { eventsDays?: number; alarmsDays?: number; sysLogDays?: number };
-    alarm?: { domainEvents?: string[]; reactMin?: number | null; onLayoutMin?: number | null };
-    ntp?: { enabled?: boolean; server?: string | null; tz?: string };
-    export?: { orientation?: string; fontSize?: number; blocks?: unknown };
-  };
-}
 interface Key {
   serial: string;
   domainIds: string[];
   features: { code: string; domains: { domainId: string; limit: number | null }[] }[];
 }
 
-const domainsOf = async (url: string) =>
-  ((await (await fetch(`${url}/units?kind=domain`)).json()) as { items: Domain[] }).items;
-const isOnline = (d: Domain) => d.status?.link !== "offline";
-/** Строка опции на странице. */
-const rowOf = (page: Page, label: string) =>
-  page.locator(".op-row").filter({ has: page.getByLabel(label, { exact: true }) });
-const openPage = (page: Page, name: string) => page.locator("#aside").getByRole("button", { name }).click();
-const type = async (field: Locator, value: string) => {
-  await field.fill(value);
-  await field.press("Enter");
-};
-/** Правка другого администратора. */
-async function foreign(url: string, path: string, body: object) {
-  const { version } = (await (await fetch(url + path)).json()) as { version: string };
-  const answer = await fetch(url + path, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/merge-patch+json", "If-Match": `"${version}"` },
-    body: JSON.stringify(body),
-  });
-  expect(answer.status).toBe(200);
-}
 /** Включить синхронизацию у всех: выключенная закрывает поля под ней (F352). */
 async function syncOn(url: string) {
   for (const d of (await domainsOf(url)).filter(isOnline))
@@ -131,29 +111,33 @@ test("опция домена пишется во все показанные д
   expect(new Set(zones)).toEqual(new Set(["Europe/Moscow"]));
 });
 
-/** Сколько полей было на странице у строки за всё время: `window.seen`. */
+/** Что показывала строка за всё время: сколько полей и какое значение в первом — `window.seen`. */
 const watchFields = (label: string) => `{
-  const count = () => {
+  const now = () => {
     const row = [...document.querySelectorAll(".op-row")].find((r) => r.textContent.includes("${label}"));
-    return row ? row.querySelectorAll("input[type=number]").length : null;
+    const fields = row ? [...row.querySelectorAll("input[type=number]")] : [];
+    return fields.length ? fields.length + ": " + fields[0].value : null;
   };
-  window.seen = [count()];
-  new MutationObserver(() => {
-    const now = count();
-    if (now !== null && now !== window.seen.at(-1)) window.seen.push(now);
-  }).observe(document.body, { subtree: true, childList: true });
+  window.seen = [];
+  const look = () => {
+    const at = now();
+    if (at !== null && at !== window.seen.at(-1)) window.seen.push(at);
+    requestAnimationFrame(look);
+  };
+  look();
 }`;
 
 test("опция трёх доменов: пока сервер пишет, у поля одна строка и одно значение", async ({ page, openApp }) => {
   await openApp("#opt=keep");
   const field = page.getByLabel("Хранить события");
   await expect(field).toHaveValue("90");
-  await page.evaluate(watchFields("Хранить события"));
   await type(field, "60");
-  // Домены отвечают по одному, события о них приходят между ответами
-  await page.route(/\/units\/[^/]+$/, async (route) => {
+  await page.evaluate(watchFields("Хранить события"));
+  // Домены отвечают по одному, события о них приходят между ответами, а список доменов — позже всех
+  await page.route(/\/units(\/[^/]+|\?.*)$/, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
     const response = await route.fetch();
-    await new Promise((done) => setTimeout(done, 300));
+    await new Promise((done) => setTimeout(done, route.request().url().includes("?") ? 700 : 300));
     return route.fulfill({ response });
   });
   await applyOptions(page);
@@ -161,7 +145,7 @@ test("опция трёх доменов: пока сервер пишет, у �
   await openPage(page, "Время");
   await openPage(page, "Хранение данных");
   await expect(field).toHaveValue("60");
-  expect(await page.evaluate("window.seen"), "поля на каждый домен не появлялись").toEqual([1]);
+  expect(await page.evaluate("window.seen"), "ни прежнего значения, ни полей на каждый домен").toEqual(["1: 60"]);
 });
 
 test("несколько правок одной опции — одна строка плана; вернули прежнее — правки нет", async ({
@@ -409,6 +393,10 @@ test("F375: часовой пояс сервера и летнее время �
   const remote = async () =>
     ((await (await fetch(`${stand.url}/units/${REMOTE}`)).json()) as { properties: Record<string, unknown> })
       .properties;
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("timezones.list")) asked.push(r.url());
+  });
   await openApp(`#node=${REMOTE}&tab=gen`);
   const zone = page.getByLabel("Часовой пояс операционной системы");
   const was = (await remote())["timezoneId"];
@@ -435,6 +423,11 @@ test("F375: часовой пояс сервера и летнее время �
   await expect(zones).toContainText(/и ещё \d+ сервер/);
   await zones.getByRole("button", { name: "Сервер — Удалённый офис" }).click();
   await expect(zone).toHaveValue(next ?? "");
+  // Список поясов читает команда, и сервер пишет её в журнал: чужие правки её не повторяют
+  const before = asked.length;
+  await foreign(stand.url, `/units/${REMOTE}`, { properties: { timezoneId: was } });
+  await expect(zone).toHaveValue(String(was));
+  expect(asked.length).toBe(before);
   // Не Windows: летнее время решает сам пояс
   await openApp("#node=20000001-0000-4000-8000-000000000000&tab=gen");
   await expect(page.getByLabel("Часовой пояс операционной системы")).toBeVisible();

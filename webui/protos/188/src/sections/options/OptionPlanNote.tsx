@@ -2,11 +2,12 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import type { PlanRow } from "../../core/draft/draft";
 import { openDrafts, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
+import { useDomains } from "../../core/domain/domain";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { asFields } from "../../form/schema";
 import { PROVIDERS, secretsOf } from "./maps/model";
 import { SETTINGS } from "./settings";
-import { isOffline, useDrafted, useShownDomains } from "./useSettings";
+import { isOffline, useDrafted } from "./useSettings";
 import { same, valueOf } from "./values";
 
 /** Сервер не помнит прежних ключей и паролей: «Отменить» такую правку домена не вернёт. */
@@ -32,15 +33,20 @@ export function OptionPlanNote({ unit, rows }: { unit: Unit; rows: readonly Plan
 export function OptionsNote() {
   const t = useT();
   const drafted = useDrafted();
-  const domains = useShownDomains();
+  const { can } = useSystem();
+  // План раздела — правки всех доменов, что бы ни показывал рельс
+  const domains = useDomains().data ?? [];
   const drafts = openDrafts(useDrafts((s) => s));
   const losesSecret = useLosesSecret();
-  const canUndo = !Object.values(drafts).some(({ base, edits }) =>
+  const edited = domains.flatMap((d) => drafts[d.uid] ?? []);
+  const isLost = edited.some(({ base, edits }) =>
     losesSecret(
       base,
       edits.map(({ path, value }) => ({ path, to: value })),
     ),
   );
+  // Правки доменов возвращает сервер, политику входа — сама консоль
+  const canUndo = !edited.length || (can("createOperation") && can("revertOperation") && !isLost);
   const online = domains.filter((d) => !isOffline(d));
   const left = domains.filter(isOffline).filter((d) =>
     SETTINGS.some((setting) => {

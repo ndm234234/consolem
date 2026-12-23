@@ -15,6 +15,7 @@
   "opt.onLayout.unset": "With no time limit, the camera stays on the layout until the alarm is handled.",
   "opt.pageBad.tip": "There is an error on this page",
   "opt.pageEdited.tip": "The changes are not applied yet. To apply them, press “Show plan” at the bottom of the page",
+  "opt.plan.all": "All changes of the tab: {n, plural, one {# change} other {# changes}}",
   "opt.plan.dropped": "Changes in Options were reset",
   "opt.plan.note": "The console applies the changes of all pages of the Options section together.",
   "opt.plan.offline": "{n, plural, one {There is no connection to the domain “{list}”. Its settings stay the same.} other {There is no connection to these domains: {list}. Their settings stay the same.}}",

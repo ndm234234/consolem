@@ -11,6 +11,7 @@ import type { PlanLine } from "../core/kinds/card";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { cardFor } from "./cardFor";
 import { CARDS } from "./cards";
+import { planOfStep } from "./sectionPlans";
 import { useFieldName, usePlanLines, useRowValues } from "./useRowText";
 
 interface Props {
@@ -18,8 +19,8 @@ interface Props {
   steps: readonly DraftStep[];
   /** Карточка, чей это план; нет — план всех объектов вкладки */
   uid: string | undefined;
-  /** Заголовок шагов, у которых нет объекта: «Вся система» */
-  shared?: string | undefined;
+  /** План раздела */
+  inSection: boolean;
   /** Есть строки, которые изменили не здесь */
   clash: boolean;
   onOpen: (uid: string) => void;
@@ -31,16 +32,18 @@ interface Props {
 /** Строка плана, которую убирают: правка поля или шаг. */
 export type Cut = { uid: string; paths: readonly Path[] } | { step: DraftStep };
 /** Строки плана: что изменится. */
-export function PlanTable({ units, steps, uid, shared, clash, onOpen, onSettle, onCut }: Props) {
+export function PlanTable({ units, steps, uid, inSection, clash, onOpen, onSettle, onCut }: Props) {
   const t = useT();
   const system = useSystem();
   const linesOf = usePlanLines();
-  const lists = units.map((u) => linesOf(u.unit, u.rows));
+  const lists = units.map((u) => linesOf(u.unit, u.rows, inSection));
+  // Шаги без объекта — в конце, под своим заголовком
+  const [own, shared] = [steps.filter((s) => !planOfStep(s)), steps.filter(planOfStep)];
   // План карточки нумерует строки подряд, план вкладки — у каждого объекта с единицы
   const before = (i: number) => (uid === undefined ? 0 : lists.slice(0, i).reduce((n, l) => n + l.length, 0));
   const owner = units.find((u) => u.unit.uid === uid)?.unit;
   const ownerCard = owner && cardFor(system, owner, CARDS);
-  const decide = clash && uid !== undefined;
+  const decide = clash && (uid !== undefined || inSection);
   // Шаг, который план вывел из правки сам, отдельно не убрать
   const stored = useDrafts((s) => s.steps);
   const table = useRef<HTMLTableElement>(null);
@@ -76,12 +79,13 @@ export function PlanTable({ units, steps, uid, shared, clash, onOpen, onSettle, 
                   </td>
                 </tr>
               )}
-              {lists[i]?.map(({ row, own }, k, all) => (
+              {lists[i]?.map(({ row, own, theirs }, k, all) => (
                 <Change
                   key={`${row.path.join("/")} ${own?.label ?? ""}`}
                   plan={u}
                   row={row}
                   own={own}
+                  theirs={theirs}
                   number={start + k + 1}
                   inner={uid !== undefined && u.unit.uid !== uid}
                   note={(u.unit.uid !== uid && ownerCard?.planInner?.(u.unit, row.path)) || null}
@@ -89,38 +93,44 @@ export function PlanTable({ units, steps, uid, shared, clash, onOpen, onSettle, 
                   decide={decide}
                   onSettle={onSettle}
                   disabled={!onCut}
-                  onCut={cut({ uid: u.unit.uid, paths: coveredBy(row, u.rows, (rows) => linesOf(u.unit, rows)) })}
+                  onCut={cut({
+                    uid: u.unit.uid,
+                    paths: coveredBy(row, u.rows, (rows) => linesOf(u.unit, rows, inSection)),
+                  })}
                   lines={all[k - 1]?.row === row ? 0 : all.filter((x) => x.row === row).length}
                 />
               ))}
             </Fragment>
           );
         })}
-        {shared !== undefined && steps.length > 0 && (
-          <tr className="bk-plan-obj">
-            <td colSpan={clash ? 6 : 5}>
-              {shared} <span className="sub">{t("plan.count", { n: steps.length })}</span>
-            </td>
-          </tr>
-        )}
-        {steps.map((one, k) => {
+        {[...own, ...shared].map((one, k) => {
           const { owner, step, label, result, was } = one;
           const inner = units.find((u) => u.unit.uid === owner)?.unit.name;
+          const plan = one === shared[0] && planOfStep(one);
           return (
-            <tr key={`${owner}${step} ${k}`}>
-              <td className="bk-num">{before(units.length) + k + 1}</td>
-              <td>{inner === undefined || owner === uid ? label : t("plan.inner", { name: inner, field: label })}</td>
-              <td className="bk-note">{was ?? "—"}</td>
-              {clash && <td className="bk-note">{t("plan.sameThere")}</td>}
-              <td>
-                <b>{result}</b>
-              </td>
-              <td className="blk-cut">
-                {stored[owner]?.includes(one) && (
-                  <CutButton name={label} disabled={!onCut} onClick={cut({ step: one })} />
-                )}
-              </td>
-            </tr>
+            <Fragment key={`${owner}${step} ${k}`}>
+              {plan && (
+                <tr className="bk-plan-obj">
+                  <td colSpan={clash ? 6 : 5}>
+                    {t(plan.shared)} <span className="sub">{t("plan.count", { n: shared.length })}</span>
+                  </td>
+                </tr>
+              )}
+              <tr>
+                <td className="bk-num">{before(units.length) + k + 1}</td>
+                <td>{inner === undefined || owner === uid ? label : t("plan.inner", { name: inner, field: label })}</td>
+                <td className="bk-note">{was ?? "—"}</td>
+                {clash && <td className="bk-note">{t("plan.sameThere")}</td>}
+                <td>
+                  <b>{result}</b>
+                </td>
+                <td className="blk-cut">
+                  {stored[owner]?.includes(one) && (
+                    <CutButton name={label} disabled={!onCut} onClick={cut({ step: one })} />
+                  )}
+                </td>
+              </tr>
+            </Fragment>
           );
         })}
       </tbody>
@@ -132,6 +142,8 @@ interface ChangeProps extends Pick<Props, "clash" | "onSettle"> {
   plan: UnitPlan;
   row: PlanRow;
   own: PlanLine | undefined;
+  /** Чужое значение словами карточки */
+  theirs: string | undefined;
   number: number;
   /** Объект внутри того, чей план */
   inner: boolean;
@@ -146,6 +158,7 @@ function Change({
   plan: { unit },
   row,
   own,
+  theirs: there,
   number,
   inner,
   note,
@@ -180,7 +193,7 @@ function Change({
       {clash &&
         (theirs ? (
           <td>
-            <b className="bk-srv">{show(theirs.value)}</b>
+            <b className="bk-srv">{there ?? show(theirs.value)}</b>
           </td>
         ) : (
           <td className="bk-note">{t("plan.sameThere")}</td>

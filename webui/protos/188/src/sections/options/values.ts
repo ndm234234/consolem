@@ -44,7 +44,7 @@ export function declared(
   const known = schema.enum;
   const nullable = isNullable(schema);
   return {
-    ...setting,
+    ...(min !== undefined && min > 0 ? withoutZero(setting) : setting),
     ...(control.type === "select" &&
       known && { control: { ...control, options: control.options.filter(([v]) => known.includes(v)) } }),
     // Система не знает «не задано» — флажка нет
@@ -54,6 +54,20 @@ export function declared(
     ...(schema.maximum !== undefined && { max: schema.maximum }),
     ...(initial !== undefined && { initial }),
   };
+}
+
+/** Ноль система не принимает: и слов о нём нет. */
+function withoutZero({ help, helpZero, notes = [], ...rest }: Setting): Setting {
+  return { ...rest, ...(help && !helpZero && { help }), notes: notes.filter((n) => n.value !== 0) };
+}
+
+/** Сервер этого срока не прислал: записать «Не задано» поверх отсутствия нельзя, поэтому флажка нет. */
+export function settingAt(setting: Setting, units: readonly Unit[]): Setting {
+  const { control } = setting;
+  const isKnown = (u: Unit) => dig(u.properties, setting.property ?? []) !== undefined;
+  return control.type === "number" && control.unset && !units.every(isKnown)
+    ? { ...setting, control: withoutUnset(control) }
+    : setting;
 }
 
 const withoutUnset = ({ unit, off }: Extract<Control, { type: "number" }>): Control => ({

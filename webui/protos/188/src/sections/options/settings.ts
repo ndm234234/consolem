@@ -31,6 +31,8 @@ export interface Setting {
   card: MessageKey;
   label: MessageKey;
   help?: MessageKey;
+  /** Подсказка — о значении 0: только если система его принимает */
+  helpZero?: true;
   control: Control;
   /** Свойство домена: раздел и поле. Пределы и умолчание — из схемы вида */
   property?: readonly string[];
@@ -129,6 +131,7 @@ export const SETTINGS: readonly Setting[] = [
       id: "keep.sysLogDays",
       label: "opt.sysLogDays",
       help: "opt.sysLogDays.help",
+      helpZero: true,
       control: days,
       property: ["keep", "sysLogDays"],
       notes: [{ value: 0, text: "opt.sysLogDays.zero", warn: true }],

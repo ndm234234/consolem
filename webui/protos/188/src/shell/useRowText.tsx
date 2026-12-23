@@ -75,32 +75,42 @@ interface Line {
   row: PlanRow;
   /** Слова карточки; нет — слова схемы */
   own: PlanLine | undefined;
+  /** Чужое значение — теми же словами */
+  theirs?: string;
 }
-/** Что показать в плане объекта. Есть чужие правки — выбирают по свойствам, строки обычные. */
+/** Что показать в плане объекта. Есть чужие правки — выбирают по свойствам, строки обычные. inSection — план раздела:
+ * у него строка говорит об одном свойстве, и слова раздела остаются. */
 export function usePlanLines() {
   const t = useT();
   const system = useSystem();
   const client = useQueryClient();
   const text = useText();
-  return (unit: Unit, rows: readonly PlanRow[]): Line[] => {
+  return (unit: Unit, rows: readonly PlanRow[], inSection = false): Line[] => {
     // Родитель — из кэша: окно объекта его уже прочитало
     const parent = unit.parentId ? client.getQueryData<Unit>(unitKey(unit.parentId)) : undefined;
-    const lines = rows.some((r) => r.theirs)
-      ? null
-      : planCardFor(system, unit, CARDS)?.planLines?.(
-          unit,
-          rows,
-          t,
-          parent,
-          (uid) => client.getQueryData<Unit>(unitKey(uid)),
-          { text, system },
-        );
-    return rows.flatMap((row) =>
-      (lines?.get(row.path.slice(1).join("/")) ?? lines?.get(row.path[1] ?? "") ?? [undefined]).map((own) => ({
-        row,
-        own,
-      })),
-    );
+    const linesOf = (list: readonly PlanRow[]) =>
+      planCardFor(system, unit, CARDS)?.planLines?.(
+        unit,
+        list,
+        t,
+        parent,
+        (uid) => client.getQueryData<Unit>(unitKey(uid)),
+        { text, system },
+      );
+    const lines = rows.some((r) => r.theirs) && !inSection ? undefined : linesOf(rows);
+    const wordsOf = (all: typeof lines, { path }: PlanRow) =>
+      all?.get(path.slice(1).join("/")) ?? all?.get(path[1] ?? "");
+    return rows.flatMap((row): Line[] => {
+      const words = wordsOf(lines, row);
+      // Пустой список слов — об этой правке говорит другая строка
+      if (!row.theirs) return (words ?? [undefined]).map((own) => ({ row, own }));
+      // Выбирают одно значение: свойство, о котором говорят несколько строк, — словами схемы
+      const [own, ...more] = words ?? [];
+      const [there, ...rest] = wordsOf(linesOf([{ ...row, from: row.theirs.value }]), row) ?? [];
+      return own && there && !more.length && !rest.length
+        ? [{ row, own, theirs: there.from }]
+        : [{ row, own: undefined }];
+    });
   };
 }
 

@@ -10,13 +10,16 @@ interface Timezone {
   name: string;
 }
 
-/** Часовые пояса, которые знает операционная система сервера. error — сервер их не назвал: пояс не изменить. */
+/** Часовые пояса, которые знает операционная система сервера. error — сервер их не назвал: пояс не изменить.
+ * Список читает команда, и каждый вызов — запись в журнале: читаем один раз и только у сервера, который сообщает пояс. */
 export function useTimezones(unit: Unit) {
   const { can, kinds } = useSystem();
   const able = can("runUnitAction") && kinds.get(unit.kind)?.actions?.some((a) => a.id === ACTION) === true;
   const read = useQuery({
-    queryKey: ["unit", unit.uid, "timezones"],
-    enabled: able && unit.status?.link !== "offline",
+    // Не под ключом объекта: его перечитывают после каждой правки сервера
+    queryKey: ["timezones", unit.uid],
+    enabled: able && unit.status?.link !== "offline" && typeof unit.properties["timezoneId"] === "string",
+    staleTime: Infinity,
     retry: false,
     queryFn: async () => {
       const answer = await runUnitAction(unit.uid, ACTION, { idempotencyKey: uuid(), params: {} });

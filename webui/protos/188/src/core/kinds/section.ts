@@ -42,8 +42,10 @@ export interface SectionPlan {
   shared: MessageKey;
   /** Где правят это поле объекта uid */
   placeOf: (path: Path, uid: string) => Place | null;
-  /** Где правят то, что меняет шаг без объекта */
+  /** Где правят то, что меняет шаг без объекта. null — шаг не этого раздела */
   placeOfStep: (step: DraftStep) => Place | null;
+  /** Перед планом: «Было» у шагов без объекта — то, что на сервере сейчас */
+  refresh: (client: QueryClient) => Promise<void>;
 }
 
 /** Экран раздела рельса. */
