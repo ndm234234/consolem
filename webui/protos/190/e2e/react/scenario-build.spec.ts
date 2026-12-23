@@ -24,7 +24,12 @@ test.beforeEach(async ({ page, openApp }) => {
   await expect(node(page, "1 Задание «Написать код»")).toBeVisible();
 });
 
-test("задание с исходом: окно, «+» у исхода, сервер", async ({ page, stand }) => {
+// Цель прохода за человека: «проверять по кругу пять раз, потом ещё одна строгая проверка, отклонила — разобрать затык»
+test("задание с исходом и число повторов: окна, «+» у исхода, сервер", async ({ page, stand }) => {
+  await node(page, "2 Повторять").click();
+  const loop = dialog(page, "Пункт 2");
+  await loop.getByRole("spinbutton").first().fill("5");
+  await loop.getByRole("button", { name: "Изменить пункт" }).click();
   await flow(page)
     .getByRole("combobox", { name: "Добавить задание", exact: true })
     .selectOption({ label: "Проверить правку" });
@@ -41,7 +46,10 @@ test("задание с исходом: окно, «+» у исхода, сер�
   await dialog(page, "Новый пункт 3б.1").getByRole("button", { name: "Добавить пункт" }).click();
   await expect(flow(page)).not.toContainText("не выбрано, что выполнить");
   await apply(page);
-  expect((await stepsOf(stand.url))[2]).toEqual({
+  const steps = await stepsOf(stand.url);
+  expect(steps).toHaveLength(3);
+  expect(steps[1]).toMatchObject({ control: "loop", maxRounds: 5 });
+  expect(steps[2]).toEqual({
     control: "runWork",
     kind: "work-step-judge",
     params: { level: 3 },
