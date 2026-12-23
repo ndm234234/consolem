@@ -20,6 +20,12 @@ export function newsOf(client: QueryClient, batch: readonly StreamMessage[]) {
   );
   return { kindsOf, seen };
 }
+/** О таких объектах событие приходит всем. */
+export function isPlace(client: QueryClient): (kind: string) => boolean {
+  const kinds = client.getQueryData(kindsQuery.queryKey)?.list.items ?? [];
+  const places = new Set(kinds.flatMap((k) => (PLACES.some((p) => k.implements?.includes(p)) ? [k.kind] : [])));
+  return (kind) => places.has(kind);
+}
 export const deletedIn = (batch: readonly StreamMessage[]) =>
   new Set(batch.flatMap((m) => (m.type === "entity.deleted" ? (m.entityId ?? []) : [])));
 

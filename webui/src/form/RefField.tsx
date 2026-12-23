@@ -7,6 +7,7 @@ import { fullName } from "../core/kinds/packages";
 import type { System } from "../core/kinds/system";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { findUnits, unitsByIds } from "../core/units/lists";
+import { namesKey, type Named } from "../core/units/liveNames";
 import { Icon } from "../ui/Icon";
 import type { FieldSchema } from "./schema";
 import { refOf } from "./schema";
@@ -183,10 +184,10 @@ export function RefField({
 /** Запрос имён: useNames, а вне отрисовки — client.query */
 export const namesQuery = (system: System, uids: readonly string[]) =>
   queryOptions({
-    queryKey: ["names", uids.join(",")],
+    queryKey: namesKey(uids),
     staleTime: 60_000,
-    queryFn: async () =>
-      (await unitsByIds([...new Set(uids)], system.limits.idsMax)).map((u) => [u.uid, fullName(system, u)] as const),
+    queryFn: async (): Promise<Named> =>
+      (await unitsByIds([...new Set(uids)], system.limits.idsMax)).map((u) => [u.uid, fullName(system, u), u.kind]),
   });
 /** Имена объектов по uid; чего нет или не видно — нет и в ответе. */
 export function useNames(uids: string[]): ReadonlyMap<string, string> {
@@ -196,5 +197,7 @@ export function useNames(uids: string[]): ReadonlyMap<string, string> {
     enabled: uids.join(",") !== "",
     placeholderData: keepPreviousData,
   });
-  return new Map(data);
+  return namesOf(data);
 }
+export const namesOf = (data: Named = []): ReadonlyMap<string, string> =>
+  new Map(data.map(([uid, name]) => [uid, name]));

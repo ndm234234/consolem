@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
-import { namesQuery } from "../../form/RefField";
+import { namesOf, namesQuery } from "../../form/RefField";
 import { Confirm } from "../../ui/Confirm";
 import { toast } from "../../ui/toasts";
 import { fingerprintOf, useServerMove } from "./useServerMove";
@@ -29,7 +29,7 @@ export function useAccept(domainId: string, { waitLink = false, onDone }: Option
   // Имя — к уведомлению, а не к щелчку: щёлкнуть успевают раньше, чем оно придёт. Карточка к этому времени уже другая,
   // поэтому из запроса, а не из её состояния
   const nameOf = async ({ uid, name }: Target) =>
-    name ?? new Map(await client.query({ ...namesQuery(system, [uid]), staleTime: "static" }).catch(() => [])).get(uid);
+    name ?? namesOf(await client.query({ ...namesQuery(system, [uid]), staleTime: "static" }).catch(() => [])).get(uid);
   const run = async (servers: readonly Unit[], to: Target) => {
     const { ok, reason, failed, waiting } = await move(servers, to.uid, waitLink);
     onDone?.(servers, failed);

@@ -4,6 +4,7 @@ import { noteClosed } from "./closedPrompts";
 import { countsTouched } from "./liveCounts";
 import { createPacedReads, groupNews, isGroup } from "./liveGroups";
 import { uidsIn, withFresh } from "./liveLists";
+import { isByUid, nameNews } from "./liveNames";
 import {
   areaOf,
   createServerHomes,
@@ -113,7 +114,10 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
     const touched = homes.touchedIn(batch);
     const inGroup = groupNews(client, batch, touched);
     const inTable = tableNews(client, batch, touched);
-    open.touch((query) => inGroup(query) ?? inTable(query));
+    const inNames = nameNews(client, batch);
+    open.touch((query) => inGroup(query) ?? inTable(query) ?? inNames(query));
+    // Имена с закрытого экрана прочитаем, когда они понадобятся
+    void client.invalidateQueries({ predicate: (query) => !query.isActive() && inNames(query) !== null });
 
     refreshLists(batch);
     refreshRuns(batch);
@@ -142,8 +146,8 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
     const grown = ({ queryKey: [, what] }: Query) =>
       moved && (what === "storages" || what === "fill" || what === "detectors");
     const touched = ({ queryKey: [, what], state: { data } }: Query) => what !== "runs" && rows(data);
-    // Открытую таблицу читает open, с паузами
-    const paced = (query: Query) => isTable(query) && query.isActive();
+    // Открытые таблицы и объекты ради имени читает open, с паузами
+    const paced = (query: Query) => (isTable(query) || isByUid(query)) && query.isActive();
     // Идущее чтение начинаем заново: прежний ответ вернул бы в строку старое имя
     void client.invalidateQueries({
       queryKey: ["units"],
@@ -183,8 +187,9 @@ export function createLiveUpdates({ client, readUnits, idsMax, delay = 100 }: Op
   async function refreshRows(uids: string[], needed: ReadonlySet<string>): Promise<Unit[]> {
     const read: Unit[] = [];
     const shown = shownIn(branchesOf(client));
-    for (const [, data] of client.getQueriesData({ queryKey: ["units"], type: "active" }))
-      for (const uid of uidsIn(data)) shown.add(uid);
+    // У прочитанных ради имени состояния на экране нет
+    const rows = client.getQueriesData({ queryKey: ["units"], type: "active", predicate: (q) => !isByUid(q) });
+    for (const [, data] of rows) for (const uid of uidsIn(data)) shown.add(uid);
     const ids = uids.filter((uid) => shown.has(uid) || needed.has(uid));
     for (let i = 0; i < ids.length; i += idsMax) {
       let units: Unit[];

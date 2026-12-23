@@ -1,13 +1,16 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type Query } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useEffectEvent, useId, useMemo, useRef, type ReactNode } from "react";
 import { connection } from "../api/connection";
 import { listUnits, putStreamWatch } from "../api/gen/contract";
 import type { StreamMessage } from "../api/gen/contract.schemas";
 import { openStream } from "../api/liveStream";
 import { useSystem } from "../kinds/SystemProvider";
+import { isNamed, namedOnScreen } from "./liveNames";
 import { createLiveUpdates } from "./liveUpdates";
 
 type Listener = (m: StreamMessage) => void;
+/** Сколько ждём остальные имена экрана, мс */
+const NAMES_PAUSE = 200;
 interface LiveAccess {
   /** Что на экране, важное — первым */
   watch: (ids: string[]) => void;
@@ -62,10 +65,22 @@ export function Live({ children }: { children: ReactNode }) {
     });
     send.current = () => {
       const { screen, more } = wanted.current;
-      stream.watch([...screen.slice(0, 1), ...[...more.values()].flat(), ...screen.slice(1)]);
+      // Имена — последними: сверх предела остаются без событий они, а не строки
+      stream.watch([...screen.slice(0, 1), ...[...more.values()].flat(), ...screen.slice(1), ...namedOnScreen(client)]);
     };
     send.current();
+    // Имена приходят и уходят с экраном: список меняется следом, один раз на всю перерисовку
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const forget = client.getQueryCache().subscribe(({ query }) => {
+      if (!isNamed(query as Query)) return;
+      timer ??= setTimeout(() => {
+        timer = undefined;
+        send.current();
+      }, NAMES_PAUSE);
+    });
     return () => {
+      forget();
+      clearTimeout(timer);
       stream.close();
       updates.stop();
     };
