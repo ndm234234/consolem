@@ -1,6 +1,6 @@
 {
  "id": "vms.domain.alarms/1",
- "version": "1.0",
+ "version": "1.1",
  "label": "Опции домена: обработка тревог",
  "owner": "mockup",
  "reviewers": [
@@ -54,11 +54,15 @@
      }
     }
    },
-   "meaning": "Обработка тревог: `reactMin` (2–5760 мин, 5) и `onLayoutMin` (0–5760 мин, 3) — до 96 часов, `null` — не задано; `commentRequired` (`confirmed`, `suspicious`, `false`; по умолчанию `[\"suspicious\"]`); `domainEvents` — коды событий из `UnitKind.events`, тревога на весь домен (перенесено из `alarms.domain` в `/settings`). Код вне `UnitKind.events` — `422 VALIDATION_FAILED`, `field` `/properties/alarm/domainEvents`",
+   "meaning": "Обработка тревог: `reactMin` (2–5760 мин, 5) и `onLayoutMin` (0–5760 мин, 3) — до 96 часов, `null` — не задано; с 1.1 сервер всегда отдаёт оба срока, числом или `null`: «не задано» отличается от умолчания; `commentRequired` (`confirmed`, `suspicious`, `false`; по умолчанию `[\"suspicious\"]`); `domainEvents` — коды событий из `UnitKind.events`, тревога на весь домен (перенесено из `alarms.domain` в `/settings`). Код вне `UnitKind.events` — `422 VALIDATION_FAILED`, `field` `/properties/alarm/domainEvents`",
    "since": "1.0"
   }
  },
  "changes": [
+  {
+   "version": "1.1",
+   "what": "Пробел D53 отчёта против Axxon One: `reactMin` и `onLayoutMin` сервер всегда отдаёт — числом или `null`. До 1.1 записанный `null` стирал поле, и клиент не отличал «не задано» от умолчания. Схема не менялась; тест запускается с 1.1"
+  },
   {
    "version": "1.0",
    "what": "Новый профиль, пробел D53 и запрос об опциях домена (ответ владельца 2026-11-16, п. 1; сводный ответ, раздел 5): группа «Обработка тревог» — `alarm`. Сервер проверяет `domainEvents` по `UnitKind.events`"

@@ -1,6 +1,6 @@
 {
  "id": "vms.domain.storage/1",
- "version": "1.1",
+ "version": "1.2",
  "label": "Опции домена: хранение данных",
  "owner": "mockup",
  "reviewers": [
@@ -15,7 +15,7 @@
     "properties": {
      "sysLogDays": {
       "type": "integer",
-      "minimum": 1,
+      "minimum": 0,
       "maximum": 1000,
       "default": 30
      },
@@ -52,7 +52,7 @@
      }
     }
    },
-   "meaning": "Сроки хранения: `sysLogDays` (1–1000 сут, 30), `sysLogCleanHours` (1–1000 ч, 720), `metaDays` (0–1000 сут, 30; 0 — без срока), `metaPath` (пусто — диск сервера), `metaUser`; `eventsDays` и `alarmsDays` перенесены из `/settings` (`events.retentionDays`, `alarms.retentionDays`). Поля нет — умолчание схемы",
+   "meaning": "Сроки хранения: `sysLogDays` (0–1000 сут, 30; с 1.2 — 0: каждая очистка удаляет весь системный журнал, это не «без срока»), `sysLogCleanHours` (1–1000 ч, 720), `metaDays` (0–1000 сут, 30; 0 — без срока), `metaPath` (пусто — диск сервера), `metaUser`; `eventsDays` и `alarmsDays` перенесены из `/settings` (`events.retentionDays`, `alarms.retentionDays`). Поля нет — умолчание схемы",
    "since": "1.0"
   },
   "keepMetaPassword": {
@@ -66,6 +66,10 @@
   }
  },
  "changes": [
+  {
+   "version": "1.2",
+   "what": "Пробел F348 отчёта против Axxon One: наименьший `keep.sysLogDays` — 0 вместо 1. При 0 каждая очистка (`sysLogCleanHours`) удаляет все записи системного журнала, как в Axxon One. Прежние значения действуют как раньше"
+  },
   {
    "version": "1.1",
    "what": "Пробел F81 отчёта против Axxon One: метка `format: server-folder` у `keep.metaPath` — путь папки на сервере объекта; консоль ставит у поля «Обзор…» (команда `files.list` сервера, `vms.server/1` 1.7). Сервер по метке не проверяет, значение и тип поля не менялись. Своего сервера у домена нет: форма спрашивает, какой сервер домена показывает папки"

@@ -293,6 +293,7 @@
     if (p.selfDiag === undefined) p.selfDiag = true;
     if (p.selfDiagRules === undefined) p.selfDiagRules = SELF_DIAG_RULES.map((r) => Object.assign({}, r));
     Object.entries(SERVER_DEFAULT).forEach(([k, v]) => p[k] === undefined && (p[k] = v));
+    Object.entries(zoneDefaults(p)).forEach(([k, v]) => p[k] === undefined && (p[k] = v));
     if (p.hostname === undefined) p.hostname = `SRV-${String(out.uid).slice(1, 8)}`;
     if (p.state === undefined) p.state = link === "offline" ? "noLink" : "active";
     if (p.stateText === undefined) p.stateText = SERVER_STATE[p.state];
@@ -476,6 +477,43 @@
     return { result: Object.assign({ path, parentPath, items: rows.slice(from, to), nextCursor, total: rows.length }, space ? { space: clone(space) } : {}) };
   }
   const LOG_LEVELS = ["TRACE", "DEBUG", "INFO", "WARN", "ERROR"];
+  // Часовой пояс компьютера сервера (профиль 1.13, пробел F375). Встроенный сервер часов компьютера не трогает: хранит id и отдаёт
+  // короткий перечень поясов своей системы. Не записано в объекте — московский пояс
+  const ZONES = {
+    windows: [
+      ["Dateline Standard Time", "(UTC-12:00) Линия перемены дат"], ["Hawaiian Standard Time", "(UTC-10:00) Гавайи"], ["Pacific Standard Time", "(UTC-08:00) Тихоокеанское время (США и Канада)"],
+      ["Central Standard Time", "(UTC-06:00) Центральное время (США и Канада)"], ["Eastern Standard Time", "(UTC-05:00) Восточное время (США и Канада)"], ["E. South America Standard Time", "(UTC-03:00) Бразилиа"],
+      ["UTC", "(UTC) Время в формате UTC"], ["GMT Standard Time", "(UTC+00:00) Дублин, Лиссабон, Лондон, Эдинбург"], ["W. Europe Standard Time", "(UTC+01:00) Амстердам, Берлин, Берн, Вена, Рим, Стокгольм"],
+      ["Kaliningrad Standard Time", "(UTC+02:00) Калининград"], ["Belarus Standard Time", "(UTC+03:00) Минск"], ["Russian Standard Time", "(UTC+03:00) Москва, Санкт-Петербург"], ["Turkey Standard Time", "(UTC+03:00) Стамбул"],
+      ["Arabian Standard Time", "(UTC+04:00) Абу-Даби, Маскат"], ["Caucasus Standard Time", "(UTC+04:00) Ереван"], ["Russia Time Zone 3", "(UTC+04:00) Ижевск, Самара"], ["Saratov Standard Time", "(UTC+04:00) Саратов"],
+      ["Ekaterinburg Standard Time", "(UTC+05:00) Екатеринбург"], ["West Asia Standard Time", "(UTC+05:00) Ашхабад, Ташкент"], ["India Standard Time", "(UTC+05:30) Колката, Мумбаи, Нью-Дели, Ченнай"],
+      ["Omsk Standard Time", "(UTC+06:00) Омск"], ["N. Central Asia Standard Time", "(UTC+07:00) Новосибирск"], ["North Asia Standard Time", "(UTC+07:00) Красноярск"], ["North Asia East Standard Time", "(UTC+08:00) Иркутск"],
+      ["China Standard Time", "(UTC+08:00) Гонконг, Пекин, Урумчи, Чунцин"], ["Tokyo Standard Time", "(UTC+09:00) Осака, Саппоро, Токио"], ["Yakutsk Standard Time", "(UTC+09:00) Якутск"],
+      ["Vladivostok Standard Time", "(UTC+10:00) Владивосток"], ["Sakhalin Standard Time", "(UTC+11:00) Сахалин"], ["Magadan Standard Time", "(UTC+11:00) Магадан"], ["Kamchatka Standard Time", "(UTC+12:00) Петропавловск-Камчатский"],
+    ],
+    linux: [
+      ["Pacific/Honolulu", "-10:00"], ["America/Los_Angeles", "-08:00"], ["America/Chicago", "-06:00"], ["America/New_York", "-05:00"], ["America/Sao_Paulo", "-03:00"], ["UTC", "+00:00"], ["Europe/London", "+00:00"],
+      ["Europe/Berlin", "+01:00"], ["Europe/Paris", "+01:00"], ["Europe/Kaliningrad", "+02:00"], ["Europe/Istanbul", "+03:00"], ["Europe/Minsk", "+03:00"], ["Europe/Moscow", "+03:00"], ["Asia/Dubai", "+04:00"],
+      ["Asia/Yerevan", "+04:00"], ["Europe/Samara", "+04:00"], ["Europe/Saratov", "+04:00"], ["Asia/Tashkent", "+05:00"], ["Asia/Yekaterinburg", "+05:00"], ["Asia/Kolkata", "+05:30"], ["Asia/Omsk", "+06:00"],
+      ["Asia/Krasnoyarsk", "+07:00"], ["Asia/Novosibirsk", "+07:00"], ["Asia/Irkutsk", "+08:00"], ["Asia/Shanghai", "+08:00"], ["Asia/Tokyo", "+09:00"], ["Asia/Yakutsk", "+09:00"], ["Asia/Vladivostok", "+10:00"],
+      ["Asia/Magadan", "+11:00"], ["Asia/Sakhalin", "+11:00"], ["Asia/Kamchatka", "+12:00"],
+    ].map(([id, utc]) => [id, `(UTC${utc}) ${id}`]),
+  };
+  const zonesOf = (p) => ZONES[isWindows(p) ? "windows" : "linux"].map(([id, name]) => ({ id, name }));
+  const zoneDefaults = (p) => (isWindows(p) ? { timezoneId: "Russian Standard Time", daylightSavingOff: false } : { timezoneId: "Europe/Moscow" });
+  // Умолчание — в объект до правки: обратная правка (откат) вернёт его значением, а не null, который сервер не принимает
+  function serverZoneProblem(u, patch, ctx) {
+    const q = patch.properties || {}, p = props(u);
+    if (q.daylightSavingOff !== undefined && !isWindows(props(u))) return ctx.problem(422, "NOT_SUPPORTED", "Переход на летнее время выключают только у сервера Windows", { field: "/properties/daylightSavingOff", params: { reason: "os" } });
+    for (const name of ["timezoneId", "daylightSavingOff"]) {
+      if (q[name] === undefined) continue;
+      if (q[name] === null || (name === "timezoneId" && !zonesOf(p).some((z) => z.id === q[name])))
+        return ctx.problem(422, "VALIDATION_FAILED", q[name] === null ? "Значение нужно" : "Операционная система сервера не знает такого пояса", { field: `/properties/${name}`, params: { reason: q[name] === null ? "required" : "unknown", value: q[name] } });
+      if (p[name] === undefined) p[name] = zoneDefaults(p)[name];
+    }
+    return null;
+  }
+
   const server = {
     view(out, ctx) {
       serverFacts(out, ctx);
@@ -489,9 +527,10 @@
     assignCode,
     assign,
     beforeCreate: serverCreate,
-    beforeSet: (u, patch, whole, ctx) => ctx.featureProblem("server", flat(patch)),
+    beforeSet: (u, patch, whole, ctx) => ctx.featureProblem("server", flat(patch)) || serverZoneProblem(u, patch, ctx),
     executor: (u) => u.uid,
     actions: {
+      "timezones.list": (u) => ({ result: { items: zonesOf(props(u)) } }),
       probe: (u, params, ctx) => probe(params.targets || [], ctx),
       // Уровень журнала сейчас: до перезапуска сервера, logLevelBase не меняется. Меняется только то, что сервер отдаёт
       setLogLevel(u, params, ctx) {
@@ -4143,9 +4182,24 @@
     const known = ctx.eventCodes(), bad = list.find((k) => !known.has(k));
     return bad === undefined ? null : optBad(ctx, "/properties/alarm/domainEvents", "Такого вида события нет", { value: bad });
   }
+  // 1.1 (пробел D53): сроки сервер отдаёт всегда — числом или null («не задано»). Merge Patch стирает null, поэтому после правки
+  // он ставится явно, а умолчание записывается в объект до правки: тогда обратная правка (откат) возвращает его числом
+  const ALARM_TERMS = { reactMin: 5, onLayoutMin: 3 };
   const domainAlarms = {
+    view(out) {
+      out.properties = Object.assign({}, out.properties, { alarm: Object.assign({}, ALARM_TERMS, (out.properties || {}).alarm) });
+      return out;
+    },
     beforeCreate: (u, parent, ctx) => domainAlarmsProblem(props(u), ctx),
-    beforeSet: (u, patch, whole, ctx) => (optTouched(patch, "alarm") ? domainAlarmsProblem(whole, ctx) : null),
+    beforeSet(u, patch, whole, ctx) {
+      if (!optTouched(patch, "alarm")) return null;
+      props(u).alarm = Object.assign({}, ALARM_TERMS, props(u).alarm);
+      return domainAlarmsProblem(whole, ctx);
+    },
+    afterSet(u, before, ctx, patch) {
+      const terms = ((patch || {}).properties || {}).alarm;
+      if (terms) Object.keys(ALARM_TERMS).forEach((k) => terms[k] === null && (props(u).alarm[k] = null));
+    },
   };
   // vms.domain.maps/1: zoomMin ≤ zoomDefault ≤ zoomMax у заданных полей
   function domainMapProblem(p, ctx) {

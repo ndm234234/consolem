@@ -1139,7 +1139,7 @@
     assert.eq([res.body.properties.keep.metaDays, res.body.properties.keep.metaPath, res.body.properties.keep.metaUser, res.body.properties.keep.sysLogDays], [0, "\\\\nas\\meta", "svc", 1000], "значения записаны");
     assert.eq(["keepMetaPassword" in res.body.properties, (res.body.secrets || {}).keepMetaPassword], [false, true], "пароль — только признак");
     assert.eq(res.body.properties.keep.sysLogCleanHours, (await env.ok("GET", U(d1.id))).properties.keep.sysLogCleanHours, "правка сливается с прежним");
-    for (const keep of [{ sysLogDays: 0 }, { metaDays: 1001 }, { sysLogCleanHours: 1001 }]) await optField(env, { keep }, `/properties/keep/${Object.keys(keep)[0]}`);
+    for (const keep of [{ sysLogDays: -1 }, { metaDays: 1001 }, { sysLogCleanHours: 1001 }]) await optField(env, { keep }, `/properties/keep/${Object.keys(keep)[0]}`);
   }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.storage/1", since: "1.0" });
 
   test("Опции домена: обработка тревог (D53) — время на реакцию и на раскладке до 96 ч или «не задано» (null); тревога на весь домен — коды UnitKind.events, иначе 422", async () => {
@@ -1158,6 +1158,35 @@
     await optField(env, { alarm: { domainEvents: ["нет такого"] } }, "/properties/alarm/domainEvents");
     assert.status(await domPatch(env, { alarm: { commentRequired: ["maybe"] } }), 422, "VALIDATION_FAILED", "оценка вне списка");
   }, { needs: ["getUnit", "patchUnit", "listKinds"], layer: "profile:vms.domain.alarms/1", since: "1.0" });
+
+  test("Опции домена: срок системного журнала 0 (F348, профиль 1.2) — записан как число; ниже 0 — 422", async () => {
+    const env = await makeEnv();
+    const res = await domPatch(env, { keep: { sysLogDays: 0 } });
+    assert.status(res, 200);
+    assert.eq(res.body.properties.keep.sysLogDays, 0, "0 записан");
+    await optField(env, { keep: { sysLogDays: -1 } }, "/properties/keep/sysLogDays");
+    assert.eq((await env.ok("GET", U(d1.id))).properties.keep.sysLogDays, 0, "отказ ничего не записал");
+  }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.storage/1", since: "1.2" });
+
+  test("Опции домена: сроки тревоги (D53, профиль 1.1) — поле есть всегда, «не задано» — null, а не умолчание; откат возвращает прежнее", async () => {
+    const env = await makeEnv();
+    const terms = (u) => [u.properties.alarm.reactMin, u.properties.alarm.onLayoutMin];
+    const first = await env.ok("GET", U(d1.id)), was = terms(first);
+    const isTerm = (x) => x === null || Number.isInteger(x);
+    assert.ok(was.every(isTerm), `число или null: ${JSON.stringify(was)}`);
+    const none = await domPatch(env, { alarm: { reactMin: null } });
+    assert.status(none, 200, undefined, "время на реакцию не задано");
+    assert.eq(terms(none.body), [null, was[1]], "null записан, второй срок прежний");
+    const other = await domPatch(env, { alarm: { commentRequired: ["false"] } });
+    assert.status(other, 200);
+    assert.eq(terms(await env.ok("GET", U(d1.id))), [null, was[1]], "правка другого поля группы null не стирает");
+    const both = await domPatch(env, { alarm: { reactMin: 7, onLayoutMin: null } });
+    assert.eq(terms(both.body), [7, null], "снова число; камера без срока");
+    const zero = await domPatch(env, { alarm: { onLayoutMin: 0 } });
+    assert.eq(terms(zero.body), [7, 0], "0 — это срок, а не «не задано»");
+    // Другие домены правка не трогает
+    for (const d of FX.domains) if (d.id !== d1.id) assert.ok(terms(await env.ok("GET", U(d.id))).every(isTerm), `домен ${d.name}: поля есть`);
+  }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.alarms/1", since: "1.1" });
 
   test("Опции домена: PTZ (F56) и время (F352, F383) — бездействие 1 с–96 ч, кто управляет; NTP: включение, период 15–10 080 мин, IP-устройства; пределы — 422", async () => {
     const env = await makeEnv();

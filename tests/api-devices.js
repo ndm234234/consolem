@@ -2061,6 +2061,47 @@
     assert.status(await patch(env, s, { properties: { fonts: [] } }), 422, "VALIDATION_FAILED", "fonts — только чтение");
   }, { needs: ["patchUnit", "kind:server", "prop:server.fonts"], layer: "profile:vms.server/1", since: "1.6" });
 
+  test("Часовой пояс сервера (F375, профиль 1.13): timezones.list называет пояса его системы, timezoneId — только из них; daylightSavingOff — только у Windows; чужие правки пояс не трогают", async () => {
+    const env = await makeEnv();
+    const servers = (await env.list("/units?kind=server")).filter((s) => s.status.link === "online" && s.properties.allocated !== false && s.properties.timezoneId !== undefined);
+    if (!servers.length) ApiTest.skip("серверы не сообщают часовой пояс");
+    const zones = async (s) => {
+      const r = await env.call("POST", `${U(s.uid)}/actions/timezones.list`, { params: {} });
+      assert.status(r, 200, undefined, "timezones.list");
+      return r.body.result.items;
+    };
+    const patch = async (s, properties) => env.call("PATCH", U(s.uid), { properties }, { "If-Match": `"${(await env.ok("GET", U(s.uid))).version}"` });
+    const linux = servers.find((s) => s.properties.os !== "windows"), windows = servers.find((s) => s.properties.os === "windows");
+    for (const s of [linux, windows].filter(Boolean)) {
+      const list = await zones(s), was = s.properties.timezoneId;
+      assert.ok(list.length > 1 && list.every((z) => z.id && z.name), "у пояса есть id и название");
+      assert.eq(new Set(list.map((z) => z.id)).size, list.length, "id не повторяются");
+      assert.ok(list.some((z) => z.id === was), `пояс сервера есть в списке: ${was}`);
+      const next = list.find((z) => z.id !== was).id;
+      const res = await patch(s, { timezoneId: next });
+      assert.status(res, 200, undefined, "пояс из списка");
+      assert.eq(res.body.properties.timezoneId, next, "записан");
+      assert.eq((await patch(s, { labels: s.properties.labels || [] })).body.properties.timezoneId, next, "правка другого поля пояс не трогает");
+      const bad = await patch(s, { timezoneId: "Nowhere/City" });
+      assert.status(bad, 422, "VALIDATION_FAILED", "пояса нет в списке");
+      assert.eq(bad.body.field, "/properties/timezoneId", "поле отказа");
+      assert.status(await patch(s, { timezoneId: null }), 422, "VALIDATION_FAILED", "без пояса сервер не бывает");
+      assert.eq((await env.ok("GET", U(s.uid))).properties.timezoneId, next, "отказ ничего не записал");
+    }
+    if (windows) {
+      assert.eq(typeof windows.properties.daylightSavingOff, "boolean", "у сервера Windows поле есть");
+      const res = await patch(windows, { daylightSavingOff: true });
+      assert.status(res, 200, undefined, "переход на летнее время выключен");
+      assert.eq(res.body.properties.daylightSavingOff, true, "записано");
+    }
+    if (linux) {
+      assert.ok(!("daylightSavingOff" in linux.properties), "у сервера Linux поля нет");
+      const res = await patch(linux, { daylightSavingOff: true });
+      assert.status(res, 422, "NOT_SUPPORTED", "сервер Linux");
+      assert.eq([res.body.field, res.body.params.reason], ["/properties/daylightSavingOff", "os"], "поле и причина отказа");
+    }
+  }, { needs: ["listUnits", "getUnit", "patchUnit", "runUnitAction"], layer: "profile:vms.server/1", since: "1.13" });
+
   test("Самодиагностика сервера (selfDiag, A34): значения по умолчанию, правка selfDiag, selfDiagRules — только чтение; прежняя правка selfDiag не трогает", async () => {
     const env = await makeEnv();
     const s = (await env.pages("/units?kind=server&limit=1000"))[0];

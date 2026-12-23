@@ -1,6 +1,6 @@
 {
  "id": "vms.server/1",
- "version": "1.12",
+ "version": "1.13",
  "label": "Сервер",
  "owner": "mockup",
  "reviewers": [
@@ -335,6 +335,24 @@
    "since": "1.5",
    "absent": "unsupported"
   },
+  "timezoneId": {
+   "schema": {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 128
+   },
+   "meaning": "«Часовой пояс операционной системы»: id из команды `timezones.list` этого сервера (`Russian Standard Time` у Windows, `Europe/Moscow` у Linux). Правка меняет пояс всего компьютера. Другой id и `null` — `422 VALIDATION_FAILED`, `field` `/properties/timezoneId`",
+   "since": "1.13",
+   "absent": "unsupported"
+  },
+  "daylightSavingOff": {
+   "schema": {
+    "type": "boolean"
+   },
+   "meaning": "«Не переходить на летнее время»: только у сервера Windows. У сервера Linux поля нет, запись — `422 NOT_SUPPORTED`, `params.reason` `os`",
+   "since": "1.13",
+   "absent": "unsupported"
+  },
   "fonts": {
    "schema": {
     "type": "array",
@@ -590,6 +608,10 @@
   }
  },
  "changes": [
+  {
+   "version": "1.13",
+   "what": "Пробел F375 отчёта против Axxon One: часовой пояс компьютера сервера — `timezoneId`, запрет перехода на летнее время у сервера Windows — `daylightSavingOff`, список поясов операционной системы — команда `timezones.list`. Поля необязательные, прежние поля не менялись. Пояс домена (`ntp.tz`, `vms.domain.time/1`) остаётся отдельной настройкой"
+  },
   {
    "version": "1.12",
    "what": "Пробел F100 отчёта против Axxon One: `removable` у диска в `status.observed.disks` — съёмный диск. Поле необязательное, прежние поля не менялись. Том-раздел на таком диске сервер не создаёт (`vms.volume/1` 1.10)"

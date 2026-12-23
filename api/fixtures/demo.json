@@ -65,11 +65,11 @@
          "lang": "ru"
         },
         "type": "integer",
-        "minimum": 1,
+        "minimum": 0,
         "maximum": 1000,
         "default": 30,
         "x-ui-unit": "сут",
-        "description": "Сколько суток хранить записи системного журнала"
+        "description": "Сколько суток хранить записи системного журнала. 0 — каждая очистка (`sysLogCleanHours`) удаляет весь журнал: это не «без срока». С профиля vms.domain.storage/1 1.2"
        },
        "sysLogCleanHours": {
         "x-label": {
@@ -191,7 +191,7 @@
         "maximum": 5760,
         "default": 5,
         "x-ui-unit": "мин",
-        "description": "Сколько минут оператор может не брать тревогу в работу, от 2 минут до 96 часов. `null` — не задано: срока нет"
+        "description": "Сколько минут оператор может не брать тревогу в работу, от 2 минут до 96 часов. `null` — не задано: срока нет. С профиля vms.domain.alarms/1 1.1 сервер всегда отдаёт поле: число или `null`"
        },
        "onLayoutMin": {
         "x-label": {
@@ -207,7 +207,7 @@
         "maximum": 5760,
         "default": 3,
         "x-ui-unit": "мин",
-        "description": "Сколько минут камера тревоги остаётся на тревожной раскладке, от 0 минут до 96 часов. `null` — не задано: камера остаётся, пока тревогу не обработают"
+        "description": "Сколько минут камера тревоги остаётся на тревожной раскладке, от 0 минут до 96 часов. `null` — не задано: камера остаётся, пока тревогу не обработают. С профиля vms.domain.alarms/1 1.1 сервер всегда отдаёт поле: число или `null`"
        },
        "commentRequired": {
         "x-label": {
@@ -2136,6 +2136,26 @@
       },
       "description": "С профиля vms.server/1 1.5. Устройства компьютера сервера, на которых могут работать детекторы: процессор, видеокарты Nvidia, графика Intel, нейропроцессор. Только чтение. Из них выбирают processor детектора; у детектора на этом сервере enum у processor в схеме объекта — те же id. Нет поля — сервер не сообщает, консоль считает, что есть только cpu"
      },
+     "timezoneId": {
+      "x-label": {
+       "key": "field.timezoneId",
+       "text": "Часовой пояс операционной системы",
+       "lang": "ru"
+      },
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "С профиля vms.server/1 1.13. Часовой пояс компьютера сервера — id из команды timezones.list этого сервера: у Windows имя пояса Windows, у Linux имя IANA. Правка меняет пояс всего компьютера. Другой id и null — 422 VALIDATION_FAILED. Нет поля — сервер пояс не сообщает и не меняет"
+     },
+     "daylightSavingOff": {
+      "x-label": {
+       "key": "field.daylightSavingOff",
+       "text": "Не переходить на летнее время",
+       "lang": "ru"
+      },
+      "type": "boolean",
+      "description": "С профиля vms.server/1 1.13. Компьютер сервера не переводит часы на летнее время. Есть только у сервера Windows; у сервера Linux поля нет, запись — 422 NOT_SUPPORTED, params.reason os"
+     },
      "fonts": {
       "x-label": {
        "key": "field.fonts",
@@ -3074,6 +3094,57 @@
           "description": {
            "type": "string",
            "description": "Что за порт, по данным системы сервера"
+          }
+         }
+        }
+       }
+      }
+     },
+     "right": {
+      "level": "edit"
+     }
+    },
+    {
+     "id": "timezones.list",
+     "label": {
+      "key": "action.server.timezones.list",
+      "text": "Часовые пояса сервера",
+      "lang": "ru"
+     },
+     "execution": "instant",
+     "scope": [
+      "unit"
+     ],
+     "params": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+     },
+     "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "items"
+      ],
+      "properties": {
+       "items": {
+        "type": "array",
+        "description": "Часовые пояса, которые знает операционная система сервера: по смещению от UTC, затем по названию",
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "id",
+          "name"
+         ],
+         "properties": {
+          "id": {
+           "type": "string",
+           "description": "Значение для timezoneId: Russian Standard Time, Europe/Moscow"
+          },
+          "name": {
+           "type": "string",
+           "description": "Название со смещением, как его показать человеку: (UTC+03:00) Москва, Санкт-Петербург"
           }
          }
         }
@@ -40530,7 +40601,7 @@
     "text": "Опции домена: обработка тревог",
     "lang": "ru"
    },
-   "version": "1.0",
+   "version": "1.1",
    "properties": [
     "alarm"
    ]
@@ -40585,7 +40656,7 @@
     "text": "Опции домена: хранение данных",
     "lang": "ru"
    },
-   "version": "1.1",
+   "version": "1.2",
    "properties": [
     "keep",
     "keepMetaPassword"
@@ -40810,7 +40881,7 @@
     "text": "Сервер",
     "lang": "ru"
    },
-   "version": "1.12",
+   "version": "1.13",
    "uses": [
     {
      "id": "vms.archive/1",
@@ -40852,6 +40923,8 @@
     "portRangeSize",
     "publicIp",
     "computeDevices",
+    "timezoneId",
+    "daylightSavingOff",
     "fonts",
     "selfDiag",
     "selfDiagRules"
@@ -50470,9 +50543,9 @@
    "version": "1",
    "properties": {
     "short": "33",
-    "ip": "192.168.2.40",
-    "vendor": "Axis",
-    "model": "P3245-LV",
+    "ip": "10.30.1.5:Server1:3",
+    "vendor": "Interop",
+    "model": "generic",
     "archiveId": "50000002-0000-4000-8000-000000000000",
     "recordMode": "motion",
     "serverId": "20000002-0000-4000-8000-000000000000",

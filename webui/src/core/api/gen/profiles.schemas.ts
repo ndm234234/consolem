@@ -2659,7 +2659,7 @@ export const VmsDomainAlarms1PropertiesAlarmCommentRequiredItem = {
 } as const;
 
 /**
- * Обработка тревог: `reactMin` (2–5760 мин, 5) и `onLayoutMin` (0–5760 мин, 3) — до 96 часов, `null` — не задано; `commentRequired` (`confirmed`, `suspicious`, `false`; по умолчанию `["suspicious"]`); `domainEvents` — коды событий из `UnitKind.events`, тревога на весь домен (перенесено из `alarms.domain` в `/settings`). Код вне `UnitKind.events` — `422 VALIDATION_FAILED`, `field` `/properties/alarm/domainEvents`
+ * Обработка тревог: `reactMin` (2–5760 мин, 5) и `onLayoutMin` (0–5760 мин, 3) — до 96 часов, `null` — не задано; с 1.1 сервер всегда отдаёт оба срока, числом или `null`: «не задано» отличается от умолчания; `commentRequired` (`confirmed`, `suspicious`, `false`; по умолчанию `["suspicious"]`); `domainEvents` — коды событий из `UnitKind.events`, тревога на весь домен (перенесено из `alarms.domain` в `/settings`). Код вне `UnitKind.events` — `422 VALIDATION_FAILED`, `field` `/properties/alarm/domainEvents`
  */
 export type VmsDomainAlarms1PropertiesAlarm = {
   /**
@@ -2682,7 +2682,7 @@ export type VmsDomainAlarms1PropertiesAlarm = {
  * Опции домена: обработка тревог: vms.domain.alarms/1
  */
 export interface VmsDomainAlarms1Properties {
-  /** Обработка тревог: `reactMin` (2–5760 мин, 5) и `onLayoutMin` (0–5760 мин, 3) — до 96 часов, `null` — не задано; `commentRequired` (`confirmed`, `suspicious`, `false`; по умолчанию `["suspicious"]`); `domainEvents` — коды событий из `UnitKind.events`, тревога на весь домен (перенесено из `alarms.domain` в `/settings`). Код вне `UnitKind.events` — `422 VALIDATION_FAILED`, `field` `/properties/alarm/domainEvents` */
+  /** Обработка тревог: `reactMin` (2–5760 мин, 5) и `onLayoutMin` (0–5760 мин, 3) — до 96 часов, `null` — не задано; с 1.1 сервер всегда отдаёт оба срока, числом или `null`: «не задано» отличается от умолчания; `commentRequired` (`confirmed`, `suspicious`, `false`; по умолчанию `["suspicious"]`); `domainEvents` — коды событий из `UnitKind.events`, тревога на весь домен (перенесено из `alarms.domain` в `/settings`). Код вне `UnitKind.events` — `422 VALIDATION_FAILED`, `field` `/properties/alarm/domainEvents` */
   alarm?: VmsDomainAlarms1PropertiesAlarm;
 }
 
@@ -3256,11 +3256,11 @@ export interface VmsDomainPtz1Properties {
 export interface VmsDomainPtz1Status { [key: string]: unknown }
 
 /**
- * Сроки хранения: `sysLogDays` (1–1000 сут, 30), `sysLogCleanHours` (1–1000 ч, 720), `metaDays` (0–1000 сут, 30; 0 — без срока), `metaPath` (пусто — диск сервера), `metaUser`; `eventsDays` и `alarmsDays` перенесены из `/settings` (`events.retentionDays`, `alarms.retentionDays`). Поля нет — умолчание схемы
+ * Сроки хранения: `sysLogDays` (0–1000 сут, 30; с 1.2 — 0: каждая очистка удаляет весь системный журнал, это не «без срока»), `sysLogCleanHours` (1–1000 ч, 720), `metaDays` (0–1000 сут, 30; 0 — без срока), `metaPath` (пусто — диск сервера), `metaUser`; `eventsDays` и `alarmsDays` перенесены из `/settings` (`events.retentionDays`, `alarms.retentionDays`). Поля нет — умолчание схемы
  */
 export type VmsDomainStorage1PropertiesKeep = {
   /**
-     * @minimum 1
+     * @minimum 0
      * @maximum 1000
      */
   sysLogDays?: number;
@@ -3288,7 +3288,7 @@ export type VmsDomainStorage1PropertiesKeep = {
  * Опции домена: хранение данных: vms.domain.storage/1
  */
 export interface VmsDomainStorage1Properties {
-  /** Сроки хранения: `sysLogDays` (1–1000 сут, 30), `sysLogCleanHours` (1–1000 ч, 720), `metaDays` (0–1000 сут, 30; 0 — без срока), `metaPath` (пусто — диск сервера), `metaUser`; `eventsDays` и `alarmsDays` перенесены из `/settings` (`events.retentionDays`, `alarms.retentionDays`). Поля нет — умолчание схемы */
+  /** Сроки хранения: `sysLogDays` (0–1000 сут, 30; с 1.2 — 0: каждая очистка удаляет весь системный журнал, это не «без срока»), `sysLogCleanHours` (1–1000 ч, 720), `metaDays` (0–1000 сут, 30; 0 — без срока), `metaPath` (пусто — диск сервера), `metaUser`; `eventsDays` и `alarmsDays` перенесены из `/settings` (`events.retentionDays`, `alarms.retentionDays`). Поля нет — умолчание схемы */
   keep?: VmsDomainStorage1PropertiesKeep;
   /**
      * Пароль сетевой папки метаданных: только на запись, в ответе — `secrets.keepMetaPassword`
@@ -4267,6 +4267,14 @@ export interface VmsServer1Properties {
   publicIp?: string | null;
   /** «Вычислительные устройства»: [{id, kind, name, memoryBytes?}] компьютера сервера, только чтение: процессор, видеокарты, графика Intel, нейропроцессор. Из них выбирают `processor` детектора (`vms.detector/1` 1.10): у детектора на этом сервере `enum` у `processor` в схеме объекта — те же `id`. Нет поля — сервер не сообщает, консоль считает, что есть только `cpu` */
   readonly computeDevices?: readonly VmsServer1PropertiesComputeDevicesItem[];
+  /**
+     * «Часовой пояс операционной системы»: id из команды `timezones.list` этого сервера (`Russian Standard Time` у Windows, `Europe/Moscow` у Linux). Правка меняет пояс всего компьютера. Другой id и `null` — `422 VALIDATION_FAILED`, `field` `/properties/timezoneId`
+     * @minLength 1
+     * @maxLength 128
+     */
+  timezoneId?: string;
+  /** «Не переходить на летнее время»: только у сервера Windows. У сервера Linux поля нет, запись — `422 NOT_SUPPORTED`, `params.reason` `os` */
+  daylightSavingOff?: boolean;
   /** Шрифты, установленные на сервере. Надписи на кадре камер сервера (`overlayTexts`, `vms.camera/1`) и титры кассы (`overlayFont`, `vms.pos/1`) выбирают шрифт из этого списка. Только чтение. Нет поля — список неизвестен */
   readonly fonts?: readonly string[];
   /** «Самодиагностика»: служба самодиагностики сервера включена. Нет поля — включена. Выключенная служба не выполняет действия правил `selfDiagRules`. Правка перезапускать сервер не требует. Пункт A34. Система без службы самодиагностики поле в свой список (`GET /kinds` → `profiles[].properties`) не включает: тогда консоль не показывает переключатель и не считает службу включённой (замечание w2c, запрос 184500Z, п. 4) */
