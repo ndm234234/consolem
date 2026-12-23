@@ -49,6 +49,7 @@
   "script.step.goneWarn": "The server has no file “{name}”: the action will fail. Choose another file.",
   "script.step.hint": "The .bat and .sh files from the folder {folder}. The server runs Python scripts itself, without a rule.",
   "script.step.hintAny": "The .bat and .sh files from the UserScripts folder of this server. The server runs Python scripts itself, without a rule.",
+  "script.step.hintType": "Name of a .bat or .sh file in the UserScripts folder, without the extension. The server runs Python scripts itself, without a rule.",
   "script.step.noServer": "Choose a server first",
   "script.sub": "A script is Python code. The server runs it all the time while the script is on.",
   "script.text": "Script text",

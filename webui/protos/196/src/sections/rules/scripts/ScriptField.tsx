@@ -64,7 +64,7 @@ export function ScriptField({ servers, schema, value, onChange }: Props) {
           onChange={(e) => onChange(e.target.value || undefined)}
         />
         <small className="sub">
-          {failed ? t("script.step.failed", { why: problemText(failed.error) }) : t("script.step.hintAny")}
+          {failed ? t("script.step.failed", { why: problemText(failed.error) }) : t("script.step.hintType")}
         </small>
       </div>
     );
