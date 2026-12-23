@@ -2807,7 +2807,8 @@
          "key": "field.server.program.path",
          "text": "Путь к программе",
          "lang": "ru"
-        }
+        },
+        "x-ui-order": 1
        },
        "args": {
         "type": "string",
@@ -2815,7 +2816,8 @@
          "key": "field.server.program.args",
          "text": "Аргументы",
          "lang": "ru"
-        }
+        },
+        "x-ui-order": 2
        }
       },
       "required": [
@@ -2850,7 +2852,8 @@
          "text": "Скрипт",
          "lang": "ru"
         },
-        "description": "Имя файла из папки UserScripts сервера, без окончания, — name из ответа команды scripts.list. Только имя: пути здесь нет"
+        "description": "Имя файла из папки UserScripts сервера, без окончания, — name из ответа команды scripts.list. Только имя: пути здесь нет",
+        "x-ui-order": 1
        },
        "args": {
         "type": "string",
@@ -2859,7 +2862,8 @@
          "key": "field.server.script.args",
          "text": "Параметры запуска",
          "lang": "ru"
-        }
+        },
+        "x-ui-order": 2
        }
       },
       "required": [
