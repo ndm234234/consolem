@@ -3,6 +3,7 @@ import { useT } from "../../../core/i18n/I18n";
 import type { Section } from "../../../ui/Sections";
 import type { StepContext } from "../editor/context";
 import { FlowLook } from "../scheme/Look";
+import { RowProblems, useRowProblems } from "../rowProblems";
 import { SchemeBody } from "../scheme/SchemeCard";
 import { useView } from "../view";
 import { worksIn } from "./flow";
@@ -21,6 +22,7 @@ interface Props extends Omit<StepContext, "checks"> {
 export function useFlowSection({ rule, error, locked = false, onChange, ...ctx }: Props): Section {
   const t = useT();
   const look = useView((s) => s.look);
+  const problems = useRowProblems(ctx.content, ctx.selfId, ctx.words);
   return {
     id: "flow",
     title: t("rules.work"),
@@ -36,7 +38,9 @@ export function useFlowSection({ rule, error, locked = false, onChange, ...ctx }
               {error}
             </div>
           )}
-          <FlowBody {...ctx} checks={NO_CHECKS} onChange={onChange} />
+          <RowProblems value={problems}>
+            <FlowBody {...ctx} checks={NO_CHECKS} onChange={onChange} />
+          </RowProblems>
         </fieldset>
       ),
   };

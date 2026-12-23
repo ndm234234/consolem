@@ -37,6 +37,8 @@ import { useSave } from "./editor/useSave";
 import { askDraft, dropDraft, openDialog, usePage, useView, view } from "./view";
 import { useMayRun } from "./runRight";
 import { useRuleWords } from "./words";
+import { UndoContext } from "./Undo";
+import { useSteps } from "./useSteps";
 import { useObjectEdits, useScenarios } from "./work/objects";
 import { RunsTab } from "./work/RunsTab";
 import { ScenarioConfig } from "./work/ScenarioConfig";
@@ -82,7 +84,7 @@ export function RulePage({ rule }: { rule: Rule }) {
     const ref = unitId ?? (reading && mine ? last.unit : undefined);
     if (dirty) view.setState({ draft: { id: rule.id, option, ...(ref !== undefined && { unit: ref }) } });
     // Пока эффект ждал, правку могли начать заново: она не этого показа, и бросать её нельзя
-    else if (mine && !reading && (kept?.option !== option || kept === draft)) dropDraft();
+    else if (mine && !reading && (kept?.option !== option || kept === draft)) dropDraft(true);
   }, [dirty, reading, rule.id, option, unitId, draft]);
   const words = useRuleWords([content, was]);
   // Прямая ссылка называет вид: #rule=…&view=scheme
@@ -99,10 +101,17 @@ export function RulePage({ rule }: { rule: Rule }) {
   const going = runs.runs?.filter((r) => r.state === "now").length ?? 0;
   const count = { runs: (runs.known ? runs.runs : fires.data)?.length ?? 0, hist: versions.data?.length ?? 0 };
 
+  // Каждый шаг назад помнит правило, с которого начали: чужая правка на сервере не теряется и при отмене
+  const steps = useSteps(option, { ...draft, base: rule, content: edited }, (moment) => {
+    clearError();
+    view.setState({ kept: { ...moment, option } });
+  });
   const edit = (next: RuleContent) => {
     clearError();
     // Новое имя пишет план, а не правка хода: сбросили имя — прежнее и у правила
-    view.setState({ kept: { ...draft, option, base: rule, content: unit ? { ...next, name: edited.name } : next } });
+    const kept = { ...draft, option, base: rule, content: unit ? { ...next, name: edited.name } : next };
+    steps.note(kept);
+    view.setState({ kept });
   };
   const reset = () => {
     clearError();
@@ -120,7 +129,9 @@ export function RulePage({ rule }: { rule: Rule }) {
     if (renames) editUnit(unit, ["name"], back.name);
     // Имя сценария — имя объекта: не меняется у него — остаётся и у правила
     const name = unit && !renames ? edited.name : back.name;
-    view.setState({ kept: { option, base: rule, content: { ...back, name }, restored: v.number } });
+    const kept = { option, base: rule, content: { ...back, name }, restored: v.number };
+    steps.note(kept);
+    view.setState({ kept });
     openTab({ type: "rule", id: rule.id }, "cfg");
     setPlan(true);
   };
@@ -204,7 +215,7 @@ export function RulePage({ rule }: { rule: Rule }) {
           : null;
   const whyNoLaunch = launchWhy(rule, { pending: !!pending, broken, dirty, now });
   return (
-    <>
+    <UndoContext value={editable ? steps : null}>
       <PageHead
         {...(isScenario(rule) && { under: t("rules.group.work") })}
         title={
@@ -383,7 +394,7 @@ export function RulePage({ rule }: { rule: Rule }) {
         />
       )}
       {dialog === "run" && <RunDialog rule={rule} words={words} onClose={() => setDialog(null)} />}
-    </>
+    </UndoContext>
   );
 }
 

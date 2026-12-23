@@ -8,6 +8,8 @@ import { useTimeCondition } from "../useTimeCondition";
 import type { RuleWords } from "../words";
 import { ruleScheme } from "./fromRule";
 import { Scheme } from "./Scheme";
+import { SchemeEditor } from "./SchemeEditor";
+import type { StepContext } from "../editor/context";
 
 interface Props {
   content: RuleContent;
@@ -16,8 +18,10 @@ interface Props {
   words: RuleWords;
   /** Отказы сервера о событиях, условиях и действиях: их карточек на экране нет */
   errors: readonly string[];
+  /** Шаги правят и на схеме. Нет — она только показывает */
+  edit?: (StepContext & { onChange: (content: RuleContent) => void }) | undefined;
 }
-/** Схема вместо карточек «Если», «При условии» и «То». Только показывает: правят список. */
+/** Схема вместо карточек «Если», «При условии» и «То». */
 export function SchemeCard(props: Props) {
   const t = useT();
   return (
@@ -28,7 +32,7 @@ export function SchemeCard(props: Props) {
     </section>
   );
 }
-export function SchemeBody({ content, rule, words, errors }: Props) {
+export function SchemeBody({ content, rule, words, errors, edit }: Props) {
   const t = useT();
   const { rules, modes } = useLists();
   const check = useProblems(words, [content]);
@@ -52,11 +56,21 @@ export function SchemeBody({ content, rule, words, errors }: Props) {
           {text}
         </div>
       ))}
-      <div className="rch">
-        <Scheme items={items} />
-      </div>
+      {edit ? (
+        <SchemeEditor {...edit}>
+          <div className="rch">
+            <Scheme items={items} />
+          </div>
+        </SchemeEditor>
+      ) : (
+        <div className="rch">
+          <Scheme items={items} />
+        </div>
+      )}
       {isScenario(content) && <p className="sub rch-note">{t("rules.work.hint")}</p>}
-      <p className="sub rch-note">{t(isScenario(content) ? "rules.work.note" : "rules.flow.note")}</p>
+      <p className="sub rch-note">
+        {t(edit ? "rules.flow.editNote" : isScenario(content) ? "rules.work.note" : "rules.flow.note")}
+      </p>
     </>
   );
 }

@@ -175,6 +175,7 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
   const step = (s: RuleStep, path: string): Item => {
     const num = preview ? "" : stepNumber(path, (b) => t(`rules.branch.letter.${b}`));
     const base = {
+      path: preview ? undefined : path,
       num,
       tag: marks.step(s),
       row: num ? `then:${num}` : undefined,
@@ -192,7 +193,7 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
     }
     const icon = CONTROL_ICONS[s.control];
     if (s.control === "abort" || s.control === "break" || s.control === "continue")
-      return { icon, jump: words.step(s), num, tag: base.tag };
+      return { icon, jump: words.step(s), num, tag: base.tag, path: base.path };
     if (s.control === "escalate") {
       const stop = t("rules.flow.stopEscalation");
       const { look, lines = [] } = trouble(problem, false);
@@ -247,6 +248,7 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
           label: key === silent ? t("rules.flow.orSilent", { label }) : label,
           text: t(isScenario(c) ? "rules.work.go" : "rules.doNothing"),
           list: steps(list, `${path}.${key}.`),
+          into: preview ? undefined : `${path}.${key}.`,
         };
       }),
       ...trouble(
@@ -273,6 +275,8 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
   return [
     by && !("jump" in first) ? { ...first, exits: [{ label: t("rules.flow.orRule"), text: by }] } : first,
     ...conditions(),
-    ...(all.length ? all : [{ icon: "triangle-alert" as const, text: t("rules.flow.noStep"), look: "bad" }]),
+    ...(all.length
+      ? all
+      : [{ icon: "triangle-alert" as const, text: t("rules.flow.noStep"), look: "bad", empty: true }]),
   ];
 }

@@ -7,6 +7,7 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Icon } from "../../../ui/Icon";
 import type { StepContext } from "../editor/context";
 import { GroupedSelect } from "../editor/GroupedSelect";
+import { PlusSelect } from "../editor/PlusSelect";
 import { StepFields } from "../editor/StepFields";
 import { keepTarget, optionId, useStepOptions, type StepOption, taskOptions } from "../editor/StepKind";
 import { useMoves } from "../editor/useMoves";
@@ -121,7 +122,8 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
   const { open } = usePage();
   const deepest = useDeepest();
   const options = useItemOptions(ctx);
-  const [creating, setCreating] = useState(false);
+  /** Место нового пункта: ждёт, пока создают его задание */
+  const [creating, setCreating] = useState<number | null>(null);
   const system = useSystem();
   const canCreate = system.control("runWork") && creatable(system, "task").length > 0;
   const tasksEnd = options.findLastIndex((o) => o.id.startsWith("w:")) + 1;
@@ -143,17 +145,17 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
     setOpened((was) => was.map((x) => (x === step ? next : x)));
     onChange(steps.with(i, next));
   };
-  const append = (made: RuleStep) => {
-    focusOn(steps.length, "kind");
-    onChange([...steps, made]);
+  const insert = (at: number, made: RuleStep) => {
+    focusOn(at, "kind");
+    onChange(steps.toSpliced(at, 0, made));
   };
-  const add = (id: string) => {
+  const add = (at: number, id: string) => {
     if (id === NEW_TASK) {
-      setCreating(true);
+      setCreating(at);
       return;
     }
     const made = options.find((o) => o.id === id)?.make();
-    if (made) append(made);
+    if (made) insert(at, made);
   };
   const replace = (i: number, step: RuleStep, id: string) => {
     const option = options.find((o) => o.id === id);
@@ -180,6 +182,12 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
         return (
           <Fragment key={i}>
             <Row at={`then:${num}`} className="rl-row" role="group" aria-label={t("rules.work.item", { n: num })}>
+              <PlusSelect
+                className="rl-ins"
+                label={t("rules.insert.beforeWork", { n: num })}
+                options={toAdd}
+                onChange={(id) => add(i, id)}
+              />
               <div className="rl-n">{num}</div>
               {isLoop(step) ? (
                 <div className="wk-loop">
@@ -318,12 +326,14 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
             first={`${t("rules.work.add")}…`}
             unknown=""
             options={toAdd}
-            onChange={add}
+            onChange={(id) => add(steps.length, id)}
           />
         </div>
       </div>
       {question}
-      {creating && <NewTaskDialog onCreated={(task) => append(runTask(task))} onClose={() => setCreating(false)} />}
+      {creating !== null && (
+        <NewTaskDialog onCreated={(task) => insert(creating, runTask(task))} onClose={() => setCreating(null)} />
+      )}
     </>
   );
 }

@@ -22,8 +22,12 @@ export interface Exit {
   look?: "skip" | "fail";
   text?: string;
   list?: readonly Item[] | undefined;
+  /** Список шагов этой ветки: «2.no.» */
+  into?: string | undefined;
 }
 interface Common {
+  /** Путь шага: «2.no.1». Есть только у шагов правила */
+  path?: string | undefined;
   /** Номер пункта, как в списке: «3Б.2» */
   num?: string | undefined;
   /** «изменено», «не выполнится» */
@@ -41,6 +45,8 @@ export interface Node extends Common {
   state?: { look: RuleFireStepsItemState; label: string } | undefined;
   text: string;
   lines?: readonly Line[] | undefined;
+  /** Шагов ещё нет: узел стоит на их месте */
+  empty?: boolean;
 }
 /** Рамка: несколько событий или условий сразу (set), уровни эскалации, запущенное правило (list). */
 export interface Box extends Common {
@@ -54,6 +60,7 @@ export interface Box extends Common {
 export interface Jump {
   icon: IconName;
   jump: string;
+  path?: string | undefined;
   num?: string | undefined;
   tag?: string | undefined;
 }

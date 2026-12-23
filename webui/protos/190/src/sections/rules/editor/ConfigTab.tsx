@@ -7,6 +7,7 @@ import { todayIso } from "../../../core/zone";
 import { isScenario, modeOf, modeSet, type RuleMode } from "../model";
 import { Card, NumberInput, Segment, SwitchLine } from "../parts";
 import { useReference } from "../queries";
+import { RowProblems, useRowProblems } from "../rowProblems";
 import { RuleLook } from "../scheme/Look";
 import { SchemeCard } from "../scheme/SchemeCard";
 import { useView } from "../view";
@@ -44,6 +45,7 @@ export function ConfigTab({ content, rule, words, error, locked = false, dirty =
   const example = useExample(rule, content, words);
   const at = (place: SaveError["place"]) => (error?.place === place ? error.text : undefined);
   const ctx = { content, words, selfId: rule?.id ?? null, example, checks: NO_CHECKS };
+  const problems = useRowProblems(content, ctx.selfId, words);
   return (
     <ParamRefusalContext value={error?.refusal ?? null}>
       <fieldset disabled={locked} style={{ display: "contents" }}>
@@ -56,24 +58,28 @@ export function ConfigTab({ content, rule, words, error, locked = false, dirty =
           rule={rule}
           words={words}
           errors={(["triggers", "conditions", "steps"] as const).flatMap((x) => at(x) ?? [])}
+          // Ход сценария правят списком
+          edit={locked || isScenario(content) ? undefined : { ...ctx, onChange }}
         />
       ) : (
-        <fieldset disabled={locked} style={{ display: "contents" }}>
-          {content.start === "event" ? (
-            <TriggersCard content={content} rule={rule} words={words} error={at("triggers")} onChange={onChange} />
-          ) : (
-            <RunAtCard content={content} error={at("triggers")} onChange={onChange} />
-          )}
-          <ConditionsCard content={content} rule={rule} words={words} error={at("conditions")} onChange={onChange} />
-          {isScenario(content) ? (
-            <FlowCard {...ctx} error={at("steps")} onChange={onChange} />
-          ) : (
-            <Card title={t("rules.then")} error={at("steps")}>
-              <StepList {...ctx} steps={content.steps} onChange={(steps) => onChange({ ...content, steps })} />
-              <p className="sub">{t("rules.thenHint")}</p>
-            </Card>
-          )}
-        </fieldset>
+        <RowProblems value={problems}>
+          <fieldset disabled={locked} style={{ display: "contents" }}>
+            {content.start === "event" ? (
+              <TriggersCard content={content} rule={rule} words={words} error={at("triggers")} onChange={onChange} />
+            ) : (
+              <RunAtCard content={content} error={at("triggers")} onChange={onChange} />
+            )}
+            <ConditionsCard content={content} rule={rule} words={words} error={at("conditions")} onChange={onChange} />
+            {isScenario(content) ? (
+              <FlowCard {...ctx} error={at("steps")} onChange={onChange} />
+            ) : (
+              <Card title={t("rules.then")} error={at("steps")}>
+                <StepList {...ctx} steps={content.steps} onChange={(steps) => onChange({ ...content, steps })} />
+                <p className="sub">{t("rules.thenHint")}</p>
+              </Card>
+            )}
+          </fieldset>
+        </RowProblems>
       )}
     </ParamRefusalContext>
   );
