@@ -32,7 +32,11 @@ const reference = {
     },
   ],
   ruleActions: [
-    { source: "ntf", action: "email", fields: ["to", "subject"].map((id) => ({ id })) },
+    {
+      source: "ntf",
+      action: "email",
+      fields: ["to", "subject", "attach", "notifier", "exportAgent"].map((id) => ({ id })),
+    },
     { source: "rule", action: "runrule", fields: [{ id: "ruleId" }] },
   ],
   limits: {},
@@ -70,12 +74,12 @@ const tools: Tools = {
   groups: [],
   roles: [{ id: "guard" } as RoleRow],
   serverDomain: () => "d1",
-  notifiers: ["mail"],
+  notifiers: { email: ["mail"], sms: ["sms"] },
   tasks: null,
   words: {
     actionHead: (s) => s.action,
     actionKinds: () => ["camera"],
-    actions: ["arm", "record", "replicateFrom"].map((id) => ({
+    actions: ["arm", "record", "replicateFrom", "export"].map((id) => ({
       id,
       labels: [],
       kinds: ["camera"],
@@ -88,6 +92,7 @@ const tools: Tools = {
     event: (x) => x.event,
     eventKinds: (x) => (x.event === "door" ? ["sensor"] : ["camera"]),
     events: [event("motion", ["camera"], true), event("door", ["sensor"])],
+    gone: (uid) => uid === "gone",
     inside: (_, uid) => areas[uid],
     missing: new Set(["gone"]),
     noun: (kinds) => (kinds?.[0] === "camera" ? "camera" : "sensor"),
@@ -213,9 +218,38 @@ test("объект у события конца записи", () => {
 test("нет оповещателя", () => {
   const mail: RuleStep = { source: "ntf", action: "email", to: "a", subject: "b" };
   expect(step(mail)).toBe("");
-  expect(step(mail, { notifiers: [] })).toBe("notifier email");
-  expect(step(mail, { notifiers: null })).toBe("");
-  expect(step({ ...mail, notifier: "gone" })).toBe("notifier email");
+  expect(step(mail, { notifiers: { email: [], sms: [] } })).toBe("notifier email");
+  expect(step(mail, { notifiers: { email: null, sms: null } })).toBe("");
+  expect(step({ ...mail, notifier: "sms" })).toBe("notifier email");
+});
+
+test("объекта из поля больше нет: ошибка называет поле, пока поле видно", () => {
+  const mail = { source: "ntf", action: "email", to: "a", subject: "b" } as const;
+  expect(step({ ...mail, notifier: "gone" })).toBe("fieldGone email notifier");
+  expect(step({ ...mail, attach: "video", exportAgent: "gone" })).toBe("fieldGone email exportAgent");
+  // Вложения нет — нет и поля «Агент экспорта»: выбрать другой негде, сервер такое правило принимает
+  expect(step({ ...mail, attach: "none", exportAgent: "gone" })).toBe("");
+  // Часть источников не ответила: объект не пришёл, но не удалён
+  expect(step({ ...mail, notifier: "gone" }, { words: { ...tools.words, gone: () => false } })).toBe("notifier email");
+  const cut = { words: { ...tools.words, gone: () => false } };
+  expect(step({ ...mail, attach: "video", exportAgent: "gone" }, cut)).toBe("");
+});
+
+test("экспорт до расписания и до события: без них сервер правило не включит", () => {
+  const output = (params: Record<string, unknown>): RuleStep => ({
+    type: "unitAction",
+    action: "export",
+    target: on("cam1"),
+    params,
+  });
+  const night = { schedules: [{ id: "s" } as Schedule] };
+  expect(step(output({}))).toBe("");
+  expect(step(output({ until: "schedule" }), night)).toBe("field export rules.cond.time");
+  expect(step(output({ until: "schedule", scheduleId: "s" }), night)).toBe("");
+  expect(step(output({ until: "endEvent" }))).toBe("ends");
+  expect(step(output({ until: "endEvent", endEvents: [{ event: "door" }] }))).toBe("endObject door");
+  expect(step(output({ until: "endEvent", endEvents: [{ event: "motion" }] }))).toBe("");
+  expect(step(output({ archive: "gone" }))).toBe("fieldGone export archive");
 });
 
 test("неизвестная переменная; переменная проверки — только в её ветках", () => {

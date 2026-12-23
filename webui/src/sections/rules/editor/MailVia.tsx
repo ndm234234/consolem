@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { listUnits } from "../../../core/api/gen/contract";
 import { shown } from "../../../core/draft/draft";
 import { useDrafts } from "../../../core/draft/drafts";
@@ -8,19 +8,28 @@ import { useNav } from "../../../core/nav/nav";
 import { cloudName } from "../../../form/cloud/model";
 import { useMailWarning } from "../../../form/cloud/useMailWarning";
 
+const DOWN = { email: "rules.via.mail.down", sms: "rules.via.sms.down" } as const;
+interface Props {
+  /** Вид оповещателя: письмо или SMS */
+  kind: "email" | "sms";
+  /** Выбранный в действии; пусто — первый этого вида, как берёт его сервер */
+  notifier: string;
+}
 /**
- * Через какой оповещатель уходит письмо и уйдёт ли оно: режим («облачный AxxonNet» или SMTP-сервер), «не задан
- * SMTP-сервер», нет связи (68cef2e5). Оповещатель — первый из системы, как берёт его старая консоль.
+ * Через какой оповещатель уходит письмо или SMS и уйдёт ли: режим («облачный AxxonNet» или SMTP-сервер), шлюз SMS,
+ * «не задан SMTP-сервер», нет связи (68cef2e5).
  */
-export function MailVia() {
+export function MailVia({ kind, notifier }: Props) {
   const t = useT();
   const go = useNav((s) => s.go);
   const { kinds } = useSystem();
   const { data } = useQuery({
-    queryKey: ["units", "rules", "mailVia"],
-    enabled: kinds.has("email"),
+    queryKey: ["units", "rules", "mailVia", kind, notifier],
+    enabled: kinds.has(kind),
+    // Выбрали другой оповещатель: строка меняется на месте, поля под ней не прыгают
+    placeholderData: keepPreviousData,
     queryFn: async () => {
-      const [via] = (await listUnits({ kind: "email", limit: 1 })).items;
+      const [via] = (await listUnits(notifier ? { ids: notifier, limit: 1 } : { kind, limit: 1 })).items;
       if (!via) return null;
       const server = via.properties["serverId"];
       const host = typeof server === "string" ? ((await listUnits({ ids: server, limit: 1 })).items[0] ?? null) : null;
@@ -41,30 +50,36 @@ export function MailVia() {
   const smtp = typeof address === "string" ? address.trim() : "";
   const down =
     host?.status?.link === "offline"
-      ? t("rules.via.down", { name: host.name, why: "offline" })
+      ? t(DOWN[kind], { name: host.name, why: "offline" })
       : via.status?.link === "offline"
-        ? t("rules.via.down", { name, why: "offline" })
+        ? t(DOWN[kind], { name, why: "offline" })
         : value("enabled") === false
-          ? t("rules.via.down", { name, why: "off" })
+          ? t(DOWN[kind], { name, why: "off" })
           : "";
-  const noSmtp = mode === "smtp" && !smtp;
+  const gateway = value("gateway");
+  const smsBy = typeof gateway === "string" ? gateway.trim() : "";
+  const unset = kind === "sms" ? !smsBy : mode === "smtp" && !smtp;
   // Нет связи, выключен, нет SMTP — причины важнее облака
-  const cloud = down || noSmtp ? null : warning;
+  const cloud = down || unset ? null : warning;
   const text = down
     ? down
-    : noSmtp
-      ? t("rules.via.noSmtp", { name })
-      : cloud
-        ? cloud.text
-        : mode === "smtp"
-          ? t("rules.via.smtp", { name, smtp })
-          : mode === "axxonnet"
-            ? product
-              ? t("cloud.mail.via", { via: name, cloud: product })
-              : t("rules.via.cloud", { name })
-            : t("rules.via.plain", { name });
+    : kind === "sms"
+      ? smsBy
+        ? t("rules.via.sms", { name, gateway: smsBy })
+        : t("rules.via.sms.noGateway", { name })
+      : unset
+        ? t("rules.via.noSmtp", { name })
+        : cloud
+          ? cloud.text
+          : mode === "smtp"
+            ? t("rules.via.smtp", { name, smtp })
+            : mode === "axxonnet"
+              ? product
+                ? t("cloud.mail.via", { via: name, cloud: product })
+                : t("rules.via.cloud", { name })
+              : t("rules.via.plain", { name });
   return (
-    <div className={`rl-f sub rl-via${down || noSmtp || cloud ? " bad" : ""}`}>
+    <div className={`rl-f sub rl-via${down || unset || cloud ? " bad" : ""}`}>
       {text}{" "}
       {cloud?.open && (
         <>

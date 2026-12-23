@@ -19,16 +19,20 @@ interface Names {
   unit: (uid: string) => string;
   role: (id: string | null | undefined) => string;
   rule: (id: string) => string;
+  /** Название звука в списке динамика; пусто — названия нет */
+  sound: (uid: string, path: string) => string;
 }
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 /** Ноль — тоже значение: пресет 0, выход 0 */
 const isFilled = (v: unknown) => v !== undefined && v !== null && v !== "";
+/** Имя звукового файла: путь в сводке не нужен */
+export const soundName = (path: string) => path.split(/[\\/]/).findLast(Boolean) ?? path;
 /** Код шага в таблице: команда объекта или действие системы. */
 export const stepKey = (s: Action) => (isUnitStep(s) ? s.action : systemKey(s));
 
 /** Действие словами: что делает и с какими значениями, без устройства. */
-export function useStepWords({ events, unit, role, rule }: Names) {
+export function useStepWords({ events, unit, role, rule, sound }: Names) {
   const t = useT();
   const text = useText();
   const word = useWord();
@@ -129,6 +133,11 @@ export function useStepWords({ events, unit, role, rule }: Names) {
   // Получатель push: роль — «роль «…»», пользователь — логин
   const recipient = (v: string) => (v.startsWith("role:") ? t("rules.recip.role", { n: role(v.slice(5)) }) : v);
 
+  const attached = (s: Action, p: Values) =>
+    p["attach"] && p["attach"] !== "none"
+      ? [t("rules.rest.param", { label: t("rules.param.attach"), value: valueOf(s, "attach", str(p["attach"])) })]
+      : [];
+
   /** Значения действия, которые стоит назвать */
   const rest = (s: Action, c?: RuleContent, fill: (s: string) => string = (x) => x): string[] => {
     const p: Values = isUnitStep(s) ? s.params : s;
@@ -165,12 +174,28 @@ export function useStepWords({ events, unit, role, rule }: Names) {
       case "client.layout":
         return p["roleId"] ? [t("rules.rest.role", { name: role(str(p["roleId"])) })] : [];
       case "ntf.email":
-        return [...said(p["to"]), ...quoted(p["subject"], fill)];
+        return [...said(p["to"]), ...quoted(p["subject"], fill), ...attached(s, p)];
       case "ntf.push":
         return [
           ...(p["to"] ? [t("rules.rest.pushTo", { who: recipient(str(p["to"])) })] : []),
           ...quoted(p["subject"], fill),
+          ...attached(s, p),
         ];
+      case "ntf.sms":
+        return [...said(p["to"]), ...quoted(p["text"], fill)];
+      case "play": {
+        const path = str(p["file"]);
+        const named = isUnitStep(s) ? s.target?.include.map((i) => sound(i.uid, path)).find(Boolean) : "";
+        return path ? [`«${named || soundName(path)}»`] : [];
+      }
+      case "export": {
+        const label = actionFields(kinds, "export", undefined, {}).fields.find(([id]) => id === "fileName")?.[1][
+          "x-label"
+        ];
+        return quoted(p["fileName"], fill).map((value) =>
+          label ? t("rules.rest.param", { label: text(label), value }) : value,
+        );
+      }
       case "ntf.tg":
         return [...said(p["chat"]), ...quoted(p["text"], fill)];
       case "journal.write":

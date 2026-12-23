@@ -39,6 +39,8 @@ export interface FieldSchema {
   "x-future"?: boolean;
   "x-immutable"?: boolean;
   "x-transient"?: boolean;
+  /** Текст с подстановками {имя} */
+  "x-template"?: boolean;
   /** Значение задают вручную: без него объект не работает */
   "x-ui-manual"?: boolean;
   /** Параметр самого устройства: консоль пишет его, только если отправляет настройки устройству */

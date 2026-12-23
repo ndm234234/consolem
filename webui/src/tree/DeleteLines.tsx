@@ -14,16 +14,16 @@ const RECORDER = "ipsrv";
 /** Глубже и шире не читаем: на большой системе это тысячи запросов */
 const DEPTH = 4;
 const WIDTH = 100;
-/** Вид оповещателя: через него уходят письма правил */
-const NOTIFIER = "email";
+/** Виды оповещателей: через них уходят письма и SMS правил. Код действия — тот же */
+const NOTIFIERS = ["email", "sms"];
 
-/** В правиле есть письмо без своего оповещателя: идёт через первый объект вида email. */
-function mailsWithout(rule: unknown): boolean {
-  if (Array.isArray(rule)) return rule.some(mailsWithout);
+/** В правиле есть письмо или SMS без своего оповещателя: идёт через первый объект этого вида. */
+function sendsWithout(rule: unknown, kinds: readonly string[]): boolean {
+  if (Array.isArray(rule)) return rule.some((x) => sendsWithout(x, kinds));
   if (typeof rule !== "object" || rule === null) return false;
   const step = rule as Record<string, unknown>;
-  if (step["source"] === "ntf" && step["action"] === "email" && !step["notifier"]) return true;
-  return Object.values(step).some(mailsWithout);
+  if (step["source"] === "ntf" && kinds.includes(String(step["action"])) && !step["notifier"]) return true;
+  return Object.values(step).some((x) => sendsWithout(x, kinds));
 }
 
 /** Что уходит вместе с объектами: их потомки, кроме камер регистратора. Камер регистратора — сколько остаётся. */
@@ -95,10 +95,17 @@ export function DeleteLines({ units, lost, skipped, kept }: Props) {
   const detRules = useGoneDetRules(units);
   const dropped = new Set([...detRules.own, ...detRules.cascade].map((r) => r.id));
   const { data: rules = [] } = useNamedRules();
-  // Письмо без notifier уходит через первый оповещатель: правило ломается, только когда уходят все (контракт, RuleAction.notifier)
-  const mailing = units.some((u) => u.kind === NOTIFIER);
-  const { data: notifiers = [] } = useQuery({ ...unitsQuery({ kind: NOTIFIER }), enabled: mailing });
-  const lastMail = mailing && notifiers.length > 0 && notifiers.every((n) => units.some((u) => u.uid === n.uid));
+  // Письмо и SMS без notifier уходят через первый оповещатель: правило ломается, только когда уходят все этого вида
+  // (контракт, RuleAction.notifier)
+  const sending = NOTIFIERS.filter((kind) => units.some((u) => u.kind === kind));
+  const { data: notifiers = [] } = useQuery({
+    ...unitsQuery({ kind: sending.join(",") }),
+    enabled: sending.length > 0,
+  });
+  const lastKinds = sending.filter((kind) => {
+    const own = notifiers.filter((n) => n.kind === kind);
+    return own.length > 0 && own.every((n) => units.some((u) => u.uid === n.uid));
+  });
   const of = (profile: string) => units.filter((u) => isOf(system, u.kind, profile));
   const cameras = of("vms.camera/1");
   const uids = new Set(units.map((u) => u.uid));
@@ -113,7 +120,7 @@ export function DeleteLines({ units, lost, skipped, kept }: Props) {
     .filter((r) => !dropped.has(r.id))
     .filter((r) => {
       const said = JSON.stringify(r);
-      if (lastMail && mailsWithout(r)) return true;
+      if (lastKinds.length && sendsWithout(r, lastKinds)) return true;
       return [...uids, ...inside, ...kids].some((uid) => said.includes(uid));
     })
     .map((r) => `«${r.name}»`);

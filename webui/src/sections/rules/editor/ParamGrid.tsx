@@ -1,35 +1,58 @@
 import { useId } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { useText } from "../../../core/i18n/useText";
+import { useWord } from "../../../core/i18n/useWord";
 import { Field } from "../../../form/Field";
 import { BrowseAnyServer } from "../../../form/files/AskServer";
-import type { RuleWords } from "../words";
 import type { Entry, FieldSchema } from "../../../form/schema";
 import { isNumeric, limitError, limitValues } from "../limits";
 import { useNamed } from "../words";
 import { ScheduleSelect } from "../schedule/ScheduleSelect";
+import type { StepContext } from "./context";
 import { EndEvents } from "./EndEvents";
+import { TemplateField } from "./TemplateField";
+import { UnitPick } from "./UnitPick";
 
-interface GridProps {
+interface GridProps extends Omit<StepContext, "selfId"> {
+  /** Код действия */
+  action: string;
   fields: readonly Entry[];
   required: readonly string[];
   values: Readonly<Record<string, unknown>>;
-  words: RuleWords;
   onChange: (values: Record<string, unknown>) => void;
 }
+/** Поле экспорта, которое нужно только при своём значении «До какого момента» */
+const EXPORT_UNTIL: Readonly<Record<string, string>> = {
+  beforeSec: "time",
+  afterSec: "time",
+  scheduleId: "schedule",
+  endEvents: "endEvent",
+};
+const isShown = (action: string, name: string, values: Readonly<Record<string, unknown>>) =>
+  action !== "export" || !EXPORT_UNTIL[name] || EXPORT_UNTIL[name] === (values["until"] ?? "time");
 /** Параметры команды, которую консоль не знает: форма по её описанию. */
-export function ParamGrid({ fields, required, values, words, onChange }: GridProps) {
+export function ParamGrid({ fields, required, values, action, onChange, ...ctx }: GridProps) {
+  const { words } = ctx;
+  const id = useId();
+  const word = useWord();
+  const label = useText();
   const named = useNamed();
   const t = useT();
   if (!fields.length) return null;
-  const set = (name: string, value: unknown) =>
+  // Поля, которые новый выбор убрал с формы, уходят и из шага
+  const set = (name: string, value: unknown) => {
+    const next = { ...values, [name]: value };
     onChange(
-      Object.fromEntries(Object.entries({ ...values, [name]: value }).filter(([, v]) => v !== undefined && v !== null)),
+      Object.fromEntries(
+        Object.entries(next).filter(([x, v]) => v !== undefined && v !== null && isShown(action, x, next)),
+      ),
     );
+  };
   return (
     <div className="rl-f rl-params">
       <div className="g">
         {fields.map(([name, raw]) => {
+          if (!isShown(action, name, values)) return null;
           const schema = named(name, raw);
           const need = required.includes(name);
           if (name === "scheduleId")
@@ -47,6 +70,38 @@ export function ParamGrid({ fields, required, values, words, onChange }: GridPro
             return <EndEvents key={name} value={values[name]} words={words} until onChange={(v) => set(name, v)} />;
           if (schema.format === "server-file" || schema.format === "server-folder")
             return <PathField key={name} schema={schema} value={text(values[name])} onChange={(v) => set(name, v)} />;
+          if (schema["x-template"])
+            return (
+              <div key={name} className="st-wide">
+                <label>{label(schema["x-label"])}</label>
+                <TemplateField
+                  label={label(schema["x-label"])}
+                  placeholder=""
+                  value={text(values[name])}
+                  action={action}
+                  file={name === "fileName"}
+                  onChange={(v) => set(name, v || undefined)}
+                  {...ctx}
+                />
+              </div>
+            );
+          // Объект: что будет без выбора и что выбранного больше нет — словами
+          const empty = word(`rules.paramEmpty.${action}.${name}`, "");
+          if (schema["x-ref"] && empty)
+            return (
+              <div key={name}>
+                <label htmlFor={`${id}${name}`}>{label(schema["x-label"])}</label>
+                <UnitPick
+                  id={`${id}${name}`}
+                  label={label(schema["x-label"])}
+                  schema={schema}
+                  value={text(values[name])}
+                  empty={empty}
+                  gone={words.gone(text(values[name]))}
+                  onChange={(v) => set(name, v)}
+                />
+              </div>
+            );
           const code = limitError(schema, values[name]);
           const limits = limitValues(schema);
           return (

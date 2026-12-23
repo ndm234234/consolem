@@ -9,7 +9,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { bare } from "./changes";
 import { crossStep } from "./check/domains";
 import { itemProblems, ruleProblem, type ItemProblems } from "./check/problem";
-import type { Tools } from "./check/tools";
+import type { Notifier, Tools } from "./check/tools";
 import { allSteps, goneNames, isBroken, isSystemStep, lostTargets } from "./model";
 import { ruleServersQuery } from "./homeServer";
 import { useLists, useReference, useRoles } from "./queries";
@@ -38,13 +38,13 @@ function useGoneTexts(words?: RuleWords) {
     return out;
   };
 }
-/** Оповещатели почты: их ищет письмо. */
-function useNotifiers(needed: boolean): string[] | null {
+/** Оповещатели вида: email ищет письмо, sms — SMS. */
+function useNotifiers(kind: Notifier, needed: boolean): string[] | null {
   const { kinds } = useSystem();
   const { data } = useQuery({
-    queryKey: ["units", "rules", "notifiers"],
-    enabled: needed && kinds.has("email"),
-    queryFn: async () => (await listUnits({ kind: "email", limit: 1000 })).items.map((u) => u.uid),
+    queryKey: ["units", "rules", "notifiers", kind],
+    enabled: needed && kinds.has(kind),
+    queryFn: async () => (await listUnits({ kind, limit: 1000 })).items.map((u) => u.uid),
     staleTime: 60_000,
   });
   return data ?? null;
@@ -60,8 +60,9 @@ export function useProblems(words: RuleWords, contents: readonly RuleContent[]) 
   const reference = useReference();
   const roles = useRoles();
   const servers = useQuery(ruleServersQuery).data;
-  const mails = contents.some((c) => allSteps(c.steps).some((s) => isSystemStep(s) && s.action === "email"));
-  const notifiers = useNotifiers(mails);
+  const sends = (action: Notifier) =>
+    contents.some((c) => allSteps(c.steps).some((s) => isSystemStep(s) && s.source === "ntf" && s.action === action));
+  const notifiers = { email: useNotifiers("email", sends("email")), sms: useNotifiers("sms", sends("sms")) };
   const tasks = useTasks(contents.some((c) => allSteps(c.steps).some(isTask)));
   const goneTexts = useGoneTexts(words);
   const serverDomain = (uid: string) => servers?.find((s) => s.uid === uid)?.domainId ?? undefined;

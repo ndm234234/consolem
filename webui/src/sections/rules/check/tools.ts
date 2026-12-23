@@ -15,6 +15,8 @@ import { isEmptyTarget } from "../model";
 import type { Tasks } from "../work/tasks";
 import { isGroup } from "../targetWords";
 
+/** Вид оповещателя, через который уходит действие */
+export type Notifier = "email" | "sms";
 /** Что проверка знает о правиле и системе. */
 export interface Tools {
   t: ReturnType<typeof useT>;
@@ -28,8 +30,8 @@ export interface Tools {
   roles: readonly RoleRow[];
   /** Домен сервера правила */
   serverDomain: (uid: string) => string | undefined;
-  /** Оповещатели почты; null — ещё не прочитаны или система их не знает */
-  notifiers: readonly string[] | null;
+  /** Оповещатели по видам (email, sms); null — ещё не прочитаны или система такого вида не знает */
+  notifiers: Readonly<Record<Notifier, readonly string[] | null>>;
   /** Задания сценариев; null — ещё не прочитаны */
   tasks: Tasks | null;
   words: Pick<
@@ -44,6 +46,7 @@ export interface Tools {
     | "event"
     | "eventKinds"
     | "events"
+    | "gone"
     | "inside"
     | "missing"
     | "noun"

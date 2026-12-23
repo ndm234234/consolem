@@ -159,6 +159,7 @@ const UNIT_FIELDS = [
   "notifier",
   "attachCameraId",
   "attachArchive",
+  "speakerId",
   "mapId",
 ];
 function fieldUnits(values: Readonly<Record<string, unknown>>): string[] {

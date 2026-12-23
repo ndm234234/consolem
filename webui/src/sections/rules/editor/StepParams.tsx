@@ -1,30 +1,37 @@
-import { useId, type ReactNode } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useT } from "../../../core/i18n/I18n";
 import { useWord } from "../../../core/i18n/useWord";
+import { isRecord } from "../../../core/draft/draft";
 import { isOf } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
+import { useNav } from "../../../core/nav/nav";
 import { unitQuery } from "../../../core/units/queries";
 import { unitsByIds } from "../../../core/units/lists";
 import type { RuleContent, RuleTarget } from "../../../core/api/gen/contract.schemas";
+import { Switch } from "../../../form/Field";
 import { useNames } from "../../../form/RefField";
 import { asFields, typeOf, type FieldSchema } from "../../../form/schema";
 import { takesRecords } from "../../../form/storage/archive";
 import { namedUnits, sharedArchives } from "../archives";
 import { actionFields, eventOf, systemKey } from "../catalog";
+import { isBlank } from "../check/tools";
 import { declaredFields, isNumeric, limitError, limitValues } from "../limits";
 import { isScenario, isUnitStep, without } from "../model";
 import { useLists, useReference } from "../queries";
 import { dropHidden, NUMBERS, relayState, STEPS, withRelayState, type RelayState, type StepField } from "../stepTable";
-import { stepKey, type Action } from "../stepWords";
+import { soundName, stepKey, type Action } from "../stepWords";
 import { useUnitsOf } from "../useUnitsOf";
 import type { StepContext } from "./context";
 import { EndEvents } from "./EndEvents";
+import { MailVia } from "./MailVia";
 import { RecipientSelect } from "./RecipientSelect";
 import { RoleSelect } from "./RoleSelect";
 import { TemplateField } from "./TemplateField";
+import { UnitPick } from "./UnitPick";
 import { UnitParams } from "./UnitParams";
 import { useStepUnits, type StepUnits } from "./useStepUnits";
+import "./stepForm.css";
 
 type Values = Readonly<Record<string, unknown>>;
 interface Props extends StepContext {
@@ -34,7 +41,10 @@ interface Props extends StepContext {
 }
 const str = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
 
-/** Поля известного консоли шага — в одной строке с ним. */
+/** Чем отправляют: вид оповещателя шага */
+const VIA: Readonly<Record<string, "email" | "sms">> = { "ntf.email": "email", "ntf.sms": "sms" };
+
+/** Поля известного консоли шага — в одной строке с ним; полей много — каждое своей строкой. */
 export function StepParams(props: Props) {
   const { step, values } = props;
   const { kinds } = useSystem();
@@ -46,10 +56,11 @@ export function StepParams(props: Props) {
       ? actionFields(kinds, step.action, undefined, values).fields.map(([id]) => id)
       : reference?.ruleActions.find((a) => systemKey(a) === key)?.fields.map((f) => f.id),
   );
-  const fields = (STEPS[key]?.fields ?? [])
+  const shown = (STEPS[key]?.fields ?? [])
     .filter((f) => !f.on || f.on(values))
-    .filter((f) => !f.optional || declared.has(f.id) || values[f.id] !== undefined)
-    .map((f) => <StepInput key={f.id} field={f} {...props} />);
+    .filter((f) => !f.optional || declared.has(f.id) || values[f.id] !== undefined);
+  if (STEPS[key]?.rows) return <StepRows key={key} fields={shown} {...props} />;
+  const fields = shown.map((f) => <StepInput key={f.id} field={f} {...props} />);
   // Команда единицы: под списком команд — параметры выбранной команды (прототип 177, F251)
   return key === "unit" && isUnitStep(step) ? (
     <>
@@ -61,7 +72,64 @@ export function StepParams(props: Props) {
   );
 }
 
-function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: StepField }) {
+/** Поля строками: подпись слева, поле справа. Редкие — под «Ещё параметры»; раскрыто, если там уже что-то задано. */
+function StepRows({ fields, ...props }: Props & { fields: readonly StepField[] }) {
+  const { step, values } = props;
+  const t = useT();
+  const word = useWord();
+  const key = stepKey(step);
+  const more = fields.filter((f) => f.more);
+  const filled = more.some((f) => !isBlank(values[f.id]));
+  const [open, setOpen] = useState(filled);
+  // «Отменить правку» вернула значение — человек его видит
+  const [was, setWas] = useState(filled);
+  if (was !== filled) {
+    setWas(filled);
+    if (filled) setOpen(true);
+  }
+  const lost = fields.find((f) => f.type === "unit" && props.words.gone(str(values[f.id])))?.id;
+  const at = useRef<HTMLDivElement>(null);
+  // Окно шага открыли, чтобы заменить удалённый объект: его поле может стоять под прокруткой
+  useEffect(() => {
+    const box = at.current;
+    if (lost === undefined || !box?.closest("[role=dialog]")) return;
+    // Окно ставит фокус в следующем кадре, показать поле — после него
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => box.scrollIntoView({ block: "center" }));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [lost]);
+  const via = VIA[key];
+  const line = via && <MailVia kind={via} notifier={str(values["notifier"])} />;
+  const row = (f: StepField) => (
+    <div className="un-row" key={f.id}>
+      <span className="un-lb">{word(`rules.param.${key}.${f.id}`, word(`rules.param.${f.id}`, f.id))}</span>
+      <div className="un-ctl" ref={f.id === lost ? at : undefined}>
+        <StepInput field={f} row {...props} />
+        {f.id === "notifier" && line}
+      </div>
+    </div>
+  );
+  return (
+    <div className="rl-f rl-params st-form">
+      <div className="un-params">{fields.filter((f) => !f.more).map(row)}</div>
+      {more.length > 0 && (
+        <details className="er-adv" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+          <summary>{t("rules.moreParams")}</summary>
+          <div className="un-params">{more.map(row)}</div>
+        </details>
+      )}
+      {!fields.some((f) => f.id === "notifier") && line}
+    </div>
+  );
+}
+
+interface InputProps extends Props {
+  field: StepField;
+  /** Подпись уже стоит слева от поля */
+  row?: boolean;
+}
+function StepInput({ field, row = false, step, values, onChange, ...ctx }: InputProps) {
   const { content, words, selfId, example, checks } = ctx;
   const t = useT();
   const word = useWord();
@@ -97,9 +165,47 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
     step,
     isUnitStep(step) ? words.targetKind(step.target) : undefined,
   ).find(([x]) => x === id)?.[1];
+  // Подпись слева — в пустом поле её не повторяют
+  const inside = row ? (field.optional ? t("rules.notRequired") : "") : label;
+  const target = isUnitStep(step) ? step.target : null;
   switch (field.type) {
     case "template":
-      return <TemplateField label={label} value={str(value)} example={example} checks={checks} onChange={set} />;
+      return (
+        <TemplateField
+          label={label}
+          value={str(value)}
+          example={example}
+          checks={checks}
+          content={content}
+          words={words}
+          action={key}
+          placeholder={inside}
+          onChange={set}
+        />
+      );
+    case "unit":
+      return (
+        <UnitPick
+          label={name}
+          schema={{ ...(field.ref && { "x-ref": field.ref }), ...limits }}
+          value={str(value)}
+          empty={word(`rules.paramEmpty.${key}.${id}`, word(`rules.paramEmpty.${id}`, "—"))}
+          gone={words.gone(str(value))}
+          quiet={id === "notifier" && (key === "ntf.email" || key === "ntf.sms")}
+          onChange={set}
+        />
+      );
+    case "flag":
+      return (
+        <FlagField
+          label={name}
+          hint={word(`rules.paramHint.${key}.${id}`, word(`rules.paramHint.${id}`, ""))}
+          on={value === true}
+          onChange={(on) => set(on || undefined)}
+        />
+      );
+    case "sound":
+      return <SoundField label={name} target={target} value={str(value)} onChange={set} />;
     case "recipient":
       return <RecipientSelect label={name} value={str(value)} onChange={set} />;
     case "role":
@@ -117,18 +223,10 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
       );
     case "archive":
       return (
-        <ArchiveSelect
-          step={key}
-          target={isUnitStep(step) ? step.target : null}
-          content={content}
-          value={str(value)}
-          label={label}
-          onChange={set}
-        />
+        <ArchiveSelect step={key} target={target} content={content} value={str(value)} label={label} onChange={set} />
       );
     case "preset":
-    case "operation": {
-      const target = isUnitStep(step) ? step.target : null;
+    case "operation":
       return (
         <UnitOptions
           id={field.type}
@@ -141,9 +239,15 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
           onChange={set}
         />
       );
-    }
     case "endEvents":
-      return <EndEvents value={value} until={values["duration"] === "endEvent"} words={words} onChange={set} />;
+      return (
+        <EndEvents
+          value={value}
+          until={key === "play" || values["duration"] === "endEvent"}
+          words={words}
+          onChange={set}
+        />
+      );
     case "relay":
       return (
         <Choice
@@ -190,6 +294,7 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
         return (
           <LimitedNumber
             label={label}
+            row={row}
             schema={limits}
             value={str(value)}
             hint={word(`rules.paramHint.${key}.${id}`, "")}
@@ -200,9 +305,9 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
         <div className="rl-f">
           <input
             type="text"
-            placeholder={label}
+            placeholder={inside}
             aria-label={label}
-            title={label}
+            title={row ? undefined : label}
             value={str(value)}
             onChange={(e) => {
               const typed = e.target.value;
@@ -214,8 +319,89 @@ function StepInput({ field, step, values, onChange, ...ctx }: Props & { field: S
   }
 }
 
+interface FlagProps {
+  label: string;
+  hint: string;
+  on: boolean;
+  onChange: (on: boolean) => void;
+}
+/** Переключатель в своей строке, пояснение — под ним. */
+function FlagField({ label, hint, on, onChange }: FlagProps) {
+  const id = useId();
+  return (
+    <>
+      <span className="st-flag">
+        <span id={id} hidden>
+          {label}
+        </span>
+        <Switch on={on} labelId={id} noteId={`${id}hint`} onChange={() => onChange(!on)} />
+      </span>
+      {hint && (
+        <div className="sub" id={`${id}hint`}>
+          {hint}
+        </div>
+      )}
+    </>
+  );
+}
+
+interface SoundProps {
+  label: string;
+  target: RuleTarget | null;
+  value: string;
+  onChange: (v: unknown) => void;
+}
+/** Файлы динамика: их добавляют на его карточке. Динамик не один или файлов у него нет — путь вписывают. */
+function SoundField({ label, target, value, onChange }: SoundProps) {
+  const t = useT();
+  const go = useNav((s) => s.go);
+  const own = useOnlyUnit(target);
+  const files = (Array.isArray(own?.["audioFiles"]) ? own["audioFiles"] : []).filter(isRecord).map((f): Option => {
+    const path = str(f["path"]);
+    return [path, str(f["name"]) || soundName(path)];
+  });
+  const uid = target?.include[0]?.uid;
+  if (files.length)
+    return (
+      <Choice
+        label={label}
+        value={value}
+        options={[
+          ["", t("rules.pick")],
+          ...files,
+          // Файл убрали из списка динамика, а правило его помнит
+          ...(value && !files.some(([path]) => path === value) ? [[value, soundName(value)] as const] : []),
+        ]}
+        onChange={onChange}
+      />
+    );
+  return (
+    <>
+      <div className="rl-f">
+        <input
+          type="text"
+          placeholder={t("rules.sound.path")}
+          aria-label={label}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </div>
+      {own && uid && (
+        <div className="sub">
+          {t("rules.sound.none")}{" "}
+          <button type="button" className="lk" onClick={() => go({ app: "hw", node: uid, tab: "gen" }, { link: true })}>
+            {t("rules.sound.open")}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
 interface LimitedProps {
   label: string;
+  /** Подпись стоит слева: пределы — в подсказке под полем */
+  row?: boolean;
   schema: FieldSchema;
   value: string;
   /** Что будет, если поле заполнить: там, где подписи мало */
@@ -223,15 +409,17 @@ interface LimitedProps {
   onChange: (v: unknown) => void;
 }
 /** Число с пределами системы: верхний назван в подписи, ошибка — под полем. */
-function LimitedNumber({ label, schema, value, hint, onChange }: LimitedProps) {
+function LimitedNumber({ label, row = false, schema, value, hint: own, onChange }: LimitedProps) {
   const t = useT();
   const id = useId();
   const code = limitError(schema, value);
   const limits = limitValues(schema);
   const { minimum, maximum } = schema;
+  const range = row && minimum !== undefined && maximum !== undefined ? t("rules.limit.hint", limits) : "";
+  const hint = [own, range].filter(Boolean).join(" ");
   return (
     <div className="rl-fn">
-      <span className="rl-lb" id={id}>
+      <span className="rl-lb" id={id} hidden={row}>
         {maximum === undefined
           ? label
           : t(minimum === undefined ? "rules.limit.most" : "rules.limit.between", { label, ...limits })}

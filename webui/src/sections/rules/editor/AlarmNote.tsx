@@ -5,7 +5,7 @@ import { isEmptyTarget } from "../model";
 import { useReference } from "../queries";
 import type { RuleWords } from "../words";
 
-const NOTIFY = ["ntf.email", "ntf.push", "ntf.tg"] as const;
+const NOTIFY = ["ntf.email", "ntf.push", "ntf.sms", "ntf.tg"] as const;
 interface Props {
   content: RuleContent;
   words: RuleWords;

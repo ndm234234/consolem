@@ -49,10 +49,16 @@ type FindWord =
   | "record"
   | "copying"
   | "copy"
+  | "sms"
+  | "voice"
   | "output";
 const FIND_WORDS: Readonly<Record<string, readonly FindWord[]>> = {
   email: ["mail", "eMail", "email"],
   push: ["notice", "phone", "axxonNet"],
+  sms: ["sms", "phone"],
+  // Голосовое оповещение Axxon One: файл на динамике или микрофон оператора
+  play: ["voice", "notice"],
+  voice: ["voice", "notice"],
   tg: ["telegram"],
   http: ["http", "webhook"],
   record: ["record"],

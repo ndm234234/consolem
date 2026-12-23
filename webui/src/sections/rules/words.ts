@@ -12,6 +12,7 @@ import type {
   Schedule,
   Unit,
 } from "../../core/api/gen/contract.schemas";
+import { isRecord } from "../../core/draft/draft";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useSystem } from "../../core/kinds/SystemProvider";
@@ -96,6 +97,8 @@ interface UnitsRead {
   found: ReadonlyMap<string, UnitBrief>;
   /** Объекты, которых на сервере нет */
   missing: ReadonlySet<string>;
+  /** Часть источников не ответила (unavailable): объект не пришёл, но это не значит, что его удалили */
+  partial: boolean;
 }
 /** Объекты по id и те, которых на сервере нет. */
 export function useUnitsRead(ids: readonly string[]): UnitsRead {
@@ -107,9 +110,14 @@ export function useUnitsRead(ids: readonly string[]): UnitsRead {
     placeholderData: (was) => was,
     queryFn: async (): Promise<UnitsRead> => {
       const found = new Map<string, UnitBrief>();
+      let partial = false;
       const read = async (want: readonly string[]) => {
         for (let i = 0; i < want.length; i += limits.idsMax) {
-          const { items } = await listUnits({ ids: want.slice(i, i + limits.idsMax).join(","), limit: limits.idsMax });
+          const { items, unavailable } = await listUnits({
+            ids: want.slice(i, i + limits.idsMax).join(","),
+            limit: limits.idsMax,
+          });
+          partial ||= !!unavailable?.length;
           for (const u of items) {
             const { name, kind, parentId, domainId, properties } = u;
             found.set(u.uid, { name, kind, parentId, domainId, properties });
@@ -125,12 +133,12 @@ export function useUnitsRead(ids: readonly string[]): UnitsRead {
         );
         want = [...new Set(above)].filter((id) => !found.has(id) && !want.includes(id));
       }
-      return { found, missing: new Set(ids.filter((id) => !found.has(id))) };
+      return { found, missing: new Set(ids.filter((id) => !found.has(id))), partial };
     },
   });
   return data ?? NO_UNITS;
 }
-const NO_UNITS: UnitsRead = { found: new Map(), missing: new Set() };
+const NO_UNITS: UnitsRead = { found: new Map(), missing: new Set(), partial: false };
 
 /** Правило словами: события, условия, действия. */
 export function useRuleWords(
@@ -146,7 +154,7 @@ export function useRuleWords(
   const { rules, schedules } = useLists();
   const reference = useReference();
   const roles = useRoles();
-  const { found: units, missing } = useUnitsRead(unitIds(contents));
+  const { found: units, missing, partial } = useUnitsRead(unitIds(contents));
   const events = useMemo(() => eventOptions(kinds), [kinds]);
   const actions = useMemo(() => actionOptions(kinds), [kinds]);
   const all = useMemo(() => [...kinds.values()].filter((k) => k.events?.length).map((k) => k.kind), [kinds]);
@@ -170,13 +178,21 @@ export function useRuleWords(
     }),
   ]);
   const targets = useTargetWords(units, slots);
-  const { unit, target } = targets;
+  const { target } = targets;
+  const gone = (uid: string) => !partial && missing.has(uid);
+  /** Имя объекта; объекта на сервере нет — так и сказать: идентификатор человеку ничего не говорит */
+  const unit = (uid: string) => (gone(uid) ? t("rules.goneShort") : targets.unit(uid));
 
   const role = (id: string | null | undefined) => roles.find((r) => r.id === id)?.name ?? id ?? "—";
   const rule = (id: string) => rules.find((r) => r.id === id)?.name ?? t("rules.goneRule");
   const schedule = (id: string | undefined) =>
     [...newSchedules, ...schedules].find((s) => s.id === id)?.name ?? t("rules.goneSchedule");
-  const steps = useStepWords({ events, unit, role, rule });
+  const sound = (uid: string, path: string) => {
+    const files = units.get(uid)?.properties?.["audioFiles"];
+    const name = (Array.isArray(files) ? files : []).filter(isRecord).find((f) => f["path"] === path)?.["name"];
+    return typeof name === "string" ? name : "";
+  };
+  const steps = useStepWords({ events, unit, role, rule, sound });
   const { extras, hidden } = useStepExtras({
     unit,
     role,
@@ -360,6 +376,8 @@ export function useRuleWords(
     ...targets,
     units,
     missing,
+    /** Объект удалён: сервер ответил целиком, а объекта в ответе нет */
+    gone,
     targetKind,
     suits,
     eventKinds,
