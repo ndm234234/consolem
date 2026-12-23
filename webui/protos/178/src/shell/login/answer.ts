@@ -25,3 +25,21 @@ export function nextStep(answers: Answers): "code" | "password" | "supervisor" |
   if (all.some((a) => a.outcome === "confirm")) return "supervisor";
   return null;
 }
+
+/** Части списка не длиннее size: сервер берёт не больше domainsMax адресов за раз. */
+export const chunks = <T>(list: readonly T[], size: number): T[][] =>
+  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
+
+/**
+ * Одна причина отказа на все домены: сказать её один раз, а не в каждой строке. Домен с другим ответом или с другим
+ * текстом причины — null: причины остаются в строках. Неверная пара — одна причина и при разном числе попыток: тогда
+ * общий ответ без попыток, их называет строка домена. Один домен: общая только неверная пара — её исправляют в полях.
+ */
+export function commonRefusal(replies: Answer[], text: (a: Answer) => string): Answer | null {
+  const [first] = replies;
+  if (!first || !REFUSALS.has(first.outcome) || (replies.length === 1 && first.outcome !== "wrong")) return null;
+  if (!replies.every((a) => a.outcome === first.outcome)) return null;
+  if (replies.every((a) => text(a) === text(first))) return first;
+  return first.outcome === "wrong" ? { outcome: "wrong" } : null;
+}
+const REFUSALS = new Set<Outcome>(["wrong", "noAnswer", "locked", "schedule", "refused"]);

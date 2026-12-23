@@ -6,6 +6,8 @@
 try {
   if ((new URLSearchParams(location.search).get("lang") ?? localStorage.getItem("consolem.lang")) === "en") document.documentElement.lang = "en";
 } catch { /* хранилище закрыто — русский */ }
+// Окно входа (?login): каркас консоли (webui/index.html, .boot) на его месте не нужен. Стиль — у самого окна
+if (new URLSearchParams(location.search).has("login")) document.documentElement.dataset.page = "login";
 addEventListener("load", () => {
   if (window.appReady || document.getElementById("learnRefused")) return;
   document.querySelector(".boot")?.remove();

@@ -1,0 +1,23 @@
+{
+  "access.fillIn": "Fill in the field",
+  "access.password.bad": "The password does not meet the password policy",
+  "access.password.digit": "at least one digit",
+  "access.password.length": "at least {n} characters",
+  "access.password.letter": "at least one letter",
+  "access.password.letterDigit": "at least one letter and one digit",
+  "access.password.mismatch": "The passwords are different",
+  "access.password.notLogin": "without the login inside",
+  "common.back": "Back",
+  "common.cancel": "Cancel",
+  "common.clear": "Clear",
+  "common.retry": "Retry",
+  "contents.shown": "Shown <b>{n} of {total}</b>",
+  "head.theme": "Switch theme",
+  "place.failed": "The console did not start",
+  "place.failed.field": "The settings file {file} has an incorrect value in the field {field}. The fields api and login are addresses in quotes, demo is true or false.",
+  "place.failed.fix": "Correct the file {file} next to the console page, or remove it. Without this file, the console gets data from the server at api/ next to the page.",
+  "place.failed.json": "The settings file {file} is not JSON.",
+  "place.failed.read": "The console did not read the settings file {file}.",
+  "place.failed.server": "The settings file {file} turns on training data (demo: true), but the console did not load the built-in server.",
+  "place.failed.unknown": "The settings file {file} has an unknown field {field}. The console knows the fields api, login and demo."
+}

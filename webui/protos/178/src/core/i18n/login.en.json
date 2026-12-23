@@ -87,8 +87,6 @@
   "login.nameLater": "The domain name — after the sign-in",
   "login.why.left": "The login or the password is not correct. Attempts left: {n}. Then the server closes the sign-in for {min} minutes.",
   "login.why.leftAdmin": "The login or the password is not correct. Attempts left: {n}. Then only an administrator of the domain can open the sign-in.",
-  "login.why.lockedAdmin": "The server closed the sign-in for this user. An administrator of the domain can open the sign-in.",
-  "login.why.scheduleToday": "The sign-in schedule of your role closes the sign-in until the end of the day.",
   "login.st.refused": "No access",
   "login.why.refused.address": "The console does not sign in to a domain at this address: the address is not in the list of allowed addresses. Check the address or ask the system administrator.",
   "login.why.refused.twoFactorSetup": "The domain requires a 2FA code, and you have no key yet. Get the key on the sign-in page of this domain.",
@@ -112,5 +110,10 @@
   "login.dup": "This address is already in the list.",
   "login.noSignIn": "The system does not support sign-in from this window.",
   "login.review": "Prototype: window states for review. The built-in server gives the answers.",
-  "login.state.live": "Own"
+  "login.state.live": "Own",
+  "login.why.lockedNoTime": "The server closed the sign-in for this user. The time when it opens is not known. An administrator of the domain can open the sign-in.",
+  "login.why.scheduleNoTime": "The sign-in schedule of your role closes the sign-in now. The time when it opens is not known. An administrator of the domain can change the schedule.",
+  "login.why.noAnswerAll": "No server answered. Check the network and the addresses, then sign in again.",
+  "login.left": "Attempts left: {n}. Then the server closes the sign-in for {min} minutes.",
+  "login.leftAdmin": "Attempts left: {n}. Then only an administrator of the domain can open the sign-in."
 }

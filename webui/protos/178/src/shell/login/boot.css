@@ -1,0 +1,45 @@
+/* Загрузка окна входа: на месте окна — пустая рамка его размера, каркаса консоли нет (assets/load-guard.js, data-page).
+   Размер окна — здесь: его берут и рамка, и само окно (login.css), поэтому окно встаёт ровно на рамку */
+:root {
+  /* Отступ окна от края экрана. Внизу прототипа — полоса состояний, поэтому 56; без неё — 24 */
+  --lg-gap: 56px;
+  --lg-w: min(880px, 100vw - 32px);
+  --lg-h: min(560px, 100vh - 2 * var(--lg-gap));
+}
+@supports (height: 100dvh) {
+  :root {
+    --lg-h: min(560px, 100dvh - 2 * var(--lg-gap));
+  }
+}
+/* Узкий экран: одна колонка, ей нужна вся высота */
+@media (max-width: 760px) {
+  :root {
+    --lg-w: min(440px, 100vw - 32px);
+    --lg-h: min(720px, 100vh - 2 * var(--lg-gap));
+  }
+  @supports (height: 100dvh) {
+    :root {
+      --lg-h: min(720px, 100dvh - 2 * var(--lg-gap));
+    }
+  }
+}
+.boot .bl-card {
+  display: none;
+}
+[data-page="login"] .boot .bt-frame {
+  display: none;
+}
+[data-page="login"] .boot .bl-card {
+  display: block;
+  position: absolute;
+  box-sizing: border-box;
+  width: var(--lg-w);
+  height: var(--lg-h);
+  background: var(--one-surface);
+  border: 1px solid var(--one-border-dialog);
+  border-radius: var(--one-radius-window);
+}
+/* Рамка сменяется окном на том же месте: растворять нечего */
+[data-page="login"] #root:not(:empty) ~ .boot {
+  display: none;
+}

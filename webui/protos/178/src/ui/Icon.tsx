@@ -2,6 +2,13 @@ import type { ReactNode } from "react";
 
 // Рисунки те же, что в нынешней консоли (набор Lucide)
 const SHAPES = {
+  globe: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+      <path d="M2 12h20" />
+    </>
+  ),
   square: <rect width="18" height="18" x="3" y="3" rx="2" />,
   "list-tree": (
     <>

@@ -2,9 +2,9 @@ import { useState } from "react";
 import type { SignInInfo } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { Icon } from "../../ui/Icon";
-import type { Answers } from "./answer";
+import { commonRefusal, type Answers } from "./answer";
 import { Card } from "./Card";
-import { Domains, useWrongText } from "./Domains";
+import { Domains, useWhyText } from "./Domains";
 import { Field, PasswordInput } from "./fields";
 import { keyOf, type Domain } from "./memory";
 import { openConsole } from "./state";
@@ -44,11 +44,11 @@ interface Props {
 /** Логин, пароль и домены: один вход во все отмеченные домены, ответ каждого домена — в его строке. */
 export function SignIn({ form, onForm, answers, going, info, ended, error, onSubmit, onRetry, onRestart }: Props) {
   const t = useT();
-  const wrongText = useWrongText();
+  const whyText = useWhyText();
   const { domains, picked, login, password } = form;
   const set = (patch: Partial<Form>) => onForm({ ...form, ...patch });
-  // Число колонок окно выбирает при открытии: домен, добавленный сейчас, не перестраивает окно
-  const [cols] = useState<1 | 2>(() => (domains.length >= 2 ? 2 : 1));
+  // Первый вход: сначала адрес домена. Порядок окно выбирает при открытии: добавленный домен фокус не уводит
+  const [sideFirst] = useState(() => !domains.length);
   const [address, setAddress] = useState("");
   const [tried, setTried] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
@@ -59,9 +59,12 @@ export function SignIn({ form, onForm, answers, going, info, ended, error, onSub
   const fixed = going || anyDone;
   const empty = !login.trim() || !password;
   const max = info?.domainsMax ?? null;
-  // Один домен отказал: причина — под паролем, там его исправляют
-  const only = cols === 1 && domains.length === 1 ? domains[0] : undefined;
-  const soloWrong = only && answers?.[only.id]?.outcome === "wrong" ? answers[only.id] : undefined;
+  // Одна причина на все домены — один раз: неверная пара — под паролем, там её исправляют, другая — над кнопкой
+  const replies = domains.flatMap((d) => answers?.[d.id] ?? []);
+  const common = commonRefusal(replies, whyText);
+  const badPair = common?.outcome === "wrong" ? whyText(common) : null;
+  const refusal =
+    !common || badPair ? null : common.outcome === "noAnswer" ? t("login.why.noAnswerAll") : whyText(common);
   const submit = () => {
     if (going) return;
     if (anyDone) {
@@ -72,11 +75,9 @@ export function SignIn({ form, onForm, answers, going, info, ended, error, onSub
     const typed = address.trim();
     const fresh = typed && !domains.some((d) => d.id === keyOf(typed));
     const list = fresh ? [...domains, { id: keyOf(typed), address: typed }] : domains;
-    // У единственного домена в одной колонке галочки нет: он отмечен всегда
+    // У единственного домена галочки нет: он отмечен всегда
     const on =
-      cols === 1 && list.length === 1
-        ? new Set(list.map((d) => d.id))
-        : new Set([...picked, ...(typed ? [keyOf(typed)] : [])]);
+      list.length === 1 ? new Set(list.map((d) => d.id)) : new Set([...picked, ...(typed ? [keyOf(typed)] : [])]);
     if (typed) {
       set({ domains: list, picked: on });
       setAddress("");
@@ -113,19 +114,17 @@ export function SignIn({ form, onForm, answers, going, info, ended, error, onSub
                 autoComplete="username"
                 autoCapitalize="none"
                 spellCheck={false}
-                // Окно входа и есть страница: фокус — в первое пустое поле
-                autoFocus={!login}
+                // Окно входа и есть страница: фокус — в первое пустое поле. Доменов нет — это поле адреса (Domains.tsx)
+                autoFocus={!login && !sideFirst}
                 readOnly={fixed}
-                aria-invalid={tried && !login.trim()}
+                // Неверная пара: какое поле неверно, сервер не говорит — отмечены оба
+                aria-invalid={(tried && !login.trim()) || !!badPair}
                 value={login}
                 onChange={(e) => set({ login: e.target.value })}
               />
             )}
           </Field>
-          <Field
-            label={t("login.password")}
-            error={tried && !password ? t("login.fillIn") : soloWrong ? wrongText(soloWrong) : null}
-          >
+          <Field label={t("login.password")} error={tried && !password ? t("login.fillIn") : badPair}>
             {(id) => (
               <PasswordInput
                 id={id}
@@ -142,8 +141,9 @@ export function SignIn({ form, onForm, answers, going, info, ended, error, onSub
       }
       act={
         <>
-          {!anyDone && info?.rememberMe && (
-            <label className="lg-chk">
+          {/* Сервер ещё не сказал, есть ли «Запомнить меня»: место занято, кнопка не сдвинется */}
+          {!anyDone && (info?.rememberMe ?? true) && (
+            <label className={info ? "lg-chk" : "lg-chk lg-wait"}>
               <input
                 type="checkbox"
                 checked={form.remember}
@@ -153,9 +153,9 @@ export function SignIn({ form, onForm, answers, going, info, ended, error, onSub
               {t("login.remember")}
             </label>
           )}
-          {error && (
+          {(error ?? refusal) && (
             <div className="fld-err" role="alert">
-              {error}
+              {error ?? refusal}
             </div>
           )}
           {/* Своя кнопка, а не Button: Enter в поле отправляет форму только кнопкой type="submit" */}
@@ -182,8 +182,8 @@ export function SignIn({ form, onForm, answers, going, info, ended, error, onSub
           picked={picked}
           answers={answers}
           going={going}
-          cols={cols}
-          probe={!!info?.probe}
+          common={common}
+          probeMax={info?.probe ? info.domainsMax : null}
           address={address}
           error={listError}
           onAddress={(a) => {
@@ -213,8 +213,7 @@ export function SignIn({ form, onForm, answers, going, info, ended, error, onSub
           onRetry={onRetry}
         />
       }
-      cols={cols}
-      sideFirst
+      sideFirst={sideFirst}
     />
   );
 }

@@ -5,6 +5,7 @@ import type { SignInAttempt, SignInStep } from "../../core/api/gen/contract.sche
 import { loginPage } from "../../core/api/loginPage";
 import { ApiError } from "../../core/api/problem";
 import { useT } from "../../core/i18n/I18n";
+import type { PlaceProblem } from "../../core/place/place";
 import type { MessageKey } from "../../core/i18n/languages";
 import { Icon } from "../../ui/Icon";
 import { Tips } from "../../ui/Tips";
@@ -42,8 +43,9 @@ const knownOf = (d: Domain): Known => ({
 /**
  * Окно входа: один логин и пароль на все отмеченные домены, ответ каждого домена — в его строке; шаги, которых ждут
  * домены (код 2FA, новый пароль, второй человек), — по порядку. ?login=<состояние> открывает состояние для показа.
+ * Окно на экране раньше сервера: запросы ждут started.
  */
-export function LoginPage() {
+export function LoginPage({ started }: { started: Promise<PlaceProblem | null> }) {
   const t = useT();
   const [opening] = useState(openingOf);
   // Состояние для показа кладёт домены в память браузера при открытии; обычное окно берёт память как есть
@@ -56,7 +58,16 @@ export function LoginPage() {
     const known = readKnown();
     return { known, login: opening.ended ? lastLogin(known) : "", password: "", submit: false, ended: opening.ended };
   });
-  const info = useQuery({ queryKey: ["signin"], queryFn: () => getSignIn(), retry: false, staleTime: Infinity });
+  // Места нет — запросов нет: окно сменит сообщение о месте (LoginApp)
+  const ready = async () => {
+    if (await started) throw new ApiError(0, null);
+  };
+  const info = useQuery({
+    queryKey: ["signin"],
+    queryFn: () => ready().then(() => getSignIn()),
+    retry: false,
+    staleTime: Infinity,
+  });
   const [form, setForm] = useState<Form>(() => ({
     domains: start.known.map(domainOf),
     picked: new Set(start.known.map((d) => keyOf(d.address))),
@@ -94,6 +105,7 @@ export function LoginPage() {
     setAsking(keys);
     setError(null);
     try {
+      await ready();
       await call();
     } catch (e) {
       setError(why(e));

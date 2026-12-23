@@ -36,7 +36,6 @@ function Step({
   onSubmit,
   onBack,
   side,
-  cols = 2,
   children,
 }: {
   title: string;
@@ -47,8 +46,6 @@ function Step({
   onSubmit: () => void;
   onBack: () => void;
   side: ReactNode;
-  /** Один домен — одна колонка, домен под текстом шага */
-  cols?: 1 | 2;
   children?: ReactNode;
 }) {
   const t = useT();
@@ -85,7 +82,6 @@ function Step({
         </>
       }
       side={side}
-      cols={cols}
     />
   );
 }
@@ -163,7 +159,6 @@ export function TwoFactor({ rows, answers, busy, error, onSteps, onBack }: StepP
           </ul>
         </DomainList>
       }
-      cols={solo ? 1 : 2}
     />
   );
 }

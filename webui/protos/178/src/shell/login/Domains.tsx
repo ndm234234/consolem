@@ -5,12 +5,11 @@ import { probeSignIn } from "../../core/api/gen/contract";
 import type { SignInProbeItemState } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
-import { useMoment } from "../../sections/access/useWords";
 import { Icon, type IconName } from "../../ui/Icon";
 import { Marked } from "../../ui/Marked";
 import { matches } from "../../ui/pages";
 import { SearchBox } from "../../ui/SearchBox";
-import type { Answer, Answers, Outcome } from "./answer";
+import { chunks, type Answer, type Answers, type Outcome } from "./answer";
 import { Connecting, Field, PasswordInput } from "./fields";
 import { keyOf, type Domain } from "./memory";
 import type { Credentials } from "./SignIn";
@@ -27,10 +26,10 @@ interface Props {
   answers: Answers | null;
   /** Идёт вход во все домены: список не меняется */
   going: boolean;
-  /** Одна колонка: один домен — карточка без галочки, доменов нет — поле адреса */
-  cols: 1 | 2;
-  /** Сервер проверяет домены до входа (SignInInfo.probe) */
-  probe: boolean;
+  /** Одна причина отказа на все домены: её показывает само окно, в строках — только ответ */
+  common: Answer | null;
+  /** Сколько доменов сервер проверяет до входа одним запросом (SignInInfo.domainsMax); null — проверки нет */
+  probeMax: number | null;
   /** Адрес в поле адреса: его берёт и «Войти» */
   address: string;
   error: string | null;
@@ -47,10 +46,9 @@ interface Props {
 export function Domains(p: Props) {
   const t = useT();
   const when = useWhen();
-  const { domains, picked, answers, going, cols } = p;
+  const { domains, picked, answers, going, probeMax } = p;
   const empty = domains.length === 0;
-  const solo = cols === 1 && domains.length === 1;
-  const few = cols === 1 && domains.length <= 1;
+  const solo = domains.length === 1;
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
   const [dup, setDup] = useState(false);
@@ -70,19 +68,23 @@ export function Domains(p: Props) {
   };
   const [q, setQ] = useState("");
   const shown = domains.filter((d) => matches(q, d.name ?? "", d.address));
-  // Проверка до входа: отвечает ли сервер каждого домена. Новый адрес — новый запрос, прежние ответы видны до него
+  // Проверка до входа: отвечает ли сервер каждого домена. Новый адрес — новая проверка, прежние ответы видны до неё.
+  // Один запрос несёт не больше domainsMax адресов; отказ одного запроса (429) не отнимает ответы других
   const addresses = domains.map((d) => d.address.trim());
   const probing = useQuery({
     queryKey: ["signin", "probe", addresses],
-    queryFn: () => probeSignIn({ addresses }),
-    enabled: p.probe && addresses.length > 0,
+    queryFn: async () => {
+      const asked = chunks(addresses, probeMax ?? 1).map((part) => probeSignIn({ addresses: part }));
+      return (await Promise.allSettled(asked)).flatMap((x) => (x.status === "fulfilled" ? x.value.items : []));
+    },
+    enabled: probeMax !== null && addresses.length > 0,
     placeholderData: keepPreviousData,
     staleTime: PROBE_MS,
     retry: false,
   });
   const reachOf = (d: Domain): Reach | null => {
-    if (answers || !p.probe) return null;
-    const item = probing.data?.items.find((x) => keyOf(x.address) === d.id);
+    if (answers || probeMax === null) return null;
+    const item = probing.data?.find((x) => keyOf(x.address) === d.id);
     if (item) return item.state;
     return probing.isFetching ? "checking" : null;
   };
@@ -95,14 +97,20 @@ export function Domains(p: Props) {
     const answer = answers?.[d.id];
     return (
       answer && (
-        <Why answer={answer} other={anyDone} onRetry={() => p.onRetry(d.id)} onOther={(own) => p.onRetry(d.id, own)} />
+        <Why
+          answer={answer}
+          common={p.common}
+          other={anyDone}
+          onRetry={() => p.onRetry(d.id)}
+          onOther={(own) => p.onRetry(d.id, own)}
+        />
       )
     );
   };
   return (
     <DomainList
-      legend={empty ? null : few ? t("login.domain") : t("login.domains")}
-      count={few ? null : count}
+      legend={domains.length > 1 ? t("login.domains") : t("login.domain")}
+      count={domains.length > 1 ? count : null}
       action={
         solo &&
         !answers &&
@@ -153,8 +161,7 @@ export function Domains(p: Props) {
       {solo && one && !editing && (
         <ul className="lg-dlist lg-solo">
           <DomainRow domain={one} outcome={outcomeOf(one)} reach={reachOf(one)} sub={lastIn(one)}>
-            {/* Отказ одного домена — под паролем: там его исправляют */}
-            {outcomeOf(one) !== "wrong" && why(one)}
+            {why(one)}
           </DomainRow>
         </ul>
       )}
@@ -334,29 +341,34 @@ function EditAddress({
   );
 }
 
-/** Рамка списка доменов: заголовок со счётчиком или действием и содержимое. */
+/** Колонка доменов: заголовок со счётчиком или действием и содержимое. Прокручивается только список. */
 export function DomainList({
   legend,
   count,
   action,
   children,
 }: {
-  /** Без заголовка: поле адреса подписано само */
-  legend: string | null;
+  legend: string;
   count: string | null;
   action?: ReactNode;
   children: ReactNode;
 }) {
+  const id = useId();
   return (
-    <fieldset className="lg-doms">
-      {legend && (
-        <legend>
-          <span>{legend}</span>
-          {action ? action : count && <span className="lg-count">{count}</span>}
-        </legend>
-      )}
+    <div className="lg-doms" role="group" aria-labelledby={id}>
+      <div className="lg-legend">
+        <span id={id}>{legend}</span>
+        {/* Итог входа читалка называет один раз, счётчиком: объявлять каждую строку — слишком много */}
+        {action
+          ? action
+          : count && (
+              <span className="lg-count" role="status">
+                {count}
+              </span>
+            )}
+      </div>
       {children}
-    </fieldset>
+    </div>
   );
 }
 
@@ -487,8 +499,7 @@ function Status({ outcome }: { outcome: Exclude<Outcome, "connecting"> }) {
 /** Когда: «сегодня в 14:35», «завтра в 08:00», «вчера в 18:40», иначе день и время. */
 export function useWhen() {
   const t = useT();
-  const { formatTime } = useIntl();
-  const moment = useMoment();
+  const { formatDate, formatTime } = useIntl();
   return (at: string) => {
     const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
     const shift = Math.round((day(new Date(at)) - day(new Date())) / 864e5);
@@ -496,17 +507,33 @@ export function useWhen() {
     if (shift === 0) return t("login.todayAt", { time });
     if (shift === 1) return t("login.tomorrowAt", { time });
     if (shift === -1) return t("login.yesterdayAt", { time });
-    return moment(at);
+    return `${formatDate(at, { day: "2-digit", month: "2-digit", year: "numeric" })} ${time}`;
   };
 }
 
-/** Неверный пароль: сколько попыток осталось и что будет потом. */
-export function useWrongText() {
+/** Почему домен не принял вход. Нет времени в ответе — не обещаем его: домен мог его не сообщить. */
+export function useWhyText() {
   const t = useT();
-  return (answer: Answer) => {
+  const when = useWhen();
+  return (answer: Answer): string => {
     const { attemptsLeft: n, lockMinutes: min } = answer;
-    if (n === undefined) return t("login.why.wrong");
-    return min ? t("login.why.left", { n, min }) : t("login.why.leftAdmin", { n });
+    switch (answer.outcome) {
+      case "wrong":
+        if (n === undefined) return t("login.why.wrong");
+        return min ? t("login.why.left", { n, min }) : t("login.why.leftAdmin", { n });
+      case "noAnswer":
+        return t("login.why.noAnswer");
+      case "locked":
+        return answer.lockedUntil
+          ? t("login.why.locked", { when: when(answer.lockedUntil) })
+          : t("login.why.lockedNoTime");
+      case "schedule":
+        return answer.opensAt ? t("login.why.schedule", { when: when(answer.opensAt) }) : t("login.why.scheduleNoTime");
+      case "refused":
+        return t(REFUSED[answer.reason ?? ""] ?? "login.why.refused.other");
+      default:
+        return "";
+    }
   };
 }
 
@@ -521,53 +548,50 @@ const REFUSED: Record<string, MessageKey> = {
 /** Почему домен не принял вход и что сделать. */
 function Why({
   answer,
+  common,
   other,
   onRetry,
   onOther,
 }: {
   answer: Answer;
+  common: Answer | null;
   /** Другие домены вход приняли: этому можно дать свой логин и пароль */
   other: boolean;
   onRetry: () => void;
   onOther: (own: Credentials) => void;
 }) {
   const t = useT();
-  const when = useWhen();
-  const wrongText = useWrongText();
+  const whyText = useWhyText();
   const [open, setOpen] = useState(false);
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const send = () => {
     if (login.trim() && password) onOther({ login: login.trim(), password });
   };
+  if (common) {
+    // Причина уже сказана у полей; своё у домена — только число попыток, если оно у доменов разное
+    const { attemptsLeft: n, lockMinutes: min } = answer;
+    if (answer.outcome !== "wrong" || n === undefined || common.attemptsLeft !== undefined) return null;
+    return <div className="lg-why">{min ? t("login.left", { n, min }) : t("login.leftAdmin", { n })}</div>;
+  }
   switch (answer.outcome) {
     case "noAnswer":
       return (
         <div className="lg-why lg-why-line">
-          <span>{t("login.why.noAnswer")}</span>
+          <span>{whyText(answer)}</span>
           <button type="button" className="btn s" onClick={onRetry}>
             {t("common.retry")}
           </button>
         </div>
       );
     case "locked":
-      return (
-        <div className="lg-why">
-          {answer.lockedUntil ? t("login.why.locked", { when: when(answer.lockedUntil) }) : t("login.why.lockedAdmin")}
-        </div>
-      );
     case "schedule":
-      return (
-        <div className="lg-why">
-          {answer.opensAt ? t("login.why.schedule", { when: when(answer.opensAt) }) : t("login.why.scheduleToday")}
-        </div>
-      );
     case "refused":
-      return <div className="lg-why">{t(REFUSED[answer.reason ?? ""] ?? "login.why.refused.other")}</div>;
+      return <div className="lg-why">{whyText(answer)}</div>;
     case "wrong":
       return (
         <div className="lg-why">
-          <span>{wrongText(answer)}</span>
+          <span>{whyText(answer)}</span>
           {other && !open && (
             <button type="button" className="lk lg-other" onClick={() => setOpen(true)}>
               {t("login.other")}

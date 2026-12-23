@@ -1,10 +1,10 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { signOut } from "../core/api/gen/contract";
 import { ApiError } from "../core/api/problem";
 import { loginPage } from "../core/api/loginPage";
 import { LANGUAGES } from "../core/i18n/languages";
-import { languageNewsShown, setLanguage, useLanguage, useLanguageNews } from "../core/i18n/language";
+import { languageNewsShown, useLanguage, useLanguageNews } from "../core/i18n/language";
 import { useT } from "../core/i18n/I18n";
 import { meQuery } from "../core/kinds/queries";
 import { useSystem } from "../core/kinds/SystemProvider";
@@ -15,12 +15,13 @@ import { ButtonChevron } from "../ui/Chevron";
 import { Icon } from "../ui/Icon";
 import { Popover, PopoverClose } from "../ui/Popover";
 import { toast } from "../ui/toasts";
+import { useSetLanguage } from "../ui/useSetLanguage";
 import { ActAs } from "./ActAs";
 import { loginUrl } from "./login/state";
 
 export function UserMenu() {
   const t = useT();
-  const client = useQueryClient();
+  const setLanguage = useSetLanguage();
   const lang = useLanguage();
   const login = useQuery(meQuery).data?.login ?? "";
   const { can } = useSystem();
@@ -77,9 +78,7 @@ export function UserMenu() {
           <select
             value={lang}
             onChange={(e) => {
-              setLanguage(e.target.value);
-              // Подписи сервера — на новом языке
-              void client.invalidateQueries();
+              void setLanguage(e.target.value);
             }}
           >
             {LANGUAGES.map(({ code, name }) => (

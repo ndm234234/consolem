@@ -13,21 +13,18 @@ interface Props {
   act: ReactNode;
   /** Домены и ответ каждого */
   side: ReactNode;
-  /** Две колонки — от двух доменов; один домен — одна узкая колонка */
-  cols: 1 | 2;
-  /** В одной колонке домен — над полями: сначала куда, потом кто */
+  /** Первый вход: адрес домена вводят раньше логина — и Tab идёт так же */
   sideFirst?: boolean;
 }
 /**
- * Окно входа в две колонки: слева — что ввести и кнопка, справа — домены. Одна форма: Enter в любом поле
- * отправляет её. Один домен или узкий экран — одна колонка. Число колонок окно выбирает при открытии и
- * не меняет, пока открыто: ничего не прыгает под курсором.
+ * Окно входа: шапка, слева — что ввести и кнопка, справа — домены. Одна форма: Enter в любом поле отправляет её.
+ * Размер окна один во всех состояниях (boot.css): списку не хватает места — он прокручивается в своей колонке.
  */
-export function Card({ onSubmit, fields, act, side, cols, sideFirst = false }: Props) {
-  const t = useT();
+export function Card({ onSubmit, fields, act, side, sideFirst = false }: Props) {
+  const domains = <div className="lg-side">{side}</div>;
   return (
     <form
-      className={`lg-card lg-c${cols}${sideFirst ? " lg-sidefirst" : ""}`}
+      className="lg-card"
       noValidate
       aria-labelledby="lg-title"
       onSubmit={(e) => {
@@ -35,39 +32,37 @@ export function Card({ onSubmit, fields, act, side, cols, sideFirst = false }: P
         onSubmit();
       }}
     >
-      <header className="lg-hd">
-        <span className="lg-logo" aria-hidden="true">
-          <Icon name="cctv" size={20} />
-        </span>
-        <h1 id="lg-title">{t("login.title")}</h1>
-      </header>
+      <Head />
+      {sideFirst && domains}
       <div className="lg-fields">{fields}</div>
       <div className="lg-act">{act}</div>
-      <div className="lg-side">{side}</div>
-      <Foot />
+      {!sideFirst && domains}
     </form>
   );
 }
 
-/** Язык и тема: до входа человек должен прочитать окно. */
-function Foot() {
+/** Шапка: чьё окно, язык и тема. Язык виден сразу: его ищет тот, кто окно прочитать не может. */
+function Head() {
   const t = useT();
   const lang = useLanguage();
   const [, flip] = useState(theme.get);
   return (
-    <footer className="lg-ft">
-      <select
-        className="lg-lang"
-        aria-label={t("login.language")}
-        value={lang}
-        onChange={(e) => setLanguage(e.target.value)}
-      >
-        {LANGUAGES.map((l) => (
-          <option key={l.code} value={l.code}>
-            {l.name}
-          </option>
-        ))}
-      </select>
+    <header className="lg-hd">
+      <span className="lg-logo" aria-hidden="true">
+        <Icon name="cctv" size={20} />
+      </span>
+      <h1 id="lg-title">{t("login.title")}</h1>
+      <span className="lg-lang">
+        <Icon name="globe" size={16} />
+        <select aria-label={t("login.language")} value={lang} onChange={(e) => setLanguage(e.target.value)}>
+          {LANGUAGES.map((l) => (
+            // Язык назван на нём самом: его находят, не зная языка окна
+            <option key={l.code} value={l.code} lang={l.code}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      </span>
       <button
         type="button"
         className="btn btn-icon"
@@ -77,6 +72,6 @@ function Foot() {
       >
         <Icon name="sun-moon" size={16} />
       </button>
-    </footer>
+    </header>
   );
 }
