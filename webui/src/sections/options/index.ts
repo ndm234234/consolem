@@ -1,6 +1,6 @@
 import type { SectionScreen } from "../../core/kinds/section";
 import { lazyPart } from "../../ui/lazyPart";
-import { pageLabel, pagesOf } from "./pages";
+import { hasServerZone, pageLabel, pagesOf } from "./pages";
 import { optionsPlan } from "./plan";
 export { OptionPlanNote } from "./OptionPlanNote";
 export { optionPlanLines } from "./planLines";
@@ -32,6 +32,17 @@ export const optionsSection: SectionScreen = {
         sub: t(pageLabel(s.page)),
         place: { app: "sys", option: s.id },
       })),
+      // Пояс меняют в карточке сервера, страница «Время» ведёт туда
+      ...(pages.some((p) => p.id === "ntp") && hasServerZone(system.kinds)
+        ? [
+            {
+              mark: t("search.mark.setting"),
+              title: t("opt.words.ntp"),
+              sub: t(pageLabel("ntp")),
+              place: { app: "sys", option: "ntp" },
+            },
+          ]
+        : []),
       ...(pages.some((p) => p.id === "export") ? TEMPLATE_FINDS : []).map((label) => ({
         mark: t("search.mark.setting"),
         title: t(label),

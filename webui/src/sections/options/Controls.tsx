@@ -11,7 +11,7 @@ import { useShownDomains } from "./useSettings";
 import { Input } from "./Input";
 import type { Setting } from "./settings";
 import { parsePoint, parseRanges, rangeText, unitOf, UNITS } from "./values";
-import { eventNames, useSettingText, ZONES } from "./useSettingText";
+import { eventNames, useSettingText } from "./useSettingText";
 
 interface Props {
   /** «Обзор…» у поля */
@@ -71,16 +71,13 @@ function Field({ setting, value, readOnly, browse, onChange }: Omit<Props, "tip"
       );
     case "watermark":
     case "language":
-    case "select":
-    case "zone": {
+    case "select": {
       const known: (readonly [string, string])[] =
         control.type === "select"
           ? control.options.map(([v, key]) => [v, t(key)])
           : control.type === "watermark"
             ? presets.map((p) => [p.id, text(p.label)])
-            : control.type === "language"
-              ? LANGUAGES.map((l) => [l.code, l.name])
-              : ZONES.map((z) => [z, textOf(setting, z)]);
+            : LANGUAGES.map((l) => [l.code, l.name]);
       const now = typeof value === "string" ? value : typeof setting.initial === "string" ? setting.initial : "";
       return (
         <select

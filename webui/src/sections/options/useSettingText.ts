@@ -8,9 +8,6 @@ import { knownPresets, type Preset } from "./watermark";
 import type { Setting } from "./settings";
 import { rangeText, unitOf } from "./values";
 
-export const ZONES = ["Europe/Moscow", "Europe/Samara", "Asia/Yekaterinburg", "UTC"] as const;
-const isZone = (v: unknown): v is (typeof ZONES)[number] => ZONES.some((z) => z === v);
-
 const asText = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** Виды событий, которые бывают тревогой: код → название. */
@@ -72,8 +69,6 @@ export function settingText(
     case "device":
       // Имени устройства по номеру не узнать
       return value === "default" ? t("opt.device.default") : "…";
-    case "zone":
-      return isZone(value) ? t(`opt.zone.${value}`) : asText(value);
     default:
       return asText(value);
   }

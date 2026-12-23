@@ -4,7 +4,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { useT } from "../../core/i18n/I18n";
 import { setQuery, useTreeFilter } from "../../tree/filter";
 import { Icon } from "../../ui/Icon";
-import { hitsOf } from "./find";
+import { hitsOf, isPageHit } from "./find";
 import type { Page } from "./pages";
 import { PlaceRow } from "./PlaceRow";
 import { ServerZones } from "./ServerZones";
@@ -77,7 +77,7 @@ export function SettingsPage({ page, target }: { page: Page; target: string | un
           </div>
         </div>
       ))}
-      {page.id === "ntp" && !q && <ServerZones />}
+      {page.id === "ntp" && isPageHit(page, q, t) && <ServerZones />}
       {page.id === "sec" && policy && <p className="sub">{t("opt.policyNote")}</p>}
       {page.id === "mail" && (
         <>

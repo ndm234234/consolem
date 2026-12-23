@@ -4,6 +4,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useNav } from "../../core/nav/nav";
 import { unitsQuery } from "../../core/units/lists";
 import { useZoneName } from "../../core/units/timezones";
+import { isAllocated } from "../../tree/servers/useServerMove";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 
 /** Столько серверов пояса — ссылками, остальные — числом */
@@ -23,7 +24,8 @@ export function ServerZones() {
   const domainId = useDomainChoice();
   const { data = [] } = useQuery(unitsQuery({ implements: "vms.server/1", ...(domainId && { domainId }) }));
   const zones = new Map<string, [Unit, ...Unit[]]>();
-  for (const server of data) {
+  // Сервер, который ещё не добавили в домен, настроек в карточке не показывает: пояс меняют после добавления
+  for (const server of data.filter(isAllocated)) {
     const id = server.properties["timezoneId"];
     if (typeof id !== "string") continue;
     const same = zones.get(id);

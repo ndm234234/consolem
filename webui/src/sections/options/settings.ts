@@ -14,7 +14,6 @@ export type Control =
   /** Виды событий */
   | { type: "events" }
   | { type: "select"; options: readonly (readonly [value: string, label: MessageKey])[] }
-  | { type: "zone" }
   /** Наборы водяного знака из свойства домена watermarkPresets */
   | { type: "watermark" }
   | { type: "language" }
@@ -432,9 +431,6 @@ export const SETTINGS: readonly Setting[] = [
       property: ["ntp", "devices"],
       needs: "ntp.on",
     },
-  ]),
-  ...at("ntp", "opt.card.zone", [
-    { id: "ntp.tz", label: "opt.zone", control: { type: "zone" }, property: ["ntp", "tz"] },
   ]),
   ...at("maps", "opt.card.map", [
     {

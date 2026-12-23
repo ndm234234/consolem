@@ -17,6 +17,11 @@ export interface Page {
   /** Есть ли что показать, когда профиля и операции мало */
   on?: (system: Pick<System, "kinds" | "can">) => boolean;
 }
+/** Меняет ли система часовой пояс компьютера сервера. */
+export const hasServerZone = (kinds: System["kinds"]) =>
+  [...kinds.values()].some(
+    (k) => k.implements?.includes("vms.server/1") && asFields(k.schema).properties?.["timezoneId"],
+  );
 const ofDomain = (kinds: System["kinds"], name: string) =>
   [...kinds.values()].some((k) => k.implements?.includes("core.domain/1") && asFields(k.schema).properties?.[name]);
 
@@ -33,7 +38,7 @@ const PAGES: readonly Page[] = [
     icon: "shield-check",
     on: ({ kinds, can }) => can("getAccessPolicy") || ofDomain(kinds, "privacyMask"),
   },
-  { id: "ntp", group: "domain", icon: "clock", needs: ["vms.domain.time/1"] },
+  { id: "ntp", group: "domain", icon: "clock", words: "opt.words.ntp", needs: ["vms.domain.time/1"] },
   {
     id: "export",
     group: "domain",

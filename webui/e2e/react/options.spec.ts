@@ -101,14 +101,18 @@ test("опция домена пишется во все показанные д
   await expect.poll(days).toEqual(before);
 
   await openPage(page, "Время");
-  const zone = rowOf(page, "Часовой пояс домена");
-  await expect(zone).toContainText("разные значения");
-  await zone.getByRole("button", { name: "Всем доменам как в «Домен 1»" }).click();
-  await expect(zone).not.toContainText("разные значения");
-  await expect(zone).toContainText("изменено");
+  await syncOn(stand.url);
+  const third = (await domainsOf(stand.url)).find((d) => d.name === "Домен 3");
+  if (!third) throw new Error("В наборе нет «Домена 3»");
+  await foreign(stand.url, `/units/${third.uid}`, { properties: { ntp: { server: "time.local" } } });
+  const server = rowOf(page, "Сервер времени");
+  await expect(server).toContainText("разные значения");
+  await server.getByRole("button", { name: "Всем доменам как в «Домен 1»" }).click();
+  await expect(server).not.toContainText("разные значения");
+  await expect(server).toContainText("изменено");
   await applyOptions(page);
-  const zones = (await domainsOf(stand.url)).filter(isOnline).map((d) => d.properties.ntp?.tz);
-  expect(new Set(zones)).toEqual(new Set(["Europe/Moscow"]));
+  const servers = (await domainsOf(stand.url)).filter(isOnline).map((d) => d.properties.ntp?.server);
+  expect(new Set(servers)).toEqual(new Set(["pool.ntp.org"]));
 });
 
 /** Что показывала строка за всё время: сколько полей и какое значение в первом — `window.seen`. */
@@ -365,7 +369,6 @@ test("F352: синхронизация выключена — сервер вр�
     "title",
     "Сначала включить «Синхронизировать время серверов»",
   );
-  await expect(page.getByLabel("Часовой пояс домена").first(), "пояс домена синхронизации не касается").toBeEnabled();
   // Адрес сервера остаётся: включить можно снова
   await expect(under[0] ?? page.locator("none")).toHaveValue("pool.ntp.org");
   await applyOptions(page);
@@ -484,6 +487,42 @@ test("опция находится в общем поиске", async ({ page, 
   await page.getByRole("combobox", { name: "Поиск" }).fill("Сервер времени");
   await page.getByRole("option", { name: "Сервер времени Время Настройка" }).first().click();
   await expect(page.getByRole("heading", { name: "Время" })).toBeVisible();
+});
+
+test("часовой пояс — настройка сервера: общий поиск и поиск опций ведут к поясам серверов, поля у домена нет", async ({
+  page,
+  openApp,
+}) => {
+  await openApp();
+  await page.getByRole("combobox", { name: "Поиск" }).fill("часовой пояс");
+  await page.getByRole("option", { name: "Часовой пояс сервера Время Настройка" }).click();
+  await expect(page.getByRole("heading", { name: "Время", exact: true })).toBeVisible();
+  const servers = page.locator(".card").filter({ hasText: "Часовые пояса серверов" });
+  await expect(servers.getByRole("button").first()).toBeVisible();
+  await expect(page.getByLabel("Часовой пояс домена")).toHaveCount(0);
+
+  // Поиск в самих «Опциях» блок не прячет
+  await page.getByRole("combobox", { name: "Поиск" }).fill("часовой пояс");
+  await expect(page.getByText(/Показано \d+ из/)).toBeVisible();
+  await expect(servers.getByRole("button").first()).toBeVisible();
+});
+
+test("часовые пояса серверов: сервера, которого ещё нет в домене, в блоке нет", async ({ page, openApp, stand }) => {
+  const all = (await (await fetch(`${stand.url}/units?kind=server&limit=200`)).json()) as {
+    items: { uid: string; name: string; status: { link: string }; properties: { allocated?: boolean } }[];
+  };
+  const free = all.items.find((s) => s.properties.allocated === false && s.status.link === "online");
+  const own = all.items.find((s) => s.properties.allocated !== false && s.status.link === "online");
+  if (!free || !own) throw new Error("В наборе нет нужных серверов");
+  await openApp("#opt=ntp");
+  await foreign(stand.url, `/units/${own.uid}`, { properties: { timezoneId: "Asia/Yekaterinburg" } });
+  await foreign(stand.url, `/units/${free.uid}`, { properties: { timezoneId: "UTC" } });
+  const servers = page.locator(".card").filter({ hasText: "Часовые пояса серверов" });
+  await expect(servers).toContainText("Asia/Yekaterinburg");
+  await expect(servers).not.toContainText(free.name);
+  // Ссылка ведёт туда, где пояс меняют
+  await servers.getByRole("button", { name: own.name, exact: true }).click();
+  await expect(page.getByLabel("Часовой пояс операционной системы")).toBeVisible();
 });
 
 test("шаблон PDF: место блока мышью и числом, «Применить»", async ({ page, openApp, stand }) => {
