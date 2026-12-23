@@ -26,8 +26,8 @@ import subprocess
 import sys
 import urllib.request
 
-# Из stdin файла нет: тогда репозиторий — текущая папка
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) if "__file__" in globals() else os.getcwd()
+# Скрипт из stdin (__file__ — «<stdin>»): репозиторий — текущая папка
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) if os.path.isfile(__file__) else os.getcwd()
 SITE = "https://ndm234234.github.io/consolem/"
 CHECKS = ("webui.yml", "api.yml")
 NIGHTLY = ("browsers.yml", "test-map.yml")
