@@ -188,6 +188,42 @@ test("повышение до администратора: отказ серв�
   expect((await users(stand.url, "guard3"))?.roleIds).toHaveLength(1);
 });
 
+test("план: «Применить» ждёт последствий; не прочитались — применить можно", async ({ page, openApp, stand }) => {
+  let answer: "ждать" | "отдать" | "отказать" = "ждать";
+  await page.route(
+    (url) => url.pathname === "/units" && url.search === "?limit=1000",
+    async (route) => {
+      await expect.poll(() => answer).not.toBe("ждать");
+      if (answer === "отдать") await route.continue();
+      else await route.fulfill({ status: 500, contentType: "application/problem+json", body: "{}" });
+    },
+  );
+  const plan = page.getByRole("dialog");
+  const edit = async (email: string) => {
+    await openUser(page, "guard3");
+    await page.getByLabel("E-mail").fill(email);
+    await page.getByLabel("E-mail").press("Enter");
+    await expect(await planApply(page)).toBeDisabled();
+    await expect(plan).toContainText("Загрузка…");
+  };
+  await openApp();
+  await edit("first@example.com");
+  answer = "отказать";
+  await expect(plan).toContainText("Не удалось прочитать объекты");
+  answer = "отдать";
+  await plan.getByRole("button", { name: "Повторить" }).click();
+  await expect(plan).toContainText("Изменения не затрагивают вход пользователей");
+  await clickApply(plan.getByRole("button", { name: "Применить", exact: true }));
+  expect((await users(stand.url, "guard3"))?.email).toBe("first@example.com");
+
+  answer = "ждать";
+  await openApp();
+  await edit("second@example.com");
+  answer = "отказать";
+  await clickApply(plan.getByRole("button", { name: "Применить", exact: true }));
+  expect((await users(stand.url, "guard3"))?.email).toBe("second@example.com");
+});
+
 test("ключ доступа: секрет один раз, отзыв", async ({ page, openApp, stand }) => {
   await page.clock.install();
   await openApp();

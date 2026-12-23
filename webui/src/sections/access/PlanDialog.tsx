@@ -5,6 +5,7 @@ import { ApiError } from "../../core/api/problem";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { meQuery } from "../../core/kinds/queries";
+import { useProblemText } from "../../core/i18n/useProblemText";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { toast } from "../../ui/toasts";
@@ -22,7 +23,7 @@ import { historyOf } from "./plan";
 import { useRefusal } from "./refusal";
 import { signInChanged } from "./signIn";
 import { syncOffer } from "./offerStore";
-import { useExceptions, useTargets, useTargetsRead } from "./targets";
+import { useExceptions, useImpactRead, useTargets, useTargetsRead } from "./targets";
 import { useCatalogs } from "./useCatalogs";
 import { usePlan, usePlanTo } from "./usePlan";
 import { useRich } from "./useRich";
@@ -35,6 +36,7 @@ const SHOWN = 8;
 export function PlanDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const refusal = useRefusal();
+  const problemText = useProblemText();
   const client = useQueryClient();
   const { feature, can } = useSystem();
   const { server, state, version, world, canApply } = useAccess();
@@ -46,6 +48,8 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
   const all = useTargets();
   const exceptions = useExceptions();
   const { cut } = useTargetsRead();
+  // Последствия ещё не на экране: применять рано, и кнопка сдвинется, когда они появятся
+  const { awaited, error: unread, retry } = useImpactRead();
   // Большая система прочитана не вся: объекты исключений считаем всегда
   const targets = useMemo(() => {
     if (!all || !exceptions) return undefined;
@@ -116,7 +120,7 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
             <Button
               primary
               busy={apply.isPending}
-              disabled={!lines.length || !!badEmail}
+              disabled={!lines.length || !!badEmail || awaited}
               onClick={() => (bare.length ? setAsking(true) : apply.mutate(state))}
             >
               {t("access.applyNow")}
@@ -139,7 +143,18 @@ export function PlanDialog({ onClose }: { onClose: () => void }) {
           ))}
         </ol>
         <TwoFactorImpact />
-        {impact ? <Consequences list={impact} /> : <p className="sub">{t("common.loading")}</p>}
+        {impact ? (
+          <Consequences list={impact} />
+        ) : unread && !awaited ? (
+          <div className="nt err" role="status">
+            {t("access.obj.unreadable", { reason: problemText(unread) })}{" "}
+            <Button small onClick={retry}>
+              {t("common.retry")}
+            </Button>
+          </div>
+        ) : (
+          <p className="sub">{t("common.loading")}</p>
+        )}
         {impact && cut && <p className="sub">{t("access.obj.impactCut", { n: targets?.length ?? 0 })}</p>}
       </div>
       <div className="cwarn" />

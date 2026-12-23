@@ -207,7 +207,7 @@ function MapsAndSources({ unit }: { unit: Unit }) {
                         type="checkbox"
                         checked={r.on}
                         disabled={roSources || (r.other && !r.on)}
-                        aria-label={r.detector ?? ""}
+                        aria-label={r.detector ?? t("trk.detector")}
                         onChange={() => r.detectorId !== null && toggleSource(r.detectorId)}
                       />
                     )}

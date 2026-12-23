@@ -133,14 +133,30 @@ function useTargetsOf(data: Read | undefined): readonly Target[] | undefined {
 export function useTargets(): readonly Target[] | undefined {
   return useTargetsOf(useQuery(unitsQuery(useSystem())).data);
 }
-/** Объекты, на которые у ролей есть исключения. */
-export function useExceptions(): readonly Target[] | undefined {
+function useExceptionsQuery() {
   const { server, state } = useAccess();
   const keys = useMemo(
     () => [...new Set([...server.roles, ...state.roles].flatMap((r) => Object.keys(r.objectAccess)))].sort(),
     [server, state],
   );
-  return useTargetsOf(useQuery(exceptionsQuery(useSystem(), keys)).data);
+  return useQuery(exceptionsQuery(useSystem(), keys));
+}
+/** Объекты, на которые у ролей есть исключения. */
+export function useExceptions(): readonly Target[] | undefined {
+  return useTargetsOf(useExceptionsQuery().data);
+}
+/** Чтение для последствий — перечень и объекты исключений: ещё ждём его или оно не удалось. */
+export function useImpactRead() {
+  const all = useQuery(unitsQuery(useSystem()));
+  const exceptions = useExceptionsQuery();
+  const both = [all, exceptions];
+  const failed = both.filter((q) => q.error && !q.data);
+  return {
+    // Объекты исключений на время чтения показывают прежние: по ним последствия ещё не те
+    awaited: both.some((q) => q.isFetching && (!q.data || q.isPlaceholderData)),
+    error: failed[0]?.error ?? null,
+    retry: () => void Promise.all(failed.map((q) => q.refetch())),
+  };
 }
 /** Объекты по их ключам: имена и место тех, что в черновик не входят. */
 export function useTargetsByKey(keys: readonly string[]): readonly Target[] | undefined {

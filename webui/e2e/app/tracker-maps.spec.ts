@@ -72,6 +72,24 @@ test("трекер: карты с галочками, источники с со
   });
 });
 
+test("трекер: источник, которого нет на сервере, — у галочки есть имя, её можно снять", async ({ page, openApp }) => {
+  const gone = "30000043-0072-4000-8000-000000000099";
+  await page.route(`**/units/${TRACKER}`, async (route) => {
+    const res = await route.fetch();
+    const unit = (await res.json()) as { properties: { sources: string[] } };
+    unit.properties.sources.push(gone);
+    await route.fulfill({ response: res, json: unit });
+  });
+  await openApp(`#node=${TRACKER}&tab=gen`);
+  const src = card(page, "Источники");
+  const row = src.getByRole("row").filter({ hasText: "Детектор не найден" });
+  await expect(src.locator(".ch")).toContainText("Выбрано: 4");
+  // Не uncheck: строка уходит вместе с галочкой, и проверить её уже нельзя
+  await row.getByRole("checkbox", { name: "Детектор", exact: true }).click();
+  await expect(src.locator(".ch")).toContainText("Выбрано: 3");
+  await expect(row).toHaveCount(0);
+});
+
 test("детектор лиц: «Биометрические данные» в разделе «Распознавание лиц»", async ({ page, openApp }) => {
   // Лица TV на камере «Переговорная»
   await openApp(`#node=30000043-0072-4000-8000-000000000003`);

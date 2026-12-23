@@ -35,7 +35,10 @@ interface NavState extends Trail {
 type Nav = StoreApi<NavState>;
 
 /** История переходов. Ходит через history браузера: его кнопки и Alt+←/→ делают то же. Адрес страницы не меняется. */
-function createNav(win: Pick<Window, "history" | "location" | "addEventListener">): Nav {
+function createNav(
+  // Navigation API есть не во всех браузерах, которые мы поддерживаем
+  win: Pick<Window, "history" | "location" | "addEventListener"> & { navigation?: Window["navigation"] },
+): Nav {
   const start = parseLink(win.location.hash) ?? { app: "hw" };
   const push = (before: Trail, after: Trail) => {
     if (after.steps.length !== before.steps.length || after.pos !== before.pos)
@@ -110,16 +113,23 @@ function createNav(win: Pick<Window, "history" | "location" | "addEventListener"
     return true;
   };
   win.history.replaceState({ nav: 0 }, "");
-  win.addEventListener("popstate", (e) => {
-    const state: unknown = e.state;
-    const pos = typeof state === "object" && state && "nav" in state ? Number(state.nav) : NaN;
-    // Ссылку вставили в адрес открытой консоли
-    const link = Number.isNaN(pos) ? parseLink(win.location.hash) : null;
-    if (link) {
-      win.history.replaceState({ nav: store.getState().pos }, "");
-      store.getState().go(link, { link: true });
-      return;
-    }
+  /** Номер шага, на котором стоит браузер. Нет номера — ссылку вставили в адрес открытой консоли */
+  const at = (): number => {
+    const state: unknown = win.history.state;
+    return typeof state === "object" && state && "nav" in state ? Number(state.nav) : NaN;
+  };
+  const openPasted = (): boolean => {
+    const link = Number.isNaN(at()) ? parseLink(win.location.hash) : null;
+    if (!link) return false;
+    win.history.replaceState({ nav: store.getState().pos }, "");
+    store.getState().go(link, { link: true });
+    return true;
+  };
+  // Та же ссылка ещё раз: Firefox не шлёт popstate, о переходе говорит только Navigation API
+  win.navigation?.addEventListener("currententrychange", openPasted);
+  win.addEventListener("popstate", () => {
+    if (openPasted()) return;
+    const pos = at();
     const trail = jump(store.getState(), pos);
     const step = trail.steps[trail.pos];
     const was = store.getState().pos;
