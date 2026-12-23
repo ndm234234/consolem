@@ -244,12 +244,14 @@
   const assignOf = (u, parentId, params) => ({ domainId: parentId == null ? (params || {}).domainId || u.domainId : parentId, allocated: parentId != null, fingerprint: (params || {}).fingerprint });
 
   // Свободное место диска (профиль 1.3, пробел F92): встроенный сервер считает его сам — размер диска без запаса под систему
-  // и другие файлы (у системного диска половина, у других 10 %) и без томов хранилищ этого сервера на диске. Раздел целиком — 0
+  // и другие файлы (у системного диска половина, у других 10 %, у пустого — ничего) и без томов хранилищ этого сервера на
+  // диске. Раздел целиком — 0
+  const isCleanDisk = (sid, disk, ctx) => ((((ctx.db.stand || {}).volumes || {}).clean || {})[sid] || []).includes(disk);
   function diskFree(sid, d, ctx) {
     const arcs = new Set(ctx.db.archives.filter((a) => a.serverId === sid).map((a) => a.id));
     const vols = ctx.db.volumes.filter((v) => arcs.has(v.archiveId) && v.disk === d.disk);
     if (vols.some((v) => v.mode === "part")) return 0;
-    const left = Math.floor(d.sizeBytes * (d.system ? 0.5 : 0.9)) - vols.reduce((n, v) => n + (v.sizeBytes || 0), 0);
+    const left = Math.floor(d.sizeBytes * (d.system ? 0.5 : isCleanDisk(sid, d.disk, ctx) ? 1 : 0.9)) - vols.reduce((n, v) => n + (v.sizeBytes || 0), 0);
     return Math.max(0, left);
   }
   // Версии, имя компьютера, состояние, журнал и сеть сервера (профиль 1.4, пробелы A22–A25): встроенный сервер отдаёт то, что не
@@ -776,7 +778,8 @@
   // Тома с записями (команда findVolumes, профиль vms.volume/1 1.3): стенд дисков не сканирует, а строит список по дискам
   // сервера и по пути NAS одним и тем же правилом — так список один и тот же при каждом вызове и на любом наборе.
   // Диск без томов (чётный по счёту, не системный) — раздел SolidStore целиком; остальные — файл .afs и папка объектного.
-  // Тома, которые уже подключило какое-нибудь хранилище, и диски под разделом в список не входят
+  // Тома, которые уже подключило какое-нибудь хранилище, и диски под разделом в список не входят. Диски из stand.volumes.clean
+  // ({uid сервера: [диск]}) пустые: на них записей нет. Том удалили вместе с файлами (volumeRemove) — его записей больше нет
   const FOUND_PERIODS = [["2026-03-14", "2026-11-02"], ["2025-09-01", "2026-02-28"], ["2026-06-20", "2026-11-11"]];
   const TBY = 1024 ** 4, GBY = 1024 ** 3;
   const foundAt = (from, to) => ({ recordsFrom: `${from}T00:00:00Z`, recordsTo: `${to}T23:59:59Z` });
@@ -787,6 +790,8 @@
   // Ключ шифрования такого тома — отдельно (leftKeys, по адресу): в ответ findVolumes он не идёт
   const leftOf = (ctx) => ctx.state.leftFiles || (ctx.state.leftFiles = []);
   const leftKeys = (ctx) => ctx.state.leftKeys || (ctx.state.leftKeys = new Map());
+  // Тома, которые удалили вместе с файлами: «сервер|адрес». Список записей собран правилом, без этой отметки он вернул бы их
+  const goneFiles = (ctx) => ctx.state.goneFiles || (ctx.state.goneFiles = new Set());
   const addrKey = (x) => [x.disk, x.mode || "file", x.dir || "", x.file || ""].join("|").toLowerCase();
   // Оставленные файлы этого адреса хранилищ: свои строки вперёд, синтетические того же адреса — без повтора
   function withLeft(list, address, test, ctx) {
@@ -798,6 +803,7 @@
     if (!s) return null;
     const vols = volumesAt("disk", sid, ctx);
     const found = (s.disks || []).flatMap((d, i) => {
+      if (isCleanDisk(sid, d.disk, ctx)) return [];
       const on = vols.filter((x) => x.disk === d.disk);
       if (on.some((x) => x.mode === "part")) return [];
       const [from, to] = FOUND_PERIODS[i % FOUND_PERIODS.length], [from2, to2] = FOUND_PERIODS[(i + 1) % FOUND_PERIODS.length];
@@ -808,7 +814,7 @@
         Object.assign({ disk: d.disk, mode: "file", dir: `${d.disk}\\Axxon`, file: "Архив 2024.afs", sizeBytes: Math.min(800 * GBY, d.sizeBytes), storage: "block" }, foundAt(from2, to2), { archiveName: "Архив 2024", serverName: srvOf(1) }),
         Object.assign({ disk: d.disk, mode: "dir", dir: `${d.disk}\\AxxonArchive\\Объектный`, sizeBytes: Math.min(TBY, d.sizeBytes), storage: "object" }, foundAt(from, to), { archiveName: "Объектный", serverName: srvOf(2) }),
       ].filter((f) => !on.some((x) => sameAddr(x, f)));
-    });
+    }).filter((f) => !goneFiles(ctx).has(`${sid}|${addrKey(f)}`));
     // Оставленные файлы на дисках сервера: том по тому же адресу их уже подключил, раздел занял диск — их нет
     const busy = (x) => vols.some((y) => sameAddr(y, x.item) || (y.disk === x.item.disk && y.mode === "part"));
     return withLeft(found, "disk", (x) => x.serverId === sid && !busy(x), ctx).map((f) => Object.assign(f, { recordsVisible: f.serverName === s.name }));
@@ -1070,7 +1076,7 @@
       leftOf(ctx).push({ address, serverId: sid, item });
       const key = v.encrypted ? ctx.secretOf(v.id, "encryptionKey") : null;
       if (key) leftKeys(ctx).set(keyAt(item), key);
-    }
+    } else if (address === "disk") goneFiles(ctx).add(`${sid}|${addrKey(v)}`);
     ctx.db.volumes = ctx.db.volumes.filter((x) => x !== v);
     ctx.formatting.delete(v.id);
     volumeWant(ctx).delete(v.id);
