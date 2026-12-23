@@ -7,6 +7,6 @@ test("фраза и её слова, самое точное первым", () =
   expect(serverQueries(" ")).toEqual([]);
 });
 
-test("набрали в другой раскладке", () => {
-  expect(serverQueries("rfvthf").map((x) => x.phrase)).toEqual(["rfvthf", "камера"]);
+test("другой раскладки в английской версии нет", () => {
+  expect(serverQueries("rfvthf").map((x) => x.phrase)).toEqual(["rfvthf"]);
 });

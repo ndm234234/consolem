@@ -59,7 +59,6 @@ const at = (page: PageId, card: MessageKey, list: Omit<Setting, "page" | "card">
   list.map((s) => ({ ...s, page, card }));
 
 export const SETTINGS: readonly Setting[] = [
-  ...at("region", "rail.language", [{ id: "reg.lang", label: "opt.language", control: { type: "language" } }]),
   ...at("region", "opt.card.date", [
     {
       id: "reg.date",

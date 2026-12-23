@@ -304,7 +304,7 @@ function select({ files: changed, from }, byFiles) {
   const ofFile = (f) => Object.values(map.files[f]?.fns ?? {}).flat();
   for (const [f, ch] of changed) {
     const w = f.startsWith("webui/") ? f.slice(6) : null;
-    if (/^(docs\/|api\/requests\/|\.claude\/|prompts\/)|\.md$|^protos\.html$/.test(f)) continue;
+    if (/^(docs\/|api\/requests\/|\.claude\/|prompts\/|p\/)|\.md$|^protos\.html$/.test(f)) continue;
     if (f.startsWith(".github/workflows/")) {
       plan.why.push(`${f}: CI проверит сам себя`);
       continue;

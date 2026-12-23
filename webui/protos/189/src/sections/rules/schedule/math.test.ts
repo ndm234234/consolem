@@ -51,7 +51,7 @@ describe("день расписания", () => {
     expect(cycleDay({ length: 4, start: "2026-12-10", days: [] }, day("2026-12-08"))).toBe(2);
     expect(resizeCycle(base.cycle, 6).days).toHaveLength(6);
   });
-  test("солнце в Москве 21 июня: от рассвета около 3:45 до заката около 21:18", () => {
+  test("солнце в Лондоне 21 июня: от рассвета около 3:43 до заката около 20:21 (UTC)", () => {
     const [first] = daySpans(
       { ...base, kind: "astro", astro: { ...base.astro, window: "day" } },
       [],
@@ -59,8 +59,8 @@ describe("день расписания", () => {
     );
     expect(first?.[0]).toBeGreaterThan(215);
     expect(first?.[0]).toBeLessThan(235);
-    expect(first?.[1]).toBeGreaterThan(1265);
-    expect(first?.[1]).toBeLessThan(1290);
+    expect(first?.[1]).toBeGreaterThan(1210);
+    expect(first?.[1]).toBeLessThan(1235);
   });
 });
 

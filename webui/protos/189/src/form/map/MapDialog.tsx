@@ -6,7 +6,7 @@ import { drawMap, type Spot, type SpotMap } from "./drawMap";
 import { loadLeaflet, type Leaflet } from "./leaflet";
 import { PlaceSearch } from "./PlaceSearch";
 
-const MOSCOW = { lat: 55.75, lon: 37.62, zoom: 12 };
+const LONDON = { lat: 51.52, lon: -0.16, zoom: 12 };
 
 interface Props {
   name: string;
@@ -25,7 +25,7 @@ export function MapDialog({ name, spot, azimuth, onClose, onDone }: Props) {
   const [off, setOff] = useState(false);
   const draw = useEffectEvent((lib: Leaflet) => {
     if (!box.current) return;
-    const center = spot ? { lat: spot.lat, lon: spot.lon, zoom: 15 } : MOSCOW;
+    const center = spot ? { lat: spot.lat, lon: spot.lon, zoom: 15 } : LONDON;
     const onFail = () => setOff(true);
     map.current = drawMap(lib, { box: box.current, center, spot, azimuth, onMove: setNow, onFail });
   });

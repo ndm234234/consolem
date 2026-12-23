@@ -1,0 +1,1 @@
+import{Ag as e,Ht as t}from"./core-B1OqfvDF.js";import{r as n}from"./react-BvjANnJ_.js";var r=n();function i({parts:n}){let i=e();return(0,r.jsxs)(r.Fragment,{children:[(0,r.jsx)(t,{title:i(`ips.tab.evs`),list:n.eventSources,empty:i(`ips.evs.none`),find:i(`ips.evs.find`),noun:`ips.evs.noun`}),(0,r.jsx)(`p`,{className:`sub`,children:i(`ips.evs.about`)})]})}export{i as EventsTab};

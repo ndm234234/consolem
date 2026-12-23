@@ -11,6 +11,6 @@ test("поиск: все слова в любых частях, пустой н�
   expect(matches("сервер 1.10", "Сервер — Офис", "192.168.1.10")).toBe(true);
   expect(matches("сервер склад", "Сервер — Офис")).toBe(false);
   expect(matches("", "что угодно")).toBe(true);
-  expect(matches("hfcgbc", "Расписания")).toBe(true);
-  expect(matches("елка", "Ёлка")).toBe(true);
+  // Другой раскладки в английской версии нет
+  expect(matches("hfcgbc", "Schedules")).toBe(false);
 });

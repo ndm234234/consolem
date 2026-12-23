@@ -6,7 +6,13 @@ import { knownPresets } from "./watermark";
 import type { Setting } from "./settings";
 import { rangeText, unitOf } from "./values";
 
-export const ZONES = ["Europe/Moscow", "Europe/Samara", "Asia/Yekaterinburg", "UTC"] as const;
+export const ZONES = ["Europe/London", "Europe/Berlin", "America/New_York", "UTC"] as const;
+const ZONE_NAMES: Record<(typeof ZONES)[number], string> = {
+  "Europe/London": "London (UTC+0)",
+  "Europe/Berlin": "Berlin (UTC+1)",
+  "America/New_York": "New York (UTC−5)",
+  UTC: "UTC",
+};
 const isZone = (v: unknown): v is (typeof ZONES)[number] => ZONES.some((z) => z === v);
 
 const asText = (v: unknown) => (typeof v === "string" ? v : "");
@@ -50,7 +56,7 @@ export function useSettingText() {
         // Имени устройства по номеру не узнать
         return value === "default" ? t("opt.device.default") : "…";
       case "zone":
-        return isZone(value) ? t(`opt.zone.${value}`) : asText(value);
+        return isZone(value) ? ZONE_NAMES[value] : asText(value);
       default:
         return asText(value);
     }

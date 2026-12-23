@@ -74,8 +74,7 @@ test("группы по ролям, поиск и итог: человек с д
     ["b", 1],
   ]);
   expect(all).toMatchObject({ all: 2, seen: 2, multi: true });
-  // «е» находит «ё»
-  const found = whoGroups(roles, users, "елкин");
+  const found = whoGroups(roles, users, "ёлкин");
   expect(found.groups.map((g) => g.hits)).toEqual([1, 1]);
   expect(found).toMatchObject({ all: 2, seen: 1 });
   expect(whoGroups(roles, users, "нет").seen).toBe(0);

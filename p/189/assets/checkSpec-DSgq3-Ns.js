@@ -1,0 +1,1 @@
+function e({kinds:e},t,n){let r=(e.get(t)?.actions?.find(e=>e.id===`check`)?.params)?.properties?.volume?.properties;return r?Object.fromEntries(Object.entries(n).filter(([e,t])=>e in r&&t!==void 0)):n}export{e as t};

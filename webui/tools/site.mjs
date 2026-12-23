@@ -33,6 +33,12 @@ const protos = path.join(webui, "protos");
 for (const name of fs.existsSync(protos) && !onlyConsole ? fs.readdirSync(protos).sort() : []) {
   if (!/^\d+$/.test(name)) continue;
   const target = path.join(out, "p", name);
+  // Замороженный прототип лежит собранным в p/NN/ репозитория (protos/189/README.md): копируем, а не собираем
+  const frozen = path.join(webui, "../p", name);
+  if (fs.existsSync(path.join(frozen, "index.html"))) {
+    fs.cpSync(frozen, target, { recursive: true });
+    continue;
+  }
   if (build(target, name)) continue;
   // Сломанный прототип не держит остальной сайт
   console.log(`::error::Прототип ${name} не собрался`);

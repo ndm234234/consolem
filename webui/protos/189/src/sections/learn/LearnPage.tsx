@@ -188,11 +188,9 @@ function Head({ title, crumbs = [], icon = false, children }: HeadProps) {
 
 function Meta({ children }: { children: string }) {
   const t = useT();
-  const ru = useLanguage() === "ru";
   return (
     <p className="sub lrn-meta">
       {children} · {t("learn.onDemo")}
-      {!ru && ` · ${t("learn.inRussian")}`}
     </p>
   );
 }

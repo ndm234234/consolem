@@ -55,7 +55,7 @@ const rules: ImportRules = {
 describe("импорт пользователей", () => {
   const check = (text: string, more: Partial<ImportRules> = {}) => checkImport(state, text, { ...rules, ...more });
   it("новые, обновлённые, пропущенные и ошибочные строки", () => {
-    const text = "логин;имя;роли;срок_роли\nnew;Н;Охрана;Охрана=01.02.2027\nIVAN;Пётр;;\nx;;Нет;\nnew;;;\nroot;;;";
+    const text = "login;name;roles;role_until\nnew;Н;Охрана;Охрана=01.02.2027\nIVAN;Пётр;;\nx;;Нет;\nnew;;;\nroot;;;";
     const { rows, columns } = check(text);
     expect(columns).toEqual(["login", "name", "roles", "role_until"]);
     expect(rows.map((r) => r.status)).toEqual(["new", "upd", "err", "err", "err"]);

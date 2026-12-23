@@ -86,7 +86,7 @@ def checks(path, level):
     react_full = (CHECK if level == 2 else None, react)
     out = []
     add = lambda cmd, why: cmd and out.append((cmd, why))  # noqa: E731
-    if re.search(r"^(docs/|api/requests/|prompts/|\.claude/)|\.md$|^protos\.html$", p):
+    if re.search(r"^(docs/|api/requests/|prompts/|\.claude/|p/)|\.md$|^protos\.html$", p):
         return out
     if p.startswith(".github/workflows/"):
         return out  # CI проверит сам себя

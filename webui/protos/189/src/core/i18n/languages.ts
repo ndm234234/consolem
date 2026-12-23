@@ -1,7 +1,6 @@
 import type ru from "../../../lang/ru.json";
 import enFile from "../../../lang/en.json?url";
 import serverFile from "../../../lang/server/en.json?url";
-import ruFile from "../../../lang/ru.json?url";
 
 export type MessageKey = keyof typeof ru;
 export type Messages = Partial<Record<MessageKey, string>>;
@@ -14,11 +13,8 @@ export interface Language {
   load: () => Promise<Messages>;
 }
 
-/** Новый язык — файл в lang/ и строка здесь. Русский и английский полные, остальные могут быть неполными. */
-export const LANGUAGES: Language[] = [
-  { code: "ru", name: "Русский", dir: "ltr", load: () => read(ruFile) },
-  { code: "en", name: "English", dir: "ltr", load: () => read(enFile) },
-];
+/** Прототип 189: консоль только на английском, словаря ru.json в сборке нет. */
+export const LANGUAGES: Language[] = [{ code: "en", name: "English", dir: "ltr", load: () => read(enFile) }];
 // Учебный язык справа налево — только в сборке для проверок (vite --mode e2e)
 if (__TEST_LANGUAGES__) {
   LANGUAGES.push({
@@ -42,9 +38,8 @@ export function findLanguage(code: string | null, list = LANGUAGES): Language {
   return found;
 }
 
-/** Строки языка; чего в нём нет — по-английски. Подписи сервера — тоже: учебный сервер говорит только по-русски. */
+/** Строки языка; чего в нём нет — по-английски. Подписи сервера — тоже. */
 export async function loadMessages(language: Language): Promise<Messages> {
-  if (language.code === "ru") return language.load();
   const readEnglish = async () => (language.code === "en" ? {} : read(enFile));
   const [server, spare, own] = await Promise.all([read(serverFile), readEnglish(), language.load()]);
   return { ...server, ...spare, ...own };

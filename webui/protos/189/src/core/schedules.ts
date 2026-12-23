@@ -21,6 +21,6 @@ export const blankSchedule = (name: string, today: Date): ScheduleWrite => ({
   valid: { from: "", to: "" },
   cycle: { length: 4, start: iso(today), days: Array.from({ length: 4 }, () => []) },
   dates: [],
-  astro: { window: "night", offsetStartMin: 0, offsetEndMin: 0, lat: 55.75, lon: 37.62, utcOffsetHours: 3 },
+  astro: { window: "night", offsetStartMin: 0, offsetEndMin: 0, lat: 51.52, lon: -0.16, utcOffsetHours: 0 },
   owner: null,
 });

@@ -1,0 +1,1 @@
+function e(e,t,n,r){let i=t=>JSON.stringify([t.conditions,t.steps]).includes(`"scheduleId":"${e}"`);return[...n.filter(t=>t.scheduleId===e).map(e=>({type:`mode`,id:e.id,name:e.name})),...t.filter(i).map(e=>({type:`rule`,id:e.id,name:e.name})),...r.filter(t=>t.scheduleId===e).map(e=>({type:`role`,id:e.id,name:e.name}))]}export{e as t};

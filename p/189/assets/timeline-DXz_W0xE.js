@@ -1,0 +1,1 @@
+import{J as e,vt as t}from"./vendor-C5LIOjjl.js";var n=t(()=>({last:null})),r=e=>{n.setState({last:e})},i=()=>e(n,e=>e.last?.camera),a=()=>n.getState().last?.period();export{a as n,i as r,r as t};
