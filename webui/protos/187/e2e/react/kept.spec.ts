@@ -105,12 +105,41 @@ test("та же ссылка, вставленная ещё раз, возвра
   await openApp(link);
   const path = page.getByRole("navigation", { name: "Путь к объекту" });
   await expect(path).toContainText("Главный вход");
-  await page.getByRole("tab", { name: "Права", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Права");
-  // Отсюда, а не с начала: шаги выше обязаны пройти и в Firefox
-  test.fail(browserName === "firefox", "e2e/BROWSERS.md: Firefox не сообщает о переходе на тот же адрес");
-  await page.goto(new URL(link, page.url()).href);
-  await expect(path).toContainText("Главный вход");
+  // Два раза подряд: после первого возврата адрес тот же, а шаг истории другой
+  const rail = (name: string) => page.getByRole("tab", { name, exact: true });
+  for (const section of ["Права", "Опции"]) {
+    await rail(section).click();
+    await expect(rail(section)).toHaveAttribute("aria-selected", "true");
+    await expect(path).toHaveCount(0);
+    await page.goto(new URL(link, page.url()).href);
+    await expect(path).toContainText("Главный вход");
+  }
+  // WebKit на тот же адрес загружает страницу заново: история консоли начинается с этого места
+  if (browserName === "webkit") return;
+  // Переход по ссылке — один шаг: «Назад» ведёт туда, откуда пришли
+  await page.goBack();
+  await expect(rail("Опции")).toHaveAttribute("aria-selected", "true");
+});
+
+test("ссылка ещё раз, а правка правила не применена: сначала вопрос", async ({ page, openApp, browserName }) => {
+  test.skip(browserName === "webkit", "e2e/BROWSERS.md: WebKit на тот же адрес загружает страницу заново");
+  const link = "#rule=70000005-0000-4000-8000-000000000000";
+  await openApp(link);
+  const heading = (name: string) => page.getByRole("heading", { name });
+  await expect(heading("Открыть шлагбаум")).toBeVisible();
+  await page.getByRole("treeitem", { name: "Сирена по двери" }).click();
+  const rate = page.getByLabel("Запусков в минуту");
+  await rate.fill("9");
+  const paste = () => page.goto(new URL(link, page.url()).href);
+  await paste();
+  const ask = page.getByRole("dialog", { name: "Изменения не применены" });
+  await ask.getByRole("button", { name: "Остаться" }).click();
+  await expect(rate).toHaveValue("9");
+  await paste();
+  await ask.getByRole("button", { name: "Сбросить и перейти" }).click();
+  await expect(heading("Открыть шлагбаум")).toBeVisible();
+  await page.goBack();
+  await expect(heading("Сирена по двери")).toBeVisible();
 });
 
 test("рельс возвращает туда, где человек был в разделе", async ({ page, openApp }) => {
