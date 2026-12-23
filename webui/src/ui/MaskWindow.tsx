@@ -4,6 +4,7 @@ import { useT } from "../core/i18n/I18n";
 import { openDialogs } from "./Dialog";
 import { Icon } from "./Icon";
 import { StepBar, type WizardStep } from "./WizardWindow";
+import { useWindowFrom } from "./useBlock";
 
 interface Props {
   title: string;
@@ -29,6 +30,7 @@ export function MaskWindow({ title, size, steps, closeTip, esc = false, onClose,
     add(1);
     return () => add(-1);
   }, []);
+  useWindowFrom();
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0;
     body.current?.querySelector<HTMLElement>(FIELD)?.focus();

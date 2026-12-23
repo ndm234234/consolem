@@ -44,11 +44,34 @@ const ownOf = (s: State, owner: string) =>
 /** Сколько раз правки блока или весь план меняли не в полях: поля со своим состоянием рисуются заново. */
 const ALL = "*";
 const undone = createStore<Readonly<Record<string, number>>>(() => ({}));
-export const useUndone = (block: BlockRef | null) =>
-  useStore(undone, (s) => (block ? (s[keyOf(block)] ?? 0) + (s[ALL] ?? 0) : 0));
+const timesOf = (block: BlockRef | null) => (s: Readonly<Record<string, number>>) =>
+  block ? (s[keyOf(block)] ?? 0) + (s[ALL] ?? 0) : 0;
+export const useUndone = (block: BlockRef | null) => useStore(undone, timesOf(block));
+export const undoneNow = (block: BlockRef) => timesOf(block)(undone.getState());
 const again = (key: string) => undone.setState((s) => ({ [key]: (s[key] ?? 0) + 1 }));
 /** План изменили не в блоке: очистили или вернули. */
 export const renewBlocks = () => again(ALL);
+/** Окна, открытые из блоков: сколько их у блока и какие блоки ждут, пока окно закроют. */
+const windows = createStore<{ open: Readonly<Record<string, number>>; waiting: readonly string[] }>(() => ({
+  open: {},
+  waiting: [],
+}));
+/** Из блока открыли окно; ответ — окно закрыли. Блок, который пора нарисовать заново, ждёт этого: иначе окно исчезло бы
+ * вместе с ним. true — дождался и рисуется. */
+export function windowFrom(key: string): () => boolean {
+  const count = (n: number) => {
+    windows.setState((s) => ({ open: { ...s.open, [key]: (s.open[key] ?? 0) + n } }));
+  };
+  count(1);
+  return () => {
+    count(-1);
+    const { open, waiting } = windows.getState();
+    if (open[key] || !waiting.includes(key)) return false;
+    windows.setState({ waiting: waiting.filter((x) => x !== key) });
+    again(key);
+    return true;
+  };
+}
 /** Блоки, чьих правок из was в плане больше нет: их применили или убрали. Остальные не трогаем: в них работают —
  * правка того же поля с новым значением осталась правкой. */
 export function renewSince(was: State) {
@@ -63,7 +86,10 @@ export function renewSince(was: State) {
       .filter((s) => !steps.has(s)),
   ];
   const keys = gone.flatMap(({ block }) => (block ? [keyOf(block)] : []));
-  for (const key of new Set(keys)) again(key);
+  for (const key of new Set(keys)) {
+    if (windows.getState().open[key]) windows.setState((s) => ({ waiting: [...new Set([...s.waiting, key])] }));
+    else again(key);
+  }
 }
 
 /** «Отменить» в блоке: убрать его правки из плана. */

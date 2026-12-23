@@ -92,6 +92,38 @@ test("«Применить» не перерисовывает блок, в ко
   await expect(field).toBeFocused();
 });
 
+// Блок после «Применить» рисуется заново; окно, которое из него открыли, ждёт человека
+test("окно, открытое из блока, пока план применяют, не закрывается само", async ({ page, openApp }) => {
+  // Карта здесь не нужна, а её сервера у стенда нет
+  await page.route("**/assets/leaflet*.js", (route) => route.abort());
+  await openApp(`#node=${CAMERA}&tab=gen`);
+  const geo = page.getByRole("region", { name: "Геолокация" });
+  const lat = geo.getByLabel("Широта");
+  await lat.fill("55.75");
+  await geo.getByLabel("Долгота").fill("37.61");
+  await geo.getByLabel(/^Азимут/).fill("45");
+  const free = await applyHeld(page);
+  const open = geo.getByRole("button", { name: "Указать на карте" });
+  const field = await lat.elementHandle();
+  // Клавишей: в Safari щелчок мышью фокус на кнопку не ставит
+  await open.press("Enter");
+  const map = page.getByRole("dialog", { name: /^Указать на карте/ });
+  await expect(map.getByText("55.750000, 37.610000 · 45°")).toBeVisible();
+  const node = await map.elementHandle();
+  free();
+  await expect(page.getByText(/^Применено/)).toBeVisible();
+  // Плана больше нет. Под окном карточка скрыта от программ чтения с экрана
+  await expect(page.getByRole("button", { name: /^Показать план/, includeHidden: true })).toHaveCount(0);
+  // Окно то же самое, а не открытое снова
+  expect(await node.isVisible()).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(map).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await expect(lat).toHaveValue("55.750000");
+  // Окно закрыли — блок нарисован заново: набранное в его полях относилось к прежней правке
+  expect(await field.isVisible()).toBe(false);
+});
+
 // Набранное с ошибкой в план не идёт, но его можно отменить
 test("регистратор: негодный адрес — у блока «Отменить», плана нет", async ({ page, openApp }) => {
   await openApp("#node=30000046-0000-4000-8000-000000000000&tab=gen");
@@ -176,7 +208,12 @@ test("сервер применит правку позже, а имя верн�
     .getByRole("dialog")
     .getByRole("button", { name: /^Применить/ })
     .click();
-  await page.getByRole("dialog").getByRole("button", { name: "Закрыть", exact: true }).last().click();
+  // Закрыть отчёт, а не окно плана: на загруженном компьютере оно ещё открыто
+  await page
+    .getByRole("dialog", { name: /^Отчёт/ })
+    .getByRole("button", { name: "Закрыть", exact: true })
+    .last()
+    .click();
   await expect(page.getByText("предыдущее изменение ещё не применено")).toBeVisible();
   // До применения и после него строка одна и та же
   for (const applied of [false, true]) {

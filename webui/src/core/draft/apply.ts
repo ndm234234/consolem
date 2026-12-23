@@ -1,5 +1,5 @@
 import { compareText } from "../i18n/compare";
-import type { QueryClient } from "@tanstack/react-query";
+import { notifyManager, type QueryClient } from "@tanstack/react-query";
 import {
   createOperation,
   getUnit,
@@ -218,8 +218,12 @@ export function createApply(
     const settle = async (at: UnitPlan, error: unknown) => {
       // Сначала новое значение, потом снять правку: иначе поле на миг показывает старое
       await client.invalidateQueries({ queryKey: unitKey(at.unit.uid) });
+      if (error === null) await refreshDomain(client, at.unit.uid);
+      // Экран узнаёт о прочитанном отдельной задачей, позже кэша: окно, открытое в этот миг, взяло бы прежнее значение
+      await new Promise<void>((done) => {
+        notifyManager.schedule(done);
+      });
       if (error === null) {
-        await refreshDomain(client, at.unit.uid);
         dropApplied(at.unit.uid, at.rows);
         out.ok.push(at);
       } else {

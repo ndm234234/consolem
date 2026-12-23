@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from "vitest";
 import type { Unit } from "../api/gen/contract.schemas";
-import { undoBlock } from "./blocks";
+import { keyOf, renewSince, undoBlock, undoneNow, windowFrom } from "./blocks";
 import { clearPlan } from "./clear";
 import { draftRows, plan, type BlockRef } from "./draft";
 import {
@@ -61,6 +61,31 @@ test("«Отменить» блока убирает его правки и ша
   expect(edits("cam")).toEqual([["name", "Имя"]]);
   expect(edits("stream")).toBeUndefined();
   expect(labels("cam")).toEqual(["не блока"]);
+});
+
+test("правки применили, а из блока открыто окно: блок рисуется заново, когда закроют последнее", () => {
+  const apply = (at: BlockRef) => {
+    workIn(at);
+    editUnit(unit("cam"), port, 81);
+    const was = drafts.getState();
+    dropApplied("cam", [{ path: port, from: 80, to: 81 }]);
+    renewSince(was);
+  };
+  const [first, other] = [undoneNow(conn), undoneNow(ident)];
+  const closeWindow = windowFrom(keyOf(conn));
+  const closeQuestion = windowFrom(keyOf(conn));
+  apply(conn);
+  apply(conn);
+  // Окно другого блока этому не мешает
+  apply(ident);
+  expect([undoneNow(conn), undoneNow(ident)]).toEqual([first, other + 1]);
+  expect(closeQuestion()).toBe(false);
+  expect(undoneNow(conn)).toBe(first);
+  expect(closeWindow()).toBe(true);
+  expect(undoneNow(conn)).toBe(first + 1);
+  // Ничего не применяли — окно закрыли, и блок тот же
+  expect(windowFrom(keyOf(conn))()).toBe(false);
+  expect(undoneNow(conn)).toBe(first + 1);
 });
 
 test("принятую сервером правку «Отменить» блока и «Сбросить» не трогают, «Вернуть» возвращает остальное", () => {

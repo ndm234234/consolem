@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from "react";
 import { openDialogs } from "./Dialog";
 import { Icon } from "./Icon";
 import { StepBar, type WizardStep } from "./WizardWindow";
+import { useWindowFrom } from "./useBlock";
 
 interface Props {
   title: string;
@@ -24,6 +25,7 @@ export function WizWindow(props: Props) {
     add(1);
     return () => add(-1);
   }, []);
+  useWindowFrom();
   return (
     <Base.Root open>
       <Base.Portal>

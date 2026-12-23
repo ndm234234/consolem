@@ -3,6 +3,7 @@ import { useEffect, type ReactNode, type RefObject } from "react";
 import { createStore } from "zustand/vanilla";
 import { useT } from "../core/i18n/I18n";
 import { Icon } from "./Icon";
+import { useWindowFrom } from "./useBlock";
 import "./dialog.css";
 
 /** Сколько окон открыто: вопрос своей страницы подсистемы не открывается поверх окна консоли. */
@@ -61,6 +62,7 @@ export function Dialog(props: Props) {
     add(1);
     return () => add(-1);
   }, []);
+  useWindowFrom();
   return (
     <Base.Root
       open

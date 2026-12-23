@@ -1,7 +1,8 @@
-import { QueryClient } from "@tanstack/react-query";
+import { notifyManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Operation, OperationItem, Unit } from "../api/gen/contract.schemas";
 import { ApiError } from "../api/problem";
+import { unitQuery } from "../units/queries";
 import { createApply, editFailed, parentsFirst } from "./apply";
 import { draftRows, plan } from "./draft";
 import {
@@ -96,6 +97,34 @@ async function applyWhile(typed: number, show: (o: Operation) => Promise<Operati
 }
 beforeEach(() => {
   drafts.setState({ drafts: {}, steps: {}, errors: {}, sending: [], accepted: {} });
+});
+
+test("применилось: правку снимают, когда экран уже получил новое значение", async () => {
+  const client = new QueryClient();
+  const port = (u?: Unit) => u?.properties["port"];
+  server.getUnit.mockResolvedValue(cam(80));
+  server.createOperation.mockResolvedValue({ id: "op", state: "running", items: [] });
+  let screen: unknown;
+  // Так слушает useQuery: об ответе экран узнаёт отдельной задачей
+  const leave = new QueryObserver(client, unitQuery("cam")).subscribe(
+    notifyManager.batchCalls(({ data }) => {
+      screen = port(data);
+    }),
+  );
+  await vi.waitFor(() => expect(screen).toBe(80));
+  editUnit(cam(), PORT, 81);
+  const seen: unknown[] = [];
+  const stop = drafts.subscribe((s) => {
+    if (!s.drafts["cam"]) seen.push(screen);
+  });
+  const apply = createApply(client, { can: () => true, feature: () => false }, () => {
+    server.getUnit.mockResolvedValue(cam(81));
+    return Promise.resolve(done({ state: "ok", code: null }));
+  });
+  await apply({ units: [{ unit: cam(), rows: [{ path: PORT, from: 80, to: 81 }] }], steps: [] });
+  stop();
+  leave();
+  expect(new Set(seen)).toEqual(new Set([81]));
 });
 
 const waits = () => drafts.getState().accepted["cam"];
