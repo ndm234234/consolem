@@ -1,12 +1,18 @@
+import { useEffect, useEffectEvent } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { useSessionClosed } from "./session";
 
-export function SessionClosed() {
+/** Консоль вошла через исключённый сервер. leave — уйти к входу; входа нет (показ, стенд) — окно с причиной. */
+export function SessionClosed({ leave }: { leave?: (() => void) | undefined }) {
   const t = useT();
   const server = useSessionClosed();
-  if (server === null) return null;
+  const onClosed = useEffectEvent(() => leave?.());
+  useEffect(() => {
+    if (server !== null) onClosed();
+  }, [server]);
+  if (server === null || leave) return null;
   const again = () => location.reload();
   return (
     <Dialog

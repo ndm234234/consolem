@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { loginPage } from "../core/api/loginPage";
 import { LANGUAGES } from "../core/i18n/languages";
 import { languageNewsShown, useLanguage, useLanguageNews } from "../core/i18n/language";
 import { useT } from "../core/i18n/I18n";
@@ -14,13 +13,14 @@ import { Popover, PopoverClose } from "../ui/Popover";
 import { toast } from "../ui/toasts";
 import { useSetLanguage } from "../ui/useSetLanguage";
 import { ActAs } from "./ActAs";
+import { useExit } from "./login/useExit";
 
 export function UserMenu() {
   const t = useT();
   const setLanguage = useSetLanguage();
   const lang = useLanguage();
   const login = useQuery(meQuery).data?.login ?? "";
-  const exit = loginPage();
+  const exit = useExit();
   const { myId } = useTwoFactorRights();
   const byCode = useMyTwoFactor();
   const [open, setOpen] = useState<"on" | "off" | null>(null);
@@ -81,18 +81,17 @@ export function UserMenu() {
               }
             />
           ))}
-        {exit !== null && (
-          <button
-            type="button"
-            className="usign"
-            onClick={() => {
-              location.assign(exit);
-            }}
-          >
-            {t("rail.exit")}
-          </button>
+        {exit && (
+          <PopoverClose
+            button={
+              <button type="button" className="usign" title={exit.tip} onClick={exit.leave}>
+                {t("rail.exit")}
+              </button>
+            }
+          />
         )}
       </Popover>
+      {exit?.question}
       {open && myId !== undefined && (
         <TwoFactorWindow inShell what={open} user={{ id: myId, login }} onClose={() => setOpen(null)} />
       )}

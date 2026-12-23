@@ -43,6 +43,8 @@ import { RightClickMenus } from "./RightClickMenus";
 import { SectionFoot } from "./SectionFoot";
 import { SECTIONS } from "./sections";
 import { Unavailable } from "./Unavailable";
+import { leaving } from "./login/leaving";
+import { useExit } from "./login/useExit";
 import { useIdleExit } from "./useIdleExit";
 import { UserMenu } from "./UserMenu";
 import { UnitPage } from "./UnitPage";
@@ -64,6 +66,7 @@ export function Console() {
   useLeaveWarning();
   useNoFileOpen();
   useIdleExit();
+  const exit = useExit();
   useAccepted();
   useKept();
   useKeptDrafts((n, lost) => {
@@ -132,7 +135,7 @@ export function Console() {
       </div>
       <Dock rules={RULE_PARTS} onPlan={() => setPlan(true)} />
       {plan && <PlanDialog onClose={() => setPlan(false)} />}
-      <SessionClosed />
+      <SessionClosed leave={exit ? () => exit.expire(false) : undefined} />
       <UnitDialogs />
       <Wizards />
       {apps.map(({ id }) => {
@@ -184,7 +187,9 @@ function useLeaveWarning() {
   useEffect(() => {
     if (learning) return;
     const ask = (e: BeforeUnloadEvent) => {
-      if ([...leaveGuards].some((isDirty) => isDirty())) e.preventDefault();
+      // Остальные обработчики добавлены позже этого: их вопрос тоже не нужен
+      if (leaving.getState().on) e.stopImmediatePropagation();
+      else if ([...leaveGuards].some((isDirty) => isDirty())) e.preventDefault();
     };
     window.addEventListener("beforeunload", ask);
     return () => {

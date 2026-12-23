@@ -1,19 +1,19 @@
 import { useEffect, useEffectEvent } from "react";
 import { useStore } from "zustand";
-import { loginPage } from "../core/api/loginPage";
 import { apiStatus } from "../core/api/status";
 import { useT } from "../core/i18n/I18n";
 import { hideToast, note, toast } from "../ui/toasts";
+import { useExit } from "./login/useExit";
 
 /** Сессия кончилась или бэкенд запускается. */
 export function ConnectionNotes() {
   const t = useT();
   const loggedOut = useStore(apiStatus, (s) => s.loggedOut);
   const waiting = useStore(apiStatus, (s) => s.waiting);
+  const exit = useExit();
   const leave = useEffectEvent(() => {
-    const page = loginPage();
-    if (page === null) toast(t("head.loggedOut"));
-    else location.assign(page);
+    if (exit) exit.expire(true);
+    else toast(t("head.loggedOut"));
   });
   useEffect(() => {
     if (loggedOut) leave();

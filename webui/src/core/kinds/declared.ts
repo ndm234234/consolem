@@ -11,6 +11,7 @@ const EXPORT = ["createExport", "listExports", "getExport", "getExportReference"
 const DISCOVERY = ["startDiscovery", "getDiscovery", "stopDiscovery"];
 const PTZ = ["putUnitPtz", "deleteUnitPtz"];
 const TWO_FACTOR = ["createTwoFactorSecret", "enableTwoFactor", "disableTwoFactor"];
+const SIGN_IN = ["getSignIn", "signIn", "continueSignIn", "signOut"];
 // Группы объявляют целиком или никак: api/BACKEND.md, «Группы возможностей». Те же — в tests/api-read.js
 const GROUPS: Group[] = [
   {
@@ -34,6 +35,7 @@ const GROUPS: Group[] = [
   { whole: DISCOVERY, own: DISCOVERY },
   { whole: PTZ, own: PTZ },
   { whole: TWO_FACTOR, own: TWO_FACTOR },
+  { whole: SIGN_IN, own: [...SIGN_IN, "probeSignIn"] },
   { whole: ["getUnitTimeline"], own: ["getUnitPlayback", "getUnitRecordingDays", "fetchUnitArchive"] },
   {
     whole: ["getAccess", "listAccessUsers", "listRoleObjects"],

@@ -1,4 +1,4 @@
-// Словари lang/: русский и английский полные, остальные — как есть. Запуск: node tools/lang.mjs [--add ключ "Русский текст"]
+// Словари lang/: русский и английский полные, остальные — как есть. Запуск: node tools/lang.mjs [--add ключ "Русский текст" | --login]
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -56,6 +56,45 @@ export function checkLanguages(dir) {
   return { errors, report };
 }
 
+// Окно входа словаря не ждёт: его строки лежат в его коде (src/shell/login/words.*.json). Берём из lang/ все login.* и
+// строки общих компонентов, которые окно показывает
+const LOGIN_SHARED = [
+  "access.fillIn",
+  "access.password.bad",
+  "access.password.digit",
+  "access.password.length",
+  "access.password.letter",
+  "access.password.letterDigit",
+  "access.password.mismatch",
+  "access.password.notLogin",
+  "common.back",
+  "common.cancel",
+  "common.clear",
+  "common.retry",
+  "contents.shown",
+  "head.theme",
+  "place.failed",
+  "place.failed.field",
+  "place.failed.fix",
+  "place.failed.json",
+  "place.failed.read",
+  "place.failed.server",
+  "place.failed.unknown",
+];
+export function loginWords(dict) {
+  const keys = Object.keys(dict).filter((key) => key.startsWith("login.") || LOGIN_SHARED.includes(key));
+  return `${JSON.stringify(Object.fromEntries(keys.map((key) => [key, dict[key]])), null, 2)}\n`;
+}
+/** Строки окна входа: write — записать, иначе — назвать файлы, которые отстали от lang/. */
+function login(write) {
+  return REQUIRED.filter((code) => {
+    const file = path.join(webui, "src/shell/login", `words.${code}.json`);
+    const words = loginWords(JSON.parse(fs.readFileSync(path.join(webui, "lang", `${code}.json`), "utf8")));
+    if (write) fs.writeFileSync(file, words);
+    return !write && fs.readFileSync(file, "utf8") !== words;
+  }).map((code) => `Строки окна входа (words.${code}.json) отстали от lang/${code}.json. Запустите pnpm lang --login.`);
+}
+
 /** Новая строка: английский берём из словаря нынешней консоли (assets/i18n-en.js), если он там есть. */
 function add(key, text) {
   const scope = { window: {} };
@@ -80,8 +119,10 @@ function add(key, text) {
 if (process.argv[1] === import.meta.filename) {
   const [flag, key, text] = process.argv.slice(2);
   if (flag === "--add" && key && text) add(key, text);
+  else if (flag === "--login") login(true);
   else {
     const { errors, report } = checkLanguages(path.join(webui, "lang"));
+    errors.push(...login(false));
     console.log(report.join("\n"));
     // Не отказ: подписи добавляют и команды бэкендов
     console.log(`Подписи сервера по-английски: без перевода ${untranslated().length} (node tools/serverLabels.mjs)`);

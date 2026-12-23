@@ -276,6 +276,8 @@
     "поворот камеры": { whole: ["putUnitPtz", "deleteUnitPtz"], own: ["putUnitPtz", "deleteUnitPtz"], extra: [] },
     // С 0.98.0
     "2FA": { whole: ["createTwoFactorSecret", "enableTwoFactor", "disableTwoFactor"], own: ["createTwoFactorSecret", "enableTwoFactor", "disableTwoFactor"], extra: [] },
+    // С 0.100.0
+    "вход в домены": { whole: ["getSignIn", "signIn", "continueSignIn", "signOut"], own: ["getSignIn", "signIn", "continueSignIn", "signOut"], extra: ["probeSignIn"] },
     "архив камеры": { whole: ["getUnitTimeline"], own: ["getUnitTimeline"], extra: ["getUnitPlayback", "getUnitRecordingDays", "fetchUnitArchive"] },
     "права": { whole: ["getAccess", "listAccessUsers", "listRoleObjects"], own: ["getAccess", "listRoleObjects"], extra: ["applyAccess", "listAccessHistory", "listAccessCellHistory"] },
   };

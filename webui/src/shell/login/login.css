@@ -1,0 +1,614 @@
+/* Окно входа: содержательная поверхность — 14/20, поля — 12/16. Размер окна (--lg-w, --lg-h) и отступ
+   от края экрана — boot.css: он один во всех состояниях, окно стоит по центру экрана, страница не прокручивается */
+.lg-page {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  background: var(--bg);
+  color: var(--tx);
+}
+.lg-main {
+  width: var(--lg-w);
+}
+/* Входа нет ни в окне, ни на странице места */
+.lg-none {
+  max-width: 560px;
+  padding: 20px 24px;
+}
+/* Шапка — во всю ширину, под ней слева — что ввести и кнопка, справа — домены. Лишняя высота — пустое место внизу */
+.lg-card {
+  height: var(--lg-h);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  /* Полям не хватает высоты (низкий экран) — они прокручиваются, кнопка остаётся на месте */
+  grid-template-rows: auto minmax(0, max-content) auto minmax(0, 1fr);
+  grid-template-areas:
+    "head head"
+    "fields side"
+    "act side"
+    "gap side";
+  overflow: hidden;
+  background: var(--one-surface);
+  border: 1px solid var(--one-border-dialog);
+  border-radius: var(--one-radius-window);
+  box-shadow: var(--one-shadow);
+  font: var(--one-type-body-md);
+}
+.lg-fields {
+  grid-area: fields;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 32px 0;
+  min-width: 0;
+  overflow-y: auto;
+}
+.lg-act {
+  grid-area: act;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 32px 24px;
+}
+.lg-side {
+  grid-area: side;
+  min-width: 0;
+  min-height: 0;
+  /* Запас для самого низкого экрана: обычно прокручивается только список внутри */
+  overflow-y: auto;
+  padding: 24px 32px;
+  background: var(--one-surface-muted);
+  border-inline-start: 1px solid var(--ln);
+}
+/* header консоли задаёт свою высоту и фон: у окна они свои */
+.lg-hd {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: auto;
+  padding: 16px 24px 16px 32px;
+  border: 0;
+  border-bottom: 1px solid var(--ln);
+  background: none;
+}
+[dir="rtl"] .lg-hd {
+  padding: 16px 32px 16px 24px;
+}
+.lg-logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--one-radius-container);
+  background: var(--one-accent);
+  color: var(--one-accent-on);
+}
+.lg-hd h1 {
+  margin: 0;
+  margin-inline-end: auto;
+  font: var(--one-type-heading-sm);
+}
+.lg-h2 {
+  margin: 0;
+  font: var(--one-type-heading-sm);
+}
+.lg-p {
+  margin: 0;
+}
+/* Поле: подпись, контрол, подсказка, место под ошибку */
+.lg-f {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.lg-f > label {
+  font: var(--one-type-label);
+  color: var(--mu);
+}
+.lg-f .fld-err {
+  margin-top: 0;
+  min-height: 16px;
+  font: var(--one-type-caption);
+}
+.lg-hint {
+  font: var(--one-type-caption);
+  color: var(--mu);
+}
+.lg-f input[aria-invalid="true"] {
+  border-color: var(--one-danger);
+}
+.lg-pwd {
+  position: relative;
+}
+.lg-pwd input {
+  padding-inline-end: 40px;
+}
+.lg-capson input {
+  padding-inline-end: 168px;
+}
+.lg-caps {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: var(--ctrl-h);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: var(--one-type-caption);
+  color: var(--one-warning-icon);
+  pointer-events: none;
+}
+.lg-eye {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: var(--ctrl-h);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mu);
+  cursor: pointer;
+  border-radius: var(--one-radius-container);
+  transition: color 0.12s;
+}
+.lg-eye:hover {
+  color: var(--tx);
+}
+.lg-eye:focus-visible {
+  outline: 2px solid var(--one-focus-ring);
+  outline-offset: -2px;
+}
+.lg-code {
+  font-size: 14px;
+  letter-spacing: 0.4em;
+  font-variant-numeric: tabular-nums;
+  max-width: 160px;
+}
+.lg-wide {
+  width: 100%;
+  justify-content: center;
+  margin-top: 4px;
+}
+.lg-back {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: var(--one-type-body-sm);
+}
+.lg-back:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.lg-chk {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  font: var(--one-type-body-sm);
+  cursor: pointer;
+}
+.lg-chk input,
+.lg-dlist input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--bl);
+}
+/* Сообщение над полями: значок, текст, действие */
+.nt.lg-nt {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  margin: 0;
+  font: var(--one-type-body-sm);
+}
+.lg-nt > svg {
+  margin-top: 0;
+}
+.lg-nt small {
+  display: block;
+  margin-top: 4px;
+  font: var(--one-type-caption);
+  opacity: 0.9;
+}
+.lg-nt .btn {
+  margin-inline-start: 4px;
+}
+/* Домены */
+.lg-doms {
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lg-legend {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+  font: var(--one-type-label);
+  color: var(--mu);
+}
+/* Итог входа для читалки: на экране его говорит счётчик */
+.lg-said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.lg-count {
+  font: var(--one-type-caption);
+  font-variant-numeric: tabular-nums;
+}
+.lg-dlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  /* Прокручивается только список: заголовок, «Добавить домен» и пояснение видны всегда */
+  flex: 0 1 auto;
+  min-height: 64px;
+  overflow-y: auto;
+}
+.lg-doms > :not(.lg-dlist) {
+  flex: none;
+}
+/* Строка домена: галочка, имя и адрес, ответ домена, «убрать»; ниже — почему отказ и что сделать */
+.lg-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  column-gap: 8px;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: var(--one-radius-control);
+}
+.lg-row {
+  padding: 8px;
+  border-radius: 0;
+}
+.lg-row + .lg-row {
+  border-top: 1px solid var(--ln);
+}
+.lg-row:has(.lg-rmain:hover) {
+  background: var(--one-control-bg);
+}
+/* Единственный домен — карточка на подложке */
+.lg-solo .lg-row {
+  padding: 12px;
+  background: var(--one-surface-muted);
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-container);
+}
+.lg-chg {
+  font: var(--one-type-body-sm);
+  white-space: nowrap;
+}
+/* Строка без галочки: только ответ домена */
+.lg-row.lg-ro {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.lg-row.lg-ro .lg-why {
+  grid-column: 1 / -1;
+}
+.lg-rmain {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font: var(--one-type-body-sm);
+  cursor: pointer;
+}
+.lg-row:has(input:disabled) .lg-rmain {
+  cursor: default;
+}
+.lg-st {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: var(--one-type-caption);
+  white-space: nowrap;
+}
+.lg-o-done .lg-st {
+  color: var(--one-success-text);
+}
+.lg-o-wrong .lg-st,
+.lg-o-locked .lg-st {
+  color: var(--one-danger);
+}
+.lg-o-noAnswer .lg-st,
+.lg-o-schedule .lg-st,
+.lg-o-code .lg-st,
+.lg-o-confirm .lg-st,
+.lg-o-expired .lg-st {
+  color: var(--one-warning-icon);
+}
+.lg-up {
+  color: var(--mu);
+}
+.lg-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--one-success-text);
+}
+.lg-search {
+  margin-bottom: 4px;
+}
+.lg-search .sq {
+  width: 100%;
+}
+.lg-shown {
+  font: var(--one-type-caption);
+  color: var(--mu);
+}
+.lg-dname mark,
+.lg-da mark {
+  background: var(--one-success-bg);
+  color: var(--one-success-text);
+  border-radius: var(--one-radius-control);
+  padding: 0 1px;
+}
+.lg-acts {
+  display: flex;
+}
+/* Поле нового адреса — под строкой домена, во всю её ширину */
+.lg-row > .lg-add {
+  grid-column: 2 / -1;
+  margin-top: 8px;
+}
+.lg-x {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--one-radius-control);
+  background: none;
+  color: var(--mu);
+  cursor: pointer;
+  opacity: 0.6;
+  transition:
+    opacity 0.12s,
+    color 0.12s;
+}
+.lg-row:hover .lg-x,
+.lg-x:focus-visible {
+  opacity: 1;
+}
+.lg-x:hover {
+  color: var(--tx);
+}
+.lg-x:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.lg-x:focus-visible {
+  outline: 2px solid var(--one-focus-ring);
+  outline-offset: 0;
+}
+.lg-why {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 2px 0 4px;
+  font: var(--one-type-caption);
+  color: var(--mu);
+}
+.lg-why-line {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.lg-other {
+  font: var(--one-type-caption);
+}
+.lg-own {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 4px;
+}
+.lg-small {
+  font: var(--one-type-body-sm);
+  color: var(--mu);
+}
+.lg-dn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font: var(--one-type-body-sm);
+}
+.lg-dname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lg-da {
+  font: var(--one-type-caption);
+  color: var(--mu);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lg-da.lg-wrap {
+  white-space: normal;
+}
+.lg-dn .tag {
+  flex: none;
+  max-width: none;
+}
+.tag.lg-tag-warn {
+  color: var(--one-warning-text);
+  background: var(--one-warning-bg);
+}
+.lg-going {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline-end: 8px;
+  font: var(--one-type-caption);
+  color: var(--mu);
+}
+.lg-spin {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--ln);
+  border-top-color: var(--bl);
+  box-sizing: border-box;
+  animation: lg-spin 0.8s linear infinite;
+}
+@keyframes lg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-spin {
+    animation: none;
+    border-color: var(--bl);
+  }
+}
+.lg-addbtn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.lg-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+}
+/* Кнопки — по середине поля: над ним подпись 16 px и зазор 8 px, поле 32 px, кнопка 28 px */
+.lg-addact {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 26px;
+}
+/* Узкий экран: рядом с кнопками адрес не помещается — они под полем */
+@media (max-width: 480px) {
+  .lg-add {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lg-addact {
+    margin-top: 0;
+  }
+}
+.lg-note {
+  margin: auto 0 0;
+  font: var(--one-type-caption);
+  color: var(--mu);
+}
+.lg-two {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.lg-rules {
+  margin-top: 4px;
+}
+/* Стили раздела прав здесь не загружены: галочка — в строке требования, как там */
+.lg-rules span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+/* Глобус узнают без слов: выбор языка находит и тот, кто окно прочитать не может */
+.lg-lang {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mu);
+}
+.lg-lang select {
+  width: auto;
+}
+.lg-wait {
+  visibility: hidden;
+}
+/* Узкий экран: одна колонка — поля, домены, кнопка. Высота окна та же, прокручивается список */
+@media (max-width: 760px) {
+  .lg-card {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, max-content) minmax(184px, 1fr) auto;
+    grid-template-areas: "head" "fields" "side" "act";
+  }
+  .lg-hd,
+  [dir="rtl"] .lg-hd {
+    padding: 12px 16px;
+  }
+  .lg-fields {
+    padding: 16px 16px 0;
+    gap: 8px;
+  }
+  .lg-side {
+    padding: 12px 16px;
+    border-inline-start: 0;
+    border-block: 1px solid var(--ln);
+  }
+  .lg-act {
+    padding: 12px 16px 16px;
+    gap: 8px;
+  }
+}
+@media (max-width: 480px) {
+  .lg-logo {
+    display: none;
+  }
+  .lg-two {
+    grid-template-columns: 1fr;
+  }
+}
+/* Экран ниже окна (масштаб страницы 200 % и больше, WCAG 1.4.4 и 1.4.10): окно растёт по содержимому и прокручивается
+   страница. Прокрутка внутри окна здесь спрятала бы поля и кнопку */
+@media (max-height: 420px), (max-width: 760px) and (max-height: 620px) {
+  .lg-page {
+    place-items: start center;
+    /* main консоли сжимается до экрана: строка — по содержимому, иначе отступ снизу пропадает */
+    grid-template-rows: max-content;
+    padding-block: 16px var(--lg-gap);
+  }
+  .lg-card {
+    height: auto;
+    grid-template-rows: none;
+  }
+  .lg-fields,
+  .lg-side,
+  .lg-dlist {
+    overflow: visible;
+  }
+}
+/* 320 px (масштаб 400 %): язык и тема переходят на вторую строку, а не за край окна */
+@media (max-width: 360px) {
+  .lg-hd {
+    flex-wrap: wrap;
+  }
+}

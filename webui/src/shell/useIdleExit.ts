@@ -1,20 +1,22 @@
-import { useEffect } from "react";
-import { loginPage } from "../core/api/loginPage";
+import { useEffect, useEffectEvent } from "react";
 import { useWorkplace } from "../core/workplace";
+import { useExit } from "./login/useExit";
 
 const MINUTE = 60_000;
 
-/** «Выйти из системы через»: оператор не трогает мышь и клавиши — консоль уходит на страницу входа. */
+/** «Выйти из системы через»: оператор не трогает мышь и клавиши — консоль закрывает сессию и уходит к входу. */
 export function useIdleExit() {
   const minutes = Number(useWorkplace()["ses.logout"] ?? 0);
+  const exit = useExit();
+  const on = !!minutes && exit !== null;
+  const leave = useEffectEvent(() => exit?.expire(false));
   useEffect(() => {
-    const exit = loginPage();
-    if (!minutes || exit === null) return;
+    if (!on) return;
     let timer: ReturnType<typeof setTimeout>;
     const wait = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        location.assign(exit);
+        leave();
       }, minutes * MINUTE);
     };
     const events = ["keydown", "pointerdown", "pointermove", "wheel"] as const;
@@ -24,5 +26,5 @@ export function useIdleExit() {
       clearTimeout(timer);
       for (const e of events) window.removeEventListener(e, wait);
     };
-  }, [minutes]);
+  }, [on, minutes]);
 }
