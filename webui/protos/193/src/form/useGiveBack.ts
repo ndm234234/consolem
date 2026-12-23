@@ -142,23 +142,20 @@ export function useGiveBack() {
     ].filter((x) => typeof x === "string");
     const mine = queue.getState().job?.operation.id === id;
     say(undefined, { made });
+    const last = reads.at(-1) ?? [...made.values()].findLast((m) => m.operation)?.operation ?? job.operation;
+    const report = (said: string) => {
+      const operation = { ...last, items: reads.flatMap((o) => o.items) };
+      showReport({ kind: "return", title: job.title, operation, rows, notes }, said);
+    };
     if (n === rows.length) {
       if (mine) dismiss();
       const isWhole = rows.some((r) => r.plan) && !notes.length;
-      toast([t(isWhole ? "queue.back.donePlan" : "queue.reverted", { n }), ...notes].join(". "));
+      const said = [t(isWhole ? "queue.back.donePlan" : "queue.reverted", { n }), ...notes].join(". ");
+      // Окно закрылось: с кнопкой итог держится дольше, и что вернулось, показывает отчёт
+      toast(said, { label: t("queue.report"), run: () => report(said) });
       return;
     }
-    const last = reads.at(-1) ?? [...made.values()].findLast((m) => m.operation)?.operation ?? job.operation;
-    showReport(
-      {
-        kind: "return",
-        title: job.title,
-        operation: { ...last, items: reads.flatMap((o) => o.items) },
-        rows,
-        notes,
-      },
-      t("queue.back.part", { ok: n, total: rows.length }),
-    );
+    report(t("queue.back.part", { ok: n, total: rows.length }));
   };
 }
 

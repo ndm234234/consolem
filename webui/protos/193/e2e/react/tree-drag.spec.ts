@@ -74,7 +74,7 @@ test("перенос мышью: объект уходит только из п�
   await expect(row(page, "Главный вход", 3)).toHaveClass(/drag-src/);
   await page.mouse.up();
   await expect(chip(page)).toHaveCount(0);
-  await expect(page.getByText("Перемещено в «Прочие площадки»: 1. Перенос в плане")).toBeVisible();
+  await expect(page.getByText("Перенос в «Прочие площадки» ждёт в плане: 1 объект")).toBeVisible();
   await expect(tree(page).locator(".n.acc-flash")).toContainText("Главный вход");
   // Другие папки камеры не раскрылись
   await expect(row(page, "Инвентаризация")).toHaveAttribute("aria-expanded", "false");

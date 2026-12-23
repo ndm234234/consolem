@@ -93,6 +93,13 @@ test("часть плана не прошла: «Вернуть выполнен
   await expect(page.getByText("Сервер вернул прежние значения: 1 изменение. Все правки снова в плане")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(await ipOf(stand.url, GOOD.uid)).toBe(GOOD.ip);
+  // Что вернулось, видно и после того, как окно закрылось
+  await page.getByRole("button", { name: "Отчёт", exact: true }).click();
+  await expect(report(page)).toHaveAccessibleName("Отчёт о возврате: возвращено 1");
+  await expect(report(page).getByRole("row").filter({ hasText: GOOD.name })).toContainText("возвращено");
+  await expect(sum(page)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(report(page)).toHaveCount(0);
   await show(page, GOOD.uid);
   await expect(field(page)).toHaveValue("10.0.0.1");
 

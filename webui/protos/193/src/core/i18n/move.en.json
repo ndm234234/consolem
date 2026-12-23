@@ -10,5 +10,7 @@
   "tree.drag.onlyFolder": "You can move an object only to a folder",
   "tree.drag.onlyPlace": "You can move a folder only to a folder or to the domain",
   "tree.drag.busy": "The console is running a group operation on the object. Move it after the operation ends",
-  "tree.drag.done.out": "Removed from all folders: {n}. The move is in the plan"
+  "tree.drag.done.out": "The move to “No folder” waits in the plan: {n, plural, one {# object} other {# objects}}",
+  "folder.done.move": "The move to “{name}” waits in the plan: {n, plural, one {# object} other {# objects}}",
+  "folder.done.add": "The addition to “{name}” waits in the plan: {n, plural, one {# object} other {# objects}}"
 }
