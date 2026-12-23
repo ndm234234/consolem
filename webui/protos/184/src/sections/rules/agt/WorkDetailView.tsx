@@ -1,5 +1,7 @@
 import { Fragment, useState } from "react";
+import { ApiError } from "../../../core/api/problem";
 import { useT } from "../../../core/i18n/I18n";
+import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
 import { Card } from "../parts";
 import { formatDuration, isClosedWork, workStateKey } from "./format";
@@ -33,12 +35,15 @@ export function WorkDetailView({
   onTakeover,
 }: Props) {
   const t = useT();
+  const problemText = useProblemText();
   const [confirmTakeover, setConfirmTakeover] = useState(false);
   const [msgOpen, setMsgOpen] = useState(false);
   const [msgText, setMsgText] = useState("");
   const [otherQ, setOtherQ] = useState<string | null>(null);
   const [otherText, setOtherText] = useState("");
   const [notice, setNotice] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [actionBusy, setActionBusy] = useState(false);
 
   if (!work) {
     return (
@@ -62,11 +67,26 @@ export function WorkDetailView({
   const showStepCliCol = work.steps.some(stepHasCli);
 
   const fireAction = async (action: "pause" | "resume" | "stop" | "message", text?: string) => {
-    await onAction(work.id, action, text);
-    setNotice(t("agt.work.actionDone", { action }));
-    if (action === "message") {
-      setMsgOpen(false);
-      setMsgText("");
+    setActionError("");
+    setNotice("");
+    setActionBusy(true);
+    try {
+      await onAction(work.id, action, text);
+      setNotice(t("agt.work.actionDone", { action }));
+      if (action === "message") {
+        setMsgOpen(false);
+        setMsgText("");
+      }
+    } catch (e) {
+      const msg =
+        e instanceof ApiError && e.problem?.message
+          ? e.problem.message
+          : e instanceof Error && e.message && !(e instanceof ApiError)
+            ? e.message
+            : problemText(e);
+      setActionError(msg);
+    } finally {
+      setActionBusy(false);
     }
   };
 
@@ -120,22 +140,28 @@ export function WorkDetailView({
 
           {!closed && (
             <div className="agt-row">
-              <Button small onClick={() => void fireAction("pause")}>
-                {t("agt.work.pause")}
-              </Button>
-              <Button small onClick={() => void fireAction("resume")}>
-                {t("agt.work.resume")}
-              </Button>
-              <Button small onClick={() => setMsgOpen((v) => !v)}>
-                {t("agt.work.message")}
-              </Button>
-              <Button small danger onClick={() => void fireAction("stop")}>
+              {work.state === "running" && (
+                <>
+                  <Button small busy={actionBusy} onClick={() => void fireAction("pause")}>
+                    {t("agt.work.pause")}
+                  </Button>
+                  <Button small disabled={actionBusy} onClick={() => setMsgOpen((v) => !v)}>
+                    {t("agt.work.message")}
+                  </Button>
+                </>
+              )}
+              {work.state === "paused" && (
+                <Button small busy={actionBusy} onClick={() => void fireAction("resume")}>
+                  {t("agt.work.resume")}
+                </Button>
+              )}
+              <Button small danger busy={actionBusy} onClick={() => void fireAction("stop")}>
                 {t("agt.work.stop")}
               </Button>
             </div>
           )}
 
-          {msgOpen && (
+          {msgOpen && work.state === "running" && (
             <div className="agt-inline-answer">
               <input
                 type="text"
@@ -146,12 +172,13 @@ export function WorkDetailView({
               <Button
                 small
                 primary
+                busy={actionBusy}
                 disabled={!msgText.trim()}
                 onClick={() => void fireAction("message", msgText.trim())}
               >
                 {t("agt.work.sendMessage")}
               </Button>
-              <Button small onClick={() => setMsgOpen(false)}>
+              <Button small disabled={actionBusy} onClick={() => setMsgOpen(false)}>
                 {t("agt.common.cancel")}
               </Button>
             </div>
@@ -201,6 +228,11 @@ export function WorkDetailView({
             </div>
           )}
 
+          {actionError && (
+            <div className="nt err" role="alert">
+              {actionError}
+            </div>
+          )}
           {notice && <div className="nt ok">{notice}</div>}
 
           {kpi && (

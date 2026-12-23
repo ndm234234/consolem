@@ -130,7 +130,7 @@ export function AgtOverview() {
   const waitingAccountSessions = data.cli_sessions.filter((s) => s.state === "waiting_account");
   const waitingCount = personQuestions.length + pendingPerms.length + failedSessions.length;
 
-  const runningWorks = data.works.filter((w) => !isClosedWork(w) && w.state !== "waiting");
+  const runningWorks = data.works.filter((w) => !isClosedWork(w) && w.state !== "waiting" && w.state !== "idle");
   const closedWorks = data.works.filter((w) => isClosedWork(w));
   const activeSessions = data.cli_sessions.filter((s) => s.state !== "closed");
   const assistantSession = data.cli_sessions.find((s) => s.id === "cli-assistant") ?? data.cli_sessions[0];
