@@ -2075,7 +2075,7 @@
   "asst.head.wait": "Waiting for you",
   "asst.hint": "Assistant (Ctrl+I)",
   "asst.history": "Conversation history",
-  "asst.historyNote": "This browser keeps the history. The console does not save a conversation with the word “password”. Without this word the console cannot find a password in the text. Do not write a password here",
+  "asst.historyNote": "This browser keeps the history separately for each user. The console does not save a conversation with the word “password”. Without this word the console cannot find a password in the text. Do not write a password here",
   "asst.learn": "The assistant suggested a training example. This console has no “Learning” section, so there is no demo.",
   "asst.learnAlt": "Ready training chapters work without the assistant: the \"Training\" section and the search in the header.",
   "asst.learnOpen": "Open \"Training\"",

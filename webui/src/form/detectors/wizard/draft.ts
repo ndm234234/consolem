@@ -1,6 +1,8 @@
 import type { RuleCreate } from "../../../core/api/gen/contract.schemas";
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
+import { isRecord } from "../../../core/draft/draft";
+import { onUser, readPersonal, writePersonal } from "../../../core/personal";
 import type { Values } from "../family";
 import type { Picked } from "./facets";
 import { groupOf, isAlarm, type GroupId } from "./groups";
@@ -89,18 +91,18 @@ interface State {
 
 const KEY = "cfg.detWizard";
 function saved(): WizardDraft | null {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "null") as WizardDraft | null;
-  } catch {
-    return null;
-  }
+  const x = readPersonal(KEY);
+  // Запись другого вида: мастер начинают заново
+  return isRecord(x) && Array.isArray(x["cameras"]) && isRecord(x["values"]) ? (x as unknown as WizardDraft) : null;
 }
+const start = (): State => ({ draft: saved(), open: false, asked: null });
 /** Черновик живёт в браузере: переживает закрытие окна и перезагрузку, на сервер до «Создать» не уходит ничего. */
-export const wizard = createStore<State>(() => ({ draft: saved(), open: false, asked: null }));
+export const wizard = createStore<State>(start);
+onUser(() => {
+  wizard.setState(start(), true);
+});
 wizard.subscribe(({ draft }, was) => {
-  if (draft === was.draft) return;
-  if (draft && hasWork(draft)) localStorage.setItem(KEY, JSON.stringify(draft));
-  else localStorage.removeItem(KEY);
+  if (draft !== was.draft) writePersonal(KEY, draft && hasWork(draft) ? draft : null);
 });
 export const useWizard = <T>(pick: (s: State) => T): T => useStore(wizard, pick);
 

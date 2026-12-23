@@ -4,13 +4,16 @@ import { getAccess, getListKindsUrl, getMe, getReference } from "../api/gen/cont
 import type { KindsList } from "../api/gen/contract.schemas";
 import { ApiError } from "../api/problem";
 import { request } from "../api/send";
+import { setUser } from "../personal";
 
 export const referenceQuery = queryOptions({ queryKey: ["reference"], queryFn: () => getReference() });
 export const meQuery = queryOptions({
   queryKey: ["me"],
-  queryFn: async () => {
-    const me = await getMe();
+  // signal: прежний запрос отменён — его поздний ответ не вернёт прежнего пользователя
+  queryFn: async ({ signal }) => {
+    const me = await getMe({ signal });
     setZone(me.timezone);
+    setUser(me.userId);
     return me;
   },
 });

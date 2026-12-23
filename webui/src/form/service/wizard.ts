@@ -2,7 +2,7 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { isRecord } from "../../core/draft/draft";
-import { readStored, writeStored } from "../../core/stored";
+import { onUser, readPersonal, writePersonal } from "../../core/personal";
 
 interface From {
   /** Что создают: служба сервера, детектор сервера или единица СКУД */
@@ -34,13 +34,17 @@ const isDraft = (x: unknown): x is ObjectDraft =>
   isRecord(x["values"]) &&
   ["what", "from", "domainId", "at", "step", "kind"].every((k) => typeof x[k] === "string");
 function saved(): ObjectDraft | null {
-  const x = readStored(KEY);
+  const x = readPersonal(KEY);
   return isDraft(x) ? x : null;
 }
-const store = createStore<State>(() => ({ open: false, draft: saved(), flash: false, asked: null }));
+const start = (): State => ({ open: false, draft: saved(), flash: false, asked: null });
+const store = createStore<State>(start);
+onUser(() => {
+  store.setState(start());
+});
 const hasWork = (draft: ObjectDraft | null) => !!draft?.kind;
 store.subscribe(({ draft }, was) => {
-  if (draft !== was.draft) writeStored(KEY, hasWork(draft) ? draft : null);
+  if (draft !== was.draft) writePersonal(KEY, hasWork(draft) ? draft : null);
 });
 
 /** Мастер открыт, свёрнут или о нём спрашивают. */

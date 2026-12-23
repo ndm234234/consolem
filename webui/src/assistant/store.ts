@@ -1,5 +1,6 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
+import { onUser, readPersonal, writePersonal } from "../core/personal";
 import { aboutPassword, fromSaved, isEmpty, newChat, toSave, type Chat, type SavedChat } from "./chat";
 
 export const POSITIONS = ["auto", "side", "over"] as const;
@@ -42,15 +43,15 @@ function write(key: string, value: unknown) {
   }
 }
 
+function saved(): Pick<Assist, "chats" | "current" | "open" | "history"> {
+  const list = readPersonal(CHATS);
+  const chats = Array.isArray(list) ? (list as SavedChat[]).map(fromSaved) : [];
+  return { chats, current: chats[0]?.id ?? null, open: false, history: false };
+}
 function start(): Assist {
-  const saved = read(CHATS);
-  const chats = Array.isArray(saved) ? (saved as SavedChat[]).map(fromSaved) : [];
   const width = read(WIDTH);
   return {
-    chats,
-    current: chats[0]?.id ?? null,
-    open: false,
-    history: false,
+    ...saved(),
     position: POSITIONS.find((p) => p === read(POSITION)) ?? "auto",
     width: typeof width === "number" ? width : 400,
     room: null,
@@ -58,6 +59,9 @@ function start(): Assist {
   };
 }
 export const assist = createStore<Assist>(start);
+onUser(() => {
+  assist.setState(saved());
+});
 export const useAssist = <T>(pick: (s: Assist) => T): T => useStore(assist, pick);
 export const currentChat = ({ chats, current }: Assist) => chats.find((c) => c.id === current) ?? null;
 export const chatOf = (id: string) => assist.getState().chats.find((c) => c.id === id);
@@ -70,7 +74,7 @@ export function editChat(id: string, part: Partial<Chat> | ((chat: Chat) => Part
 /** Записать разговоры в браузер. */
 export function keepChats() {
   for (const c of assist.getState().chats) if (!c.secret && aboutPassword(c)) editChat(c.id, { secret: true });
-  write(CHATS, toSave(assist.getState().chats));
+  writePersonal(CHATS, toSave(assist.getState().chats));
 }
 
 // ── Панель ──

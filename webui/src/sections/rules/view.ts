@@ -1,7 +1,7 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { keep } from "../../core/kept";
-import { readStored, writeStored } from "../../core/stored";
+import { onUser, readPersonal, writePersonal } from "../../core/personal";
 import { leaveGuards } from "../../core/draft/leave";
 import { drafts, dropEdits } from "../../core/draft/drafts";
 import type { Rule, RuleContent, RuleFire, ScheduleWrite } from "../../core/api/gen/contract.schemas";
@@ -123,6 +123,7 @@ export interface NewRule {
 }
 export type TraceFilter = "all" | "fail" | "skip" | "watch";
 const NEW_RULE = "cfg.wz.newRule";
+const savedRule = () => (readPersonal(NEW_RULE) as Partial<NewRule> | null) ?? {};
 export const view = createStore<View>(() => ({
   filter: "all",
   marked: new Set(),
@@ -137,7 +138,7 @@ export const view = createStore<View>(() => ({
   asked: null,
   unapplied: { name: "", changes: [] },
   newRun: 0,
-  newRule: (readStored(NEW_RULE) as Partial<NewRule> | null) ?? {},
+  newRule: savedRule(),
   newHidden: false,
   dayGroup: null,
   schedule: null,
@@ -147,8 +148,11 @@ export const view = createStore<View>(() => ({
   goTo: null,
   ownSchedules: [],
 }));
+onUser(() => {
+  view.setState(({ dialog }) => ({ newRule: savedRule(), dialog: dialog?.type === "new" ? null : dialog }));
+});
 view.subscribe(({ newRule }, was) => {
-  if (newRule !== was.newRule) writeStored(NEW_RULE, Object.keys(newRule).length ? newRule : null);
+  if (newRule !== was.newRule) writePersonal(NEW_RULE, Object.keys(newRule).length ? newRule : null);
 });
 leaveGuards.add(() => view.getState().draft !== null);
 // Правили только объект сценария, а его правку применили или сбросили в другом месте: черновика больше нет

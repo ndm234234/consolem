@@ -1,6 +1,7 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { MessageKey } from "../../core/i18n/languages";
+import { onUser, readPersonal, writePersonal } from "../../core/personal";
 import type { Entry } from "./catalogLink";
 import type { Search } from "./catalogModes";
 import type { CopySource } from "./copyUser";
@@ -162,15 +163,7 @@ export const WIZARD_IDS = Object.keys(WIZARDS) as WizardId[];
 
 const KEY = "cfg.wz.access";
 // Пароль помнит только открытое окно
-const pack = (kept: Kept) =>
-  JSON.stringify(kept, (key, value: unknown) => (key === "password" || key === "again" ? "" : value));
-function read(): Kept {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "{}") as Kept;
-  } catch {
-    return {};
-  }
-}
+const noPassword = (key: string, value: unknown) => (key === "password" || key === "again" ? "" : value);
 interface Wizards {
   open: WizardId | null;
   kept: Kept;
@@ -181,20 +174,19 @@ interface Wizards {
   /** Спрашивают, начать ли заново */
   replacing: { id: WizardId; start: () => void } | null;
 }
-export const wizards = createStore<Wizards>(() => ({
+const start = (): Wizards => ({
   open: null,
-  kept: read(),
+  kept: (readPersonal(KEY) as Kept | null) ?? {},
   flash: null,
   dropping: null,
   replacing: null,
-}));
+});
+export const wizards = createStore<Wizards>(start);
+onUser(() => {
+  wizards.setState(start());
+});
 wizards.subscribe(({ kept }, was) => {
-  if (kept === was.kept) return;
-  try {
-    localStorage.setItem(KEY, pack(kept));
-  } catch {
-    // Хранилище закрыто или полно: введённое доживёт до перезагрузки
-  }
+  if (kept !== was.kept) writePersonal(KEY, kept, noPassword);
 });
 export const useWizards = () => useStore(wizards);
 /** Мастер открыт, свёрнут или о нём спрашивают; или предлагают синхронизацию */
@@ -236,7 +228,11 @@ export const resumeWizard = (id: WizardId) => wizards.setState({ open: id, flash
 /** Свернуть: начатое ждёт внизу экрана. */
 export function closeWizard(id: WizardId) {
   if (!begun(id)) keep(id, undefined);
-  wizards.setState(({ kept }) => ({ open: null, flash: id, kept: JSON.parse(pack(kept)) as Kept }));
+  wizards.setState(({ kept }) => ({
+    open: null,
+    flash: id,
+    kept: JSON.parse(JSON.stringify(kept, noPassword)) as Kept,
+  }));
 }
 /** Мастер закончен или брошен. */
 export function dropWizard(id: WizardId) {

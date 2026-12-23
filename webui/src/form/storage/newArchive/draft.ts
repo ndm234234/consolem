@@ -1,5 +1,6 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
+import { onUser, readPersonal, writePersonal } from "../../../core/personal";
 import { NEW_VOLUME, type VolumeDraft } from "../volumeDraft";
 
 export const STEPS = ["kind", "set", "volume", "check"] as const;
@@ -48,29 +49,31 @@ export const hasWork = ({ step, name }: ArchiveDraft) => step !== "kind" || name
 
 function saved(): ArchiveDraft | null {
   try {
-    const draft = JSON.parse(localStorage.getItem(KEY) ?? "null") as ArchiveDraft | null;
+    const draft = readPersonal(KEY) as ArchiveDraft | null;
     if (draft?.step !== "check") return draft;
     // Ключ нужен только новому тому объектного хранилища
     const own = draft.storage === "object" && draft.volume.source === "new";
     const noVolumeKey = own && (draft.volume.edits["encrypted"] ?? draft.encrypted) === true;
     return needsKey(draft) || noVolumeKey ? { ...draft, step: "volume" } : draft;
   } catch {
+    // Запись другого вида: мастер начинают заново
     return null;
   }
 }
 /** Черновик живёт в браузере: переживает закрытие окна и перезагрузку. Секреты — только в памяти вкладки. */
-export const wizard = createStore<State>(() => ({ draft: saved(), open: false, asked: null, flash: false }));
+const start = (): State => ({ draft: saved(), open: false, asked: null, flash: false });
+export const wizard = createStore<State>(start);
+onUser(() => {
+  wizard.setState(start());
+});
 wizard.subscribe(({ draft }, was) => {
   if (draft === was.draft) return;
   if (!draft || !hasWork(draft)) {
-    localStorage.removeItem(KEY);
+    writePersonal(KEY, null);
     return;
   }
   const kept = { ...draft, needKey: draft.needKey === true || hasSecret(draft.volume) };
-  localStorage.setItem(
-    KEY,
-    JSON.stringify(kept, (k, v: unknown) => (typeof v === "string" && UNKEPT.test(k) ? undefined : v)),
-  );
+  writePersonal(KEY, kept, (k, v) => (typeof v === "string" && UNKEPT.test(k) ? undefined : v));
 });
 export const useArchiveWizard = <T>(pick: (s: State) => T): T => useStore(wizard, pick);
 

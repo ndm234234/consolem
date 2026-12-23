@@ -129,8 +129,8 @@ test("отказ модели; пароль не остаётся в брауз�
   await say(page, `${PLAN} сбой`);
   await expect(dock(page).locator(".asst-msg.err")).toBeVisible();
   await say(page, "смени пароль камеры Главный вход на qwerty123");
-  const saved = await page.evaluate(() => localStorage.getItem("consolem.next.assist"));
-  expect(saved).not.toBeNull();
+  const saved = await page.evaluate(() => JSON.stringify(localStorage));
+  expect(saved).toContain("consolem.next.assist@");
   expect(saved).not.toContain("qwerty123");
 });
 

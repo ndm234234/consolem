@@ -2,6 +2,7 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import type { LicenseKey, Unit } from "../../../core/api/gen/contract.schemas";
 import { same } from "../../../core/draft/draft";
+import { onUser, readPersonal, writePersonal } from "../../../core/personal";
 import { limitsOf, type Limits } from "./model";
 import { EMPTY_SOURCE, type Source } from "./source";
 
@@ -26,27 +27,19 @@ interface State {
   landed: { id: string; n: number };
 }
 const KEY = "cfg.wz.license";
-function saved(): KeyDraft | null {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "null") as KeyDraft | null;
-  } catch {
-    return null;
-  }
-}
-export const keyWizard = createStore<State>(() => ({
-  draft: saved(),
+const start = (): State => ({
+  draft: readPersonal(KEY) as KeyDraft | null,
   open: false,
   flash: false,
   landed: { id: "", n: 0 },
-}));
+});
+export const keyWizard = createStore<State>(start);
+onUser(() => {
+  keyWizard.setState(start());
+});
 export const useKeyWizard = () => useStore(keyWizard);
-keyWizard.subscribe(({ draft }) => {
-  try {
-    if (draft) localStorage.setItem(KEY, JSON.stringify(draft));
-    else localStorage.removeItem(KEY);
-  } catch {
-    // Хранилище закрыто: черновик живёт до перезагрузки
-  }
+keyWizard.subscribe(({ draft }, was) => {
+  if (draft !== was.draft) writePersonal(KEY, draft);
 });
 
 export const landOn = (id: string) => keyWizard.setState(({ landed }) => ({ landed: { id, n: landed.n + 1 } }));

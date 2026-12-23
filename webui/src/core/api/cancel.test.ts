@@ -1,5 +1,7 @@
 import { QueryObserver, type QueryKey, type QueryObserverOptions } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { meQuery } from "../kinds/queries";
+import { writePersonal } from "../personal";
 import { firstUnitsQuery } from "../units/lists";
 import { ConsoleQueryClient } from "./queryClient";
 import { send } from "./send";
@@ -112,4 +114,30 @@ test("встроенный сервер: отменённое чтение до 
   const raw = window.ConsolemApi?.create({ server: { handle }, latency: 0 }).raw;
   await expect(raw?.("GET", "/units", undefined, {}, AbortSignal.abort())).rejects.toThrow();
   expect(handle).not.toHaveBeenCalled();
+});
+
+test("пользователь сменился, пока шёл прежний /me: его поздний ответ не возвращает прежнего", async () => {
+  const kept = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => kept.set(key, value),
+    removeItem: (key: string) => kept.delete(key),
+  });
+  const { client, show, settle } = setup();
+  show(meQuery);
+  await settle();
+  sent[0]?.answer({ userId: "a", login: "a", timezone: "UTC" });
+  await settle();
+  void client.invalidateQueries({ queryKey: meQuery.queryKey });
+  await settle();
+  void client.invalidateQueries({ queryKey: meQuery.queryKey });
+  await settle();
+  expect(sent).toHaveLength(3);
+  sent[2]?.answer({ userId: "b", login: "b", timezone: "UTC" });
+  await settle();
+  sent[1]?.answer({ userId: "a", login: "a", timezone: "UTC" });
+  await settle();
+  writePersonal("cfg.detWizard", 1);
+  expect(client.getQueryData(meQuery.queryKey)?.userId).toBe("b");
+  expect([...kept.keys()].filter((key) => key.startsWith("cfg."))).toEqual(["cfg.detWizard@b"]);
 });

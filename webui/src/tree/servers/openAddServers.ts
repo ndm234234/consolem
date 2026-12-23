@@ -2,7 +2,7 @@ import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
 import { isOf } from "../../core/kinds/abilities";
 import type { System } from "../../core/kinds/system";
-import { readStored, writeStored } from "../../core/stored";
+import { onUser, readPersonal, writePersonal } from "../../core/personal";
 import type { Probed } from "./serverRows";
 
 interface Draft {
@@ -26,17 +26,20 @@ interface State {
 type Saved = Pick<Draft, "of" | "text">;
 const KEY = "cfg.wz.servers";
 const blank = (of: string): Draft => ({ of, step: "pick", text: "", probed: [], marked: new Set() });
-const saved = readStored(KEY) as Saved | null;
-const store = createStore<State>(() => ({
+const start = (): State => ({
   domainId: null,
-  draft: { ...blank(""), ...saved },
+  draft: { ...blank(""), ...(readPersonal(KEY) as Saved | null) },
   flash: false,
   asked: null,
-}));
+});
+const store = createStore<State>(start);
+onUser(() => {
+  store.setState(start());
+});
 export const hasServersWork = ({ text, marked }: Draft) => text.trim() !== "" || marked.size > 0;
 // Перезагрузку переживают адреса: найденное к тому времени устареет
 store.subscribe(({ draft: { of, text } }, { draft: was }) => {
-  if (of !== was.of || text !== was.text) writeStored(KEY, text.trim() ? ({ of, text } satisfies Saved) : null);
+  if (of !== was.of || text !== was.text) writePersonal(KEY, text.trim() ? ({ of, text } satisfies Saved) : null);
 });
 
 /** Мастер открыт, свёрнут или о нём спрашивают. */
