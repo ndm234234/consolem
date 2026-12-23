@@ -35,7 +35,7 @@ interface CliPreset {
   cli_command: string;
   cli_args: readonly string[];
   cli_resume_args: readonly string[];
-  cli_profile_env: string;
+  cli_env: Readonly<Record<string, string>>;
   cli_stream_rules: Record<string, unknown>;
 }
 
@@ -67,7 +67,7 @@ const CLAUDE_PRESET: CliPreset = {
     "{effort}",
     "{prompt}",
   ],
-  cli_profile_env: "CLAUDE_CONFIG_DIR",
+  cli_env: { CLAUDE_CONFIG_DIR: "{profile_dir}" },
   cli_stream_rules: {
     format: "jsonl",
     session_id_paths: ["session_id"],
@@ -88,7 +88,7 @@ const CODEX_PRESET: CliPreset = {
   cli_command: "codex",
   cli_args: ["exec", "--json", "--model", "{model}", "-c", "model_reasoning_effort={effort}", "{prompt}"],
   cli_resume_args: ["exec", "resume", "--json", "--model", "{model}", "{session_id}", "{prompt}"],
-  cli_profile_env: "CODEX_HOME",
+  cli_env: { CODEX_HOME: "{profile_dir}" },
   cli_stream_rules: {
     format: "jsonl",
     session_id_paths: ["thread_id", "session_id"],
@@ -116,7 +116,7 @@ const AGY_PRESET: CliPreset = {
     "{model}",
     "{prompt}",
   ],
-  cli_profile_env: "HOME",
+  cli_env: { HOME: "{profile_dir}" },
   cli_stream_rules: {
     format: "jsonl",
     session_id_paths: ["conversation_id", "session_id"],
@@ -135,7 +135,7 @@ const CUSTOM_PRESET: CliPreset = {
   cli_command: "",
   cli_args: ["{prompt}"],
   cli_resume_args: [],
-  cli_profile_env: "",
+  cli_env: {},
   cli_stream_rules: { format: "text" },
 };
 
@@ -163,6 +163,18 @@ function splitLines(raw: string): string[] {
 
 function formatLines(items?: readonly string[]): string {
   return items && items.length > 0 ? items.join("\n") : "";
+}
+
+function buildInitialCliEnv(editing: AiAccount | null, preset: CliPreset | null): Record<string, string> {
+  if (!editing) {
+    return preset ? { ...preset.cli_env } : {};
+  }
+  const merged: Record<string, string> = { ...(editing.cli_env ?? {}) };
+  const legacyKey = editing.cli_profile_env?.trim();
+  if (legacyKey && !(legacyKey in merged)) {
+    merged[legacyKey] = "{profile_dir}";
+  }
+  return merged;
 }
 
 function formatEnvMap(env?: Readonly<Record<string, string>>): string {
@@ -270,10 +282,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
   const [cliResumeArgsText, setCliResumeArgsText] = useState(
     formatLines(editing?.cli_resume_args ?? initialCliPreset?.cli_resume_args),
   );
-  const [cliProfileEnv, setCliProfileEnv] = useState(
-    editing?.cli_profile_env ?? initialCliPreset?.cli_profile_env ?? "",
-  );
-  const [cliEnvText, setCliEnvText] = useState(formatEnvMap(editing?.cli_env));
+  const [cliEnvText, setCliEnvText] = useState(formatEnvMap(buildInitialCliEnv(editing, initialCliPreset)));
   const [cliStreamRulesText, setCliStreamRulesText] = useState(
     formatStreamRules(editing?.cli_stream_rules ?? initialCliPreset?.cli_stream_rules),
   );
@@ -355,13 +364,13 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
       setCliCommand(preset.cli_command);
       setCliArgsText(formatLines(preset.cli_args));
       setCliResumeArgsText(formatLines(preset.cli_resume_args));
-      setCliProfileEnv(preset.cli_profile_env);
+      setCliEnvText(formatEnvMap(preset.cli_env));
       setCliStreamRulesText(formatStreamRules(preset.cli_stream_rules));
     } else {
       setCliCommand("");
       setCliArgsText("");
       setCliResumeArgsText("");
-      setCliProfileEnv("");
+      setCliEnvText("");
       setCliStreamRulesText("");
     }
   };
@@ -371,7 +380,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
       cliCommand.trim() === "" &&
       cliArgsText.trim() === "" &&
       cliResumeArgsText.trim() === "" &&
-      cliProfileEnv.trim() === "" &&
+      cliEnvText.trim() === "" &&
       cliStreamRulesText.trim() === "";
     if (allEmpty) return true;
     const preset = cliPresetFor(prevEngine);
@@ -379,7 +388,8 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
     if (cliCommand.trim() !== preset.cli_command) return false;
     if (JSON.stringify(splitLines(cliArgsText)) !== JSON.stringify(preset.cli_args)) return false;
     if (JSON.stringify(splitLines(cliResumeArgsText)) !== JSON.stringify(preset.cli_resume_args)) return false;
-    if (cliProfileEnv.trim() !== preset.cli_profile_env) return false;
+    if (!envParsed.ok) return false;
+    if (JSON.stringify(envParsed.value) !== JSON.stringify(preset.cli_env)) return false;
     if (!streamRulesParsed.ok) return false;
     return JSON.stringify(streamRulesParsed.value ?? {}) === JSON.stringify(preset.cli_stream_rules);
   };
@@ -512,7 +522,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
         cli_command: includeCliValues ? cliCommand.trim() : "",
         cli_args: includeCliValues ? splitLines(cliArgsText) : [],
         cli_resume_args: includeCliValues ? splitLines(cliResumeArgsText) : [],
-        cli_profile_env: includeCliValues ? cliProfileEnv.trim() : "",
+        cli_profile_env: "",
         cli_env: includeCliValues && envParsed.ok ? envParsed.value : {},
         cli_stream_rules:
           includeCliValues && streamRulesParsed.ok && streamRulesParsed.value ? streamRulesParsed.value : {},
@@ -773,7 +783,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
                 </div>
               </div>
 
-              <div className="agt-field">
+              <div className="agt-field wide">
                 <label htmlFor={`${id}-clicmd`}>{t("agt.ai.fieldCliCommand")}</label>
                 <input
                   id={`${id}-clicmd`}
@@ -784,19 +794,6 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
                   onChange={(e) => setCliCommand(e.target.value)}
                 />
                 <span className="agt-meta">{t("agt.ai.fieldCliCommandHint")}</span>
-              </div>
-
-              <div className="agt-field">
-                <label htmlFor={`${id}-cliprofenv`}>{t("agt.ai.fieldCliProfileEnv")}</label>
-                <input
-                  id={`${id}-cliprofenv`}
-                  type="text"
-                  className="agt-mono"
-                  placeholder="CLAUDE_CONFIG_DIR"
-                  value={cliProfileEnv}
-                  onChange={(e) => setCliProfileEnv(e.target.value)}
-                />
-                <span className="agt-meta">{t("agt.ai.fieldCliProfileEnvHint")}</span>
               </div>
 
               <div className="agt-field wide">
@@ -833,7 +830,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
                   id={`${id}-clienv`}
                   rows={3}
                   className={cliEnvError ? "agt-bad" : undefined}
-                  placeholder="NO_COLOR=1"
+                  placeholder="CLAUDE_CONFIG_DIR={profile_dir}"
                   value={cliEnvText}
                   onChange={(e) => setCliEnvText(e.target.value)}
                 />
@@ -842,7 +839,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit }: Props) {
                     {cliEnvError}
                   </span>
                 ) : (
-                  <span className="agt-meta">{t("agt.ai.fieldCliEnvHint")}</span>
+                  <span className="agt-meta">{t("agt.ai.fieldCliEnvHint", { profile_dir: "{profile_dir}" })}</span>
                 )}
               </div>
 

@@ -592,17 +592,15 @@
   "agt.ai.fieldCliCommand": "Command / binary",
   "agt.ai.fieldCliCommandPlaceholder": "claude / codex / agy / /usr/local/bin/my-cli",
   "agt.ai.fieldCliCommandHint": "Binary name in PATH or absolute path (e.g. /home/pilot/.local/bin/claude).",
-  "agt.ai.fieldCliProfileEnv": "Profile directory env var",
-  "agt.ai.fieldCliProfileEnvHint": "Environment variable receiving profile_dir (e.g. CLAUDE_CONFIG_DIR, CODEX_HOME, HOME).",
   "agt.ai.fieldCliArgs": "Launch arguments",
   "agt.ai.fieldCliArgsHint": "One argument per line. Placeholders: {vars}.",
   "agt.ai.fieldCliResumeArgs": "Resume arguments",
   "agt.ai.fieldCliResumeArgsHint": "One argument per line. Placeholders: {vars}.",
-  "agt.ai.fieldCliEnv": "Extra environment variables (KEY=VALUE)",
-  "agt.ai.fieldCliEnvHint": "One KEY=VALUE entry per line (non-secret environment variables only).",
+  "agt.ai.fieldCliEnv": "Environment variables (KEY=VALUE)",
+  "agt.ai.fieldCliEnvHint": "One KEY=VALUE pair per line (you can use {profile_dir}, e.g. CLAUDE_CONFIG_DIR={profile_dir}).",
   "agt.ai.fieldCliStreamRules": "Output parsing rules (JSON)",
   "agt.ai.fieldCliStreamRulesHint": "JSON object with stream extraction rules: format, session_id_paths, cwd_paths, text_paths, thinking_paths, tool_use_path, tool_result_path, usage.",
   "agt.ai.errCliStreamRulesJson": "Output parsing rules (JSON): invalid JSON ({reason}).",
   "agt.ai.errCliStreamRulesObject": "Output parsing rules (JSON) must be a JSON object (e.g. {example}).",
-  "agt.ai.errCliEnvLine": "Extra environment variables: line «{line}» must be in KEY=VALUE format."
+  "agt.ai.errCliEnvLine": "Environment variables: line «{line}» must be in KEY=VALUE format."
 }

@@ -584,7 +584,9 @@
         "{effort}",
         "{prompt}"
       ],
-      "cli_profile_env": "CLAUDE_CONFIG_DIR",
+      "cli_env": {
+        "CLAUDE_CONFIG_DIR": "{profile_dir}"
+      },
       "cli_stream_rules": {
         "format": "jsonl",
         "session_id_paths": ["session_id"],
@@ -641,7 +643,9 @@
       "cli_command": "codex",
       "cli_args": ["exec", "--json", "--model", "{model}", "-c", "model_reasoning_effort={effort}", "{prompt}"],
       "cli_resume_args": ["exec", "resume", "--json", "--model", "{model}", "{session_id}", "{prompt}"],
-      "cli_profile_env": "CODEX_HOME",
+      "cli_env": {
+        "CODEX_HOME": "{profile_dir}"
+      },
       "cli_stream_rules": {
         "format": "jsonl",
         "session_id_paths": ["thread_id", "session_id"],
@@ -706,7 +710,9 @@
         "{model}",
         "{prompt}"
       ],
-      "cli_profile_env": "HOME",
+      "cli_env": {
+        "HOME": "{profile_dir}"
+      },
       "cli_stream_rules": {
         "format": "jsonl",
         "session_id_paths": ["conversation_id", "session_id"],
