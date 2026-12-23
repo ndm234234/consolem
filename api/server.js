@@ -6215,8 +6215,11 @@
       const low = desc.id.toLowerCase();
       const ev = ((kinds.get(u.kind) || {}).events || []).find((e) => [low, past(low)].includes(String(e.id).toLowerCase()));
       if (ev) {
+        // Параметры writeOnly (токен, пароль) в журнал не попадают
+        const secret = ((desc.params || {}).properties) || {};
+        const shown = Object.fromEntries(Object.entries(clone(params || {})).filter(([k]) => !(secret[k] || {}).writeOnly));
         const e = { id: uuid("journal"), at, occurredAt: at, category: ["alarm", "critical", "error"].includes(ev.severity) ? "alarm" : "info", level: jLevelOfSeverity(ev.severity),
-          text: `${(ev.label || {}).text || ev.id}: ${u.name}`, deviceId: u.uid, source: u.kind, kind: ev.id, fields: Object.assign({ action: desc.id }, Object.keys(params || {}).length ? { params: clone(params) } : {}) };
+          text: `${(ev.label || {}).text || ev.id}: ${u.name}`, deviceId: u.uid, source: u.kind, kind: ev.id, fields: Object.assign({ action: desc.id }, Object.keys(shown).length ? { params: shown } : {}) };
         journalAdd(e);
         send("journal.event", { entityId: u.uid, payload: clone(e) });
       }
