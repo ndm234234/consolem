@@ -1,15 +1,20 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useT } from "../../core/i18n/I18n";
+import { ChangedMark } from "../../form/ChangedMark";
 import { useTreeFilter } from "../../tree/filter";
 import { Marked } from "../../ui/Marked";
 import type { Setting } from "./settings";
 import { useSettingText } from "./useSettingText";
+import "./options188.css";
 
 const FLASH_MS = 2200;
 
 interface Props {
   setting: Setting;
+  /** Значение не по умолчанию */
   changed: boolean;
+  /** Правка ждёт «Применить» */
+  edited?: boolean;
   /** У доменов разные значения */
   differs?: boolean;
   /** Сюда пришли из поиска */
@@ -17,7 +22,7 @@ interface Props {
   children: ReactNode;
 }
 /** Строка опции: подпись с пометками и поле. */
-export function OptionRow({ setting, changed, differs = false, flash, children }: Props) {
+export function OptionRow({ setting, changed, edited = false, differs = false, flash, children }: Props) {
   const t = useT();
   const textOf = useSettingText();
   const q = useTreeFilter((s) => s.q);
@@ -40,9 +45,10 @@ export function OptionRow({ setting, changed, differs = false, flash, children }
       <div className="op-l">
         <div className="op-lb">
           <Marked text={t(setting.label)} q={q} />
+          {edited && <ChangedMark />}
           {changed && (
             <span className="op-bd op-bd-ch" title={t("opt.initial", { x: textOf(setting, setting.initial) })}>
-              {t("opt.changed")}
+              {t("opt.notDefault")}
             </span>
           )}
           {setting.reload && (

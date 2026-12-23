@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { useRefusalText } from "../../core/i18n/useRefusalText";
+import { isOf } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { nav, useNav } from "../../core/nav/nav";
 import { pagePlace } from "../../core/nav/rulesPage";
@@ -25,6 +26,9 @@ const BAD = new Set<RowState>(["fail", "cancel", "excl"]);
 const fits = (filter: Filter, state: RowState) =>
   filter === "all" || (filter === "bad" ? BAD.has(state) : state === filter);
 
+/** У правила и у настройки всей системы объекта в дереве нет */
+const isUnit = (row: JobRow) => !row.rule && !row.system;
+
 /** Отчёт законченной операции: что стало с каждым объектом. */
 export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
   const t = useT();
@@ -38,7 +42,7 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
   const { retry } = useJob();
   const { ok, kept, fail, skip, excl } = tally(job);
   const [filter, setFilter] = useState<Filter>(fail ? "bad" : "all");
-  const about = useAbout(job.rows.filter((r) => !r.rule));
+  const about = useAbout(job.rows.filter(isUnit));
   const rows = job.rows.filter((r) => fits(filter, rowState(job, r)));
   const why = (row: JobRow) => {
     const { code, params } = itemOf(job, row) ?? {};
@@ -59,7 +63,7 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
     left > 0 && t("queue.reportLeft", { n: left }),
   ];
   const showInTree = () => {
-    const uids = [...new Set(rows.filter((r) => !r.rule).map((r) => r.uid))];
+    const uids = [...new Set(rows.filter(isUnit).map((r) => r.uid))];
     const [first] = uids;
     onClose();
     if (first === undefined) return;
@@ -74,7 +78,7 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
       csv(
         [
           head.map((key) => t(key)),
-          ...rows.map((r) => [about(r).name, r.rule ? "" : about(r).server, r.step, rowState(job, r), why(r)]),
+          ...rows.map((r) => [about(r).name, isUnit(r) ? about(r).server : "", r.step, rowState(job, r), why(r)]),
         ],
         ";",
       ),
@@ -90,7 +94,7 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
           {fail > 0 && (job.refused ?? can("retryFailedOperation")) && (
             <Button onClick={() => void retry(job)}>{t("queue.retry", { n: fail })}</Button>
           )}
-          <Button disabled={rows.every((r) => r.rule)} onClick={showInTree}>
+          <Button disabled={!rows.some(isUnit)} onClick={showInTree}>
             {t("queue.inTree")}
           </Button>
           <Button onClick={save}>{t("queue.csv")}</Button>
@@ -138,15 +142,17 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
                       style={{ textAlign: "start" }}
                       onClick={() => {
                         onClose();
-                        go(row.rule?.id ? pagePlace({ type: "rule", id: row.rule.id }) : nodePlace(place, row.uid), {
-                          link: true,
-                        });
+                        go(
+                          row.system ??
+                            (row.rule?.id ? pagePlace({ type: "rule", id: row.rule.id }) : nodePlace(place, row.uid)),
+                          { link: true },
+                        );
                       }}
                     >
                       {about(row).name}
                     </button>
                   )}
-                  <div className="bk-hint">{row.rule ? t("queue.ruleRow") : about(row).server}</div>
+                  <div className="bk-hint">{row.rule ? t("queue.ruleRow") : row.system ? "" : about(row).server}</div>
                 </td>
                 <td>{row.step}</td>
                 <td>
@@ -184,12 +190,12 @@ function Result({ state }: { state: RowState }) {
 /** Имя с коротким номером и сервер объекта, какие они сейчас. */
 function useAbout(rows: readonly JobRow[]) {
   const t = useT();
-  const { limits } = useSystem();
+  const system = useSystem();
   const uids = [...new Set(rows.map((r) => r.uid))];
   const units = useQuery({
     queryKey: ["units", "report", uids],
     staleTime: 0,
-    queryFn: async () => new Map((await unitsByIds(uids, limits.idsMax)).map((u) => [u.uid, u])),
+    queryFn: async () => new Map((await unitsByIds(uids, system.limits.idsMax)).map((u) => [u.uid, u])),
   }).data;
   const serverOf = (uid: string) => units?.get(uid)?.properties["serverId"];
   const servers = useNames([...new Set(uids.map(serverOf))].filter((x) => typeof x === "string"));
@@ -198,9 +204,11 @@ function useAbout(rows: readonly JobRow[]) {
     const short = unit?.properties["short"];
     const number = typeof short === "string" || typeof short === "number" ? `${short}. ` : "";
     const server = serverOf(uid);
+    // Домен стоит над серверами: своего сервера у него нет
+    const isDomain = unit !== undefined && isOf(system, unit.kind, "core.domain/1");
     return {
       name: unit ? number.replace(/^\. $/, "") + unit.name : name,
-      server: !units ? "" : (typeof server === "string" && servers.get(server)) || t("contents.noServer"),
+      server: !units || isDomain ? "" : (typeof server === "string" && servers.get(server)) || t("contents.noServer"),
     };
   };
 }

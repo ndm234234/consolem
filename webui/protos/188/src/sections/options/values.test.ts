@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import type { Unit } from "../../core/api/gen/contract.schemas";
+import type { FieldSchema } from "../../form/schema";
 import type { Setting } from "./settings";
-import { declared, parsePoint, parseRanges, rangeText, relist, unitOf, unitPatch, valueOf } from "./values";
+import { declared, nextOf, parsePoint, parseRanges, rangeText, unitOf, valueOf } from "./values";
 
 const base = { id: "x", page: "keep", card: "opt.card.meta", label: "opt.metaDays" } as const;
 const days: Setting = {
@@ -61,19 +62,42 @@ test("список показывает только значения, кото�
 test("значение и правка", () => {
   const known = declared(days, schema, undefined);
   expect(known && valueOf(known, domain({}), undefined)).toBe(30);
-  expect(unitPatch(days, domain({}), undefined, 5)).toEqual({ properties: { keep: { metaDays: 5 } } });
+  const next = (saved: Unit["properties"], value: unknown) =>
+    nextOf(days, domain(saved), domain(saved), { default: 30 }, value);
+  expect(next({}, 5)).toBe(5);
+  // Вернули то, что действует, — правки нет: у домена остаётся прежнее, даже если это «значения нет»
+  expect(next({}, 30)).toBeUndefined();
+  expect(next({ keep: { metaDays: 7 } }, 7)).toBe(7);
+});
+
+test("«не задано» — значение, если его объявила система", () => {
+  const react: Setting = {
+    ...base,
+    control: { type: "number", unset: "common.notSet" },
+    property: ["alarm", "reactMin"],
+  };
+  const of = (type: unknown) =>
+    ({ properties: { alarm: { properties: { reactMin: { type, minimum: 2, default: 5 } } } } }) as FieldSchema;
+  const known = declared(react, of(["integer", "null"]), undefined);
+  expect(known).toMatchObject({ nullable: true, min: 2, initial: 5, control: { unset: "common.notSet" } });
+  expect(known && valueOf(known, domain({ alarm: { reactMin: null } }), undefined)).toBeNull();
+  expect(known && valueOf(known, domain({}), undefined)).toBe(5);
+  // Система такого значения не знает: флажка нет, null читается как умолчание
+  const old = declared(react, of("integer"), undefined);
+  expect(old?.control).toEqual({ type: "number" });
+  expect(old && valueOf(old, domain({ alarm: { reactMin: null } }), undefined)).toBe(5);
 });
 
 test("флажок — элемент списка", () => {
   const unit = domain({ alarm: { commentRequired: ["false"] } });
   expect(valueOf(suspicious, unit, undefined)).toBe(false);
-  expect(unitPatch(suspicious, unit, undefined, true)).toEqual({
-    properties: { alarm: { commentRequired: ["false", "suspicious"] } },
-  });
+  expect(nextOf(suspicious, unit, unit, undefined, true)).toEqual(["false", "suspicious"]);
   // Значения нет — список начинается с умолчания
-  expect(unitPatch(suspicious, domain({}), { default: ["suspicious", "false"] }, false)).toEqual({
-    properties: { alarm: { commentRequired: ["false"] } },
-  });
+  const both = { default: ["suspicious", "false"] };
+  expect(nextOf(suspicious, domain({}), domain({}), both, false)).toEqual(["false"]);
+  // Сняли и вернули — тот же список, порядок не важен
+  const drafted = domain({ alarm: { commentRequired: ["false"] } });
+  expect(nextOf(suspicious, domain({}), drafted, both, true)).toBeUndefined();
 });
 
 test("единица времени и точка", () => {
@@ -92,12 +116,4 @@ test("адреса клиентов — диапазоны контракта", 
   expect(parseRanges("10.0.0.0/33")).toBeNull();
   expect(rangeText({ address: "10.0.0.0", prefix: 8 })).toBe("10.0.0.0/8");
   expect(rangeText({ address: "192.168.1.5", prefix: 32 })).toBe("192.168.1.5");
-});
-
-test("отметки в списке: вторая правка не стирает первую", () => {
-  expect(relist(["a"], ["a", "b"], ["a"])).toEqual(["a", "b"]);
-  expect(relist(["a"], ["a", "c"], ["a", "b"]), "b отметили раньше, она уже на сервере").toEqual(["a", "b", "c"]);
-  expect(relist(["a"], [], ["a", "b"])).toEqual(["b"]);
-  expect(relist(undefined, ["b"], undefined)).toEqual(["b"]);
-  expect(relist(["a"], ["a", "b"], ["a", "b"]), "второй раз не добавляем").toEqual(["a", "b"]);
 });

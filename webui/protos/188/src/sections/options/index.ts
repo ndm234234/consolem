@@ -1,6 +1,9 @@
 import type { SectionScreen } from "../../core/kinds/section";
 import { lazyPart } from "../../ui/lazyPart";
 import { pageLabel, pagesOf } from "./pages";
+import { optionsPlan } from "./plan";
+export { OptionPlanNote } from "./OptionPlanNote";
+export { optionPlanLines } from "./planLines";
 import { hasProviders, MAPS_FINDS } from "./maps/finds";
 import { TEMPLATE_FINDS } from "./template/finds";
 import { SETTINGS } from "./settings";
@@ -8,6 +11,7 @@ import { SETTINGS } from "./settings";
 export const optionsSection: SectionScreen = {
   Aside: lazyPart(async () => (await import("./Options")).OptionsList),
   Main: lazyPart(async () => (await import("./Options")).Options),
+  plan: optionsPlan,
   filters: true,
   Background: lazyPart(async () => (await import("./licenses/WizardHost")).WizardHost),
   finds: (system, t) => {

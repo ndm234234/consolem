@@ -12,13 +12,19 @@ import {
   type DraftStep,
 } from "./drafts";
 
-/** Очистить план карточки uid, без uid — всех объектов. Принятое сервером остаётся: сбросом его не отменить.
+/** Очистить план карточки uid, раздела (список владельцев правок) или, без uid, всех объектов. Принятое сервером остаётся: сбросом его не отменить.
  * Ответ — как вернуть. */
-export function clearPlan(uid?: string): () => void {
+export function clearPlan(uid?: string | readonly string[]): () => void {
   const was = drafts.getState();
   const open = openDrafts(was);
-  const own = uid === undefined ? Object.keys(open) : [uid, ...cardUids(open, uid)];
-  dropSteps(uid === undefined ? Object.values(was.steps).flat() : pageSteps(was.steps, uid));
+  const own = uid === undefined ? Object.keys(open) : typeof uid === "string" ? [uid, ...cardUids(open, uid)] : uid;
+  dropSteps(
+    uid === undefined
+      ? Object.values(was.steps).flat()
+      : typeof uid === "string"
+        ? pageSteps(was.steps, uid)
+        : uid.flatMap((id) => was.steps[id] ?? []),
+  );
   for (const id of own) dropDraft(id);
   const taken = own.flatMap((id) => {
     const draft = was.drafts[id];

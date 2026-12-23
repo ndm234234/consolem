@@ -86,6 +86,7 @@ export interface ProfileCard {
     parent?: Unit,
     /** Объект из кэша по коду: шаблон подобъекта СКУД лежит у корня, названия ссылок — у соседей */
     cached?: (uid: string) => Unit | undefined,
+    words?: { text: ReturnType<typeof useText>; system: System },
   ) => ReadonlyMap<string, readonly PlanLine[]>;
   /** Почему правки в план не пускать */
   planBlock?: (draft: Draft, system: System, client: QueryClient) => Promise<MessageKey | null>;

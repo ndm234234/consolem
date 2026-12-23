@@ -22,8 +22,8 @@ export type Control =
   | { type: "device"; kind: "audioinput" | "audiooutput"; none?: MessageKey }
   /** Секунды */
   | { type: "duration" }
-  /** off — подпись нуля: предела нет */
-  | { type: "number"; unit?: MessageKey; off?: MessageKey };
+  /** off — подпись нуля: предела нет; unset — подпись «не задано»: значение null, если схема его допускает */
+  | { type: "number"; unit?: MessageKey; off?: MessageKey; unset?: MessageKey };
 
 export interface Setting {
   id: string;
@@ -45,6 +45,12 @@ export interface Setting {
   initial?: unknown;
   /** Действует после перезагрузки страницы */
   reload?: boolean;
+  /** Опция-переключатель этой же страницы: выключена — менять здесь нечего */
+  needs?: string;
+  /** Значение null — тоже значение: «не задано» (по схеме) */
+  nullable?: boolean;
+  /** Что означает это значение: строка под полем */
+  notes?: readonly { value: unknown; text: MessageKey; warn?: true }[];
 }
 
 const days = { type: "number", unit: "opt.unit.days" } as const;
@@ -119,7 +125,14 @@ export const SETTINGS: readonly Setting[] = [
   ...at("keep", "opt.card.journal", [
     { id: "events.retentionDays", label: "opt.eventsDays", control: days, property: ["keep", "eventsDays"] },
     { id: "alarms.retentionDays", label: "opt.alarmsDays", control: days, property: ["keep", "alarmsDays"] },
-    { id: "keep.sysLogDays", label: "opt.sysLogDays", control: days, property: ["keep", "sysLogDays"] },
+    {
+      id: "keep.sysLogDays",
+      label: "opt.sysLogDays",
+      help: "opt.sysLogDays.help",
+      control: days,
+      property: ["keep", "sysLogDays"],
+      notes: [{ value: 0, text: "opt.sysLogDays.zero", warn: true }],
+    },
     {
       id: "keep.sysLogClean",
       label: "opt.sysLogClean",
@@ -150,10 +163,17 @@ export const SETTINGS: readonly Setting[] = [
       id: "alarm.react",
       label: "opt.react",
       help: "opt.react.help",
-      control: minutes,
+      control: { ...minutes, unset: "common.notSet" },
       property: ["alarm", "reactMin"],
+      notes: [{ value: null, text: "opt.react.unset" }],
     },
-    { id: "alarm.onLayout", label: "opt.onLayout", control: minutes, property: ["alarm", "onLayoutMin"] },
+    {
+      id: "alarm.onLayout",
+      label: "opt.onLayout",
+      control: { ...minutes, unset: "common.notSet" },
+      property: ["alarm", "onLayoutMin"],
+      notes: [{ value: null, text: "opt.onLayout.unset" }],
+    },
   ]),
   ...at("alarm", "opt.card.comment", [
     {
@@ -385,21 +405,29 @@ export const SETTINGS: readonly Setting[] = [
     },
   ]),
   ...at("ntp", "opt.card.sync", [
-    { id: "ntp.on", label: "opt.ntpOn", control: bool, property: ["ntp", "enabled"] },
+    {
+      id: "ntp.on",
+      label: "opt.ntpOn",
+      control: bool,
+      property: ["ntp", "enabled"],
+      notes: [{ value: false, text: "opt.ntpOn.off" }],
+    },
     {
       id: "ntp.server",
       label: "opt.ntpServer",
       help: "opt.ntpServer.help",
       control: text,
       property: ["ntp", "server"],
+      needs: "ntp.on",
     },
-    { id: "ntp.every", label: "opt.ntpEvery", control: minutes, property: ["ntp", "intervalMin"] },
+    { id: "ntp.every", label: "opt.ntpEvery", control: minutes, property: ["ntp", "intervalMin"], needs: "ntp.on" },
     {
       id: "ntp.devices",
       label: "opt.ntpDevices",
       help: "opt.ntpDevices.help",
       control: bool,
       property: ["ntp", "devices"],
+      needs: "ntp.on",
     },
   ]),
   ...at("ntp", "opt.card.zone", [

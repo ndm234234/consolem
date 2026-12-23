@@ -4,14 +4,14 @@ import { useKept } from "../../../core/kept";
 import { useT } from "../../../core/i18n/I18n";
 import { denialOf } from "../../../core/kinds/rights";
 import { useSystem } from "../../../core/kinds/SystemProvider";
-import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
+import { useOptionEdits } from "../plan";
 import { isOffline, useShownDomains } from "../useSettings";
 import { mapsFind, providerFor } from "./finds";
 import type { ProviderId } from "./model";
 import { ProviderForm } from "./ProviderForm";
 import { ProviderList } from "./ProviderList";
-import { useIsEdited, useMaps, type Maps } from "./useMaps";
+import { useMaps } from "./useMaps";
 import "./maps.css";
 
 const FLASH_MS = 2200;
@@ -41,7 +41,7 @@ interface Props {
 function DomainMaps({ domain, domains, target, onDomain }: Props) {
   const t = useT();
   const { can } = useSystem();
-  const isEdited = useIsEdited();
+  const { edited } = useOptionEdits();
   const maps = useMaps(domain);
   const [chosen, setChosen] = useKept<ProviderId | "">(`maps.provider.${domain.uid}`, "");
   const find = mapsFind(target);
@@ -66,7 +66,7 @@ function DomainMaps({ domain, domains, target, onDomain }: Props) {
     if (page.current) page.current.scrollTop = 0;
   };
   const offline = isOffline(domain);
-  const readOnly = offline || maps.busy || !can("patchUnit") || !!denialOf(domain, "edit");
+  const readOnly = offline || !can("patchUnit") || !!denialOf(domain, "edit");
   return (
     <>
       <div className="sc op-page mp-page" ref={page}>
@@ -76,14 +76,13 @@ function DomainMaps({ domain, domains, target, onDomain }: Props) {
               <span>{t("maps.domain")}</span>
               <select
                 value={domain.uid}
-                disabled={maps.busy}
                 onChange={(e) => {
                   onDomain(e.target.value);
                 }}
               >
                 {domains.map((d) => (
                   <option key={d.uid} value={d.uid}>
-                    {[d.name, isOffline(d) && t("tpl.offline"), isEdited(d) && t("tpl.edited")]
+                    {[d.name, isOffline(d) && t("tpl.offline"), edited("maps", d.uid) && t("tpl.edited")]
                       .filter(Boolean)
                       .join(" — ")}
                   </option>
@@ -96,6 +95,11 @@ function DomainMaps({ domain, domains, target, onDomain }: Props) {
           <Icon name={offline ? "unplug" : "server"} />
           <span>{t(offline ? "opt.whereLost" : "maps.where", { x: domain.name })}</span>
         </div>
+        {maps.refusal && (
+          <p className="xp-ferr" role="alert">
+            <Icon name="triangle-alert" size={14} /> {maps.refusal.text}
+          </p>
+        )}
         <div className="mp-wrap">
           <ProviderList
             maps={maps}
@@ -111,46 +115,6 @@ function DomainMaps({ domain, domains, target, onDomain }: Props) {
           )}
         </div>
       </div>
-      {!offline && (maps.count > 0 || maps.refusal) && (
-        <div className="main-actions bk-foot card-foot xp-foot">
-          <Foot maps={maps} />
-        </div>
-      )}
-    </>
-  );
-}
-
-function Foot({ maps }: { maps: Maps }) {
-  const t = useT();
-  const { broken, refusal, count, busy } = maps;
-  const names = (list: Maps["providers"]) => list.map(maps.nameOf).join(", ");
-  const error = refusal?.text ?? (broken.length ? t("maps.broken", { list: names(broken) }) : null);
-  return (
-    <>
-      {error === null ? (
-        <span className="sub bk-foot-text">
-          {t("tpl.pending", { n: count, list: names(maps.providers.filter((p) => maps.countOf(p) > 0)) })}
-        </span>
-      ) : (
-        <span className="xp-ferr" role="alert">
-          <Icon name="triangle-alert" size={14} /> {error}
-        </span>
-      )}
-      <span className="tfoot-gap" />
-      <Button small disabled={busy} onClick={maps.reset}>
-        {t("common.reset")}
-      </Button>
-      <Button
-        small
-        primary
-        busy={busy}
-        disabled={!count || broken.length > 0}
-        onClick={() => {
-          maps.apply.mutate();
-        }}
-      >
-        {t("tpl.apply")}
-      </Button>
     </>
   );
 }

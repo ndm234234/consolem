@@ -58,6 +58,8 @@ interface StepOutcome extends Pick<DraftStep, "owner" | "step"> {
   state: "ok" | "fail" | "cancel";
   code?: string;
   createdId?: string;
+  /** Как вернуть шаг, который ушёл отдельным запросом */
+  undo?: Undo;
 }
 export interface Outcome {
   ok: UnitPlan[];
@@ -191,8 +193,8 @@ export function createApply(
       return undo;
     };
     for (const step of all.filter((s) => s.alone && !late.includes(s))) {
-      await lone(step);
-      out.steps.push({ owner: step.owner, step: step.step, state: "ok" });
+      const undo = await lone(step);
+      out.steps.push({ owner: step.owner, step: step.step, state: "ok", ...(undo && { undo }) });
     }
     if (!units.length && !steps.length) return out;
     const later = (at: UnitPlan, unread = false) => {

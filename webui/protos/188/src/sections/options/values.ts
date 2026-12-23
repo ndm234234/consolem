@@ -1,17 +1,9 @@
-import { isRecord } from "../../core/draft/draft";
-import type { AccessPolicy, AccessPolicyPatch, Unit, UnitPatch } from "../../core/api/gen/contract.schemas";
-import type { FieldSchema } from "../../form/schema";
-import type { Setting } from "./settings";
+import { isRecord, same as sameValue } from "../../core/draft/draft";
+import type { AccessPolicy, AccessPolicyPatch, Unit } from "../../core/api/gen/contract.schemas";
+import { isNullable, type FieldSchema } from "../../form/schema";
+import type { Control, Setting } from "./settings";
 
 export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-
-const listOf = (value: unknown): readonly unknown[] => (Array.isArray(value) ? value : []);
-/** Отметки в списке: человек видел shown и сделал wanted, а на сервере уже now — меняем только то, что он отметил и снял. */
-export function relist(shown: unknown, wanted: unknown, now: unknown): unknown[] {
-  const [seen, next, current] = [listOf(shown), listOf(wanted), listOf(now)];
-  const kept = current.filter((v) => next.includes(v) || !seen.includes(v));
-  return [...kept, ...next.filter((v) => !seen.includes(v) && !kept.includes(v))];
-}
 
 const dig = (from: unknown, path: readonly string[]): unknown =>
   path.reduce<unknown>((v, key) => (isRecord(v) ? v[key] : undefined), from);
@@ -50,24 +42,39 @@ export function declared(
   // Значений, которых система не объявила, в списке нет: в Axxon One — поставщиков карт для России
   const { control } = setting;
   const known = schema.enum;
+  const nullable = isNullable(schema);
   return {
     ...setting,
     ...(control.type === "select" &&
       known && { control: { ...control, options: control.options.filter(([v]) => known.includes(v)) } }),
+    // Система не знает «не задано» — флажка нет
+    ...(control.type === "number" && control.unset && !nullable && { control: withoutUnset(control) }),
+    ...(nullable && { nullable }),
     ...(min !== undefined && { min }),
     ...(schema.maximum !== undefined && { max: schema.maximum }),
     ...(initial !== undefined && { initial }),
   };
 }
 
+const withoutUnset = ({ unit, off }: Extract<Control, { type: "number" }>): Control => ({
+  type: "number",
+  ...(unit && { unit }),
+  ...(off && { off }),
+});
+
 /** Система исполняет AccessPolicy.twoFactorAll (0.99.0). */
 export const twoFactorAllOn = (policy: AccessPolicy | undefined, policyFields?: readonly string[]) =>
   !!policy && "twoFactorAll" in policy && (policyFields?.includes("twoFactorAll") ?? true);
 
+/** Значение политики входа. */
+export function policyValue({ policy: field }: Setting, policy: AccessPolicy | undefined): unknown {
+  if (field === "twoFactor" && policy?.twoFactorAll) return "all";
+  return field && policy?.[field];
+}
 export function valueOf(setting: Setting, unit: Unit, policy: AccessPolicy | undefined): unknown {
-  if (setting.policy === "twoFactor" && policy?.twoFactorAll) return "all";
-  if (setting.policy) return policy?.[setting.policy];
+  if (setting.policy) return policyValue(setting, policy);
   const value = dig(unit.properties, setting.property ?? []);
+  if (value === null && setting.nullable) return null;
   if (setting.item === undefined) return value ?? setting.initial;
   return Array.isArray(value) ? value.includes(setting.item) : setting.initial;
 }
@@ -82,16 +89,28 @@ export function policyPatch(setting: Setting, value: unknown, now?: AccessPolicy
   };
 }
 
-/** Правка домена: Merge Patch заменяет список целиком. */
-export function unitPatch(setting: Setting, unit: Unit, schema: FieldSchema | undefined, value: unknown): UnitPatch {
+/** Порядок строк в списке не важен: флажок сняли и вернули — список прежний. */
+const inOrder = (v: unknown) => (Array.isArray(v) && v.every((x) => typeof x === "string") ? v.toSorted() : v);
+/** Значение свойства после правки. Вернули то, что действует на сервере, — его прежнее значение: такой правки в плане нет.
+ * server — домен с сервера, drafted — он же с правками: флажок меняет в списке только свой элемент. */
+export function nextOf(
+  setting: Setting,
+  server: Unit,
+  drafted: Unit,
+  schema: FieldSchema | undefined,
+  value: unknown,
+): unknown {
   const path = setting.property ?? [];
+  const saved = dig(server.properties, path);
   let next = value;
   if (setting.item !== undefined) {
-    const now: unknown = dig(unit.properties, path) ?? schema?.default;
+    const now: unknown = dig(drafted.properties, path) ?? schema?.default;
     const rest = (Array.isArray(now) ? (now as unknown[]) : []).filter((v) => v !== setting.item);
     next = value === true ? [...rest, setting.item] : rest;
   }
-  return { properties: path.reduceRight<unknown>((inner, key) => ({ [key]: inner }), next) as Record<string, unknown> };
+  const isUnset = saved === undefined || (saved === null && !(schema && isNullable(schema)));
+  const acts = isUnset ? (schema?.default ?? (typeof next === "string" ? "" : undefined)) : saved;
+  return sameValue(inOrder(next), inOrder(acts)) ? saved : next;
 }
 
 export const UNITS = [3600, 60, 1] as const;

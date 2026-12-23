@@ -4,6 +4,7 @@ import { createStore } from "zustand/vanilla";
 import { getOperation } from "../api/gen/contract";
 import type { Operation, OperationItem } from "../api/gen/contract.schemas";
 import { isKept } from "../api/problem";
+import type { Place } from "../nav/link";
 import type { Want } from "./kept";
 
 /** Строка отчёта: что сделали с объектом. */
@@ -19,6 +20,8 @@ export interface JobRow {
   own?: { state: RowState; error?: unknown; /** Что ещё сказать в «Подробностях» */ note?: string };
   /** Строка — правило, а не объект: uid у неё пустой. id — правило уже есть на сервере */
   rule?: { id?: string };
+  /** Строка — настройка всей системы, а не объект: где её правят */
+  system?: Place;
   /** Что просил шаг: по этому видно, что сервер применил принятое */
   want?: Want;
   /** Шаг сервер принял ещё до повтора: что повтор ответил о нём, не важно */

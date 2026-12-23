@@ -18,6 +18,8 @@ interface Props {
   steps: readonly DraftStep[];
   /** Карточка, чей это план; нет — план всех объектов вкладки */
   uid: string | undefined;
+  /** Заголовок шагов, у которых нет объекта: «Вся система» */
+  shared?: string | undefined;
   /** Есть строки, которые изменили не здесь */
   clash: boolean;
   onOpen: (uid: string) => void;
@@ -29,7 +31,7 @@ interface Props {
 /** Строка плана, которую убирают: правка поля или шаг. */
 export type Cut = { uid: string; paths: readonly Path[] } | { step: DraftStep };
 /** Строки плана: что изменится. */
-export function PlanTable({ units, steps, uid, clash, onOpen, onSettle, onCut }: Props) {
+export function PlanTable({ units, steps, uid, shared, clash, onOpen, onSettle, onCut }: Props) {
   const t = useT();
   const system = useSystem();
   const linesOf = usePlanLines();
@@ -94,6 +96,13 @@ export function PlanTable({ units, steps, uid, clash, onOpen, onSettle, onCut }:
             </Fragment>
           );
         })}
+        {shared !== undefined && steps.length > 0 && (
+          <tr className="bk-plan-obj">
+            <td colSpan={clash ? 6 : 5}>
+              {shared} <span className="sub">{t("plan.count", { n: steps.length })}</span>
+            </td>
+          </tr>
+        )}
         {steps.map((one, k) => {
           const { owner, step, label, result, was } = one;
           const inner = units.find((u) => u.unit.uid === owner)?.unit.name;

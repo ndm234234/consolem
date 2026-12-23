@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { applyOptions } from "../options-plan.ts";
 import { clickApply, expect, test } from "../stand.ts";
 
 // Прототип 174: требование 2FA у роли и пользователя, «Всем пользователям» в политике входа, 2FA в списке
@@ -128,6 +129,7 @@ test("«Всем пользователям» в политике входа п�
 }) => {
   await openApp("#opt=sec");
   await page.getByLabel("Двухфакторная аутентификация (2FA)").selectOption({ label: "Всем пользователям" });
+  await applyOptions(page);
   await expect
     .poll(async () => {
       const p = await read<{ twoFactor: string; twoFactorAll: boolean }>(`${stand.url}/access/policy`);
@@ -137,6 +139,7 @@ test("«Всем пользователям» в политике входа п�
   await page.reload();
   await expect(page.getByLabel("Двухфакторная аутентификация (2FA)")).toHaveValue("all");
   await page.getByLabel("Двухфакторная аутентификация (2FA)").selectOption({ label: "По ролям и пользователям" });
+  await applyOptions(page);
   await expect
     .poll(async () => {
       const p = await read<{ twoFactor: string; twoFactorAll: boolean }>(`${stand.url}/access/policy`);

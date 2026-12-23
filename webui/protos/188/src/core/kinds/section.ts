@@ -1,6 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { ComponentType, ReactNode } from "react";
+import type { Path } from "../draft/draft";
+import type { DraftStep } from "../draft/drafts";
 import type { useT } from "../i18n/I18n";
+import type { MessageKey } from "../i18n/languages";
 import type { Place } from "../nav/link";
 import type { System } from "./system";
 
@@ -17,6 +20,32 @@ export interface Found {
   onGo?: () => void;
 }
 
+/** Правки раздела ждут в общем черновике, как правки карточки: подвал раздела показывает их и открывает их план. */
+export interface SectionPlan {
+  /** Чьи это правки: объекты и владельцы шагов. Пусто — подвала нет */
+  useOwners: () => readonly string[];
+  /** Ошибка набранного, которое в черновик не пошло: с ней план не открыть */
+  useProblem: () => string | null;
+  /** Название раздела в очереди и отчёте */
+  name: MessageKey;
+  /** Заголовок окна плана: {n} — сколько изменений */
+  title: MessageKey;
+  /** Что говорит окно под таблицей */
+  note: MessageKey;
+  /** Что ещё сказать под таблицей, если есть что */
+  Note?: ComponentType;
+  /** Уведомление после «Сбросить» */
+  dropped: MessageKey;
+  /** Убрать набранное, которого в черновике нет */
+  forget: () => void;
+  /** Чьи шаги, у которых нет объекта: заголовок в плане */
+  shared: MessageKey;
+  /** Где правят это поле объекта uid */
+  placeOf: (path: Path, uid: string) => Place | null;
+  /** Где правят то, что меняет шаг без объекта */
+  placeOfStep: (step: DraftStep) => Place | null;
+}
+
 /** Экран раздела рельса. */
 export interface SectionScreen {
   /** Список слева, на месте дерева: корень — <aside>. Нет — раздел во всю ширину */
@@ -25,6 +54,8 @@ export interface SectionScreen {
   Main: ComponentType;
   /** Куда ведёт кнопка рельса, если не в начало раздела */
   home?: () => Place;
+  /** Раздел правит через план */
+  plan?: SectionPlan;
   /** Работает всё время, пока раздел есть на рельсе */
   Background?: ComponentType;
   /** Что общий поиск находит в разделе: страницы, настройки; из прочитанного — роли, правила */

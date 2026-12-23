@@ -81,13 +81,19 @@ export function usePlanLines() {
   const t = useT();
   const system = useSystem();
   const client = useQueryClient();
+  const text = useText();
   return (unit: Unit, rows: readonly PlanRow[]): Line[] => {
     // Родитель — из кэша: окно объекта его уже прочитало
     const parent = unit.parentId ? client.getQueryData<Unit>(unitKey(unit.parentId)) : undefined;
     const lines = rows.some((r) => r.theirs)
       ? null
-      : planCardFor(system, unit, CARDS)?.planLines?.(unit, rows, t, parent, (uid) =>
-          client.getQueryData<Unit>(unitKey(uid)),
+      : planCardFor(system, unit, CARDS)?.planLines?.(
+          unit,
+          rows,
+          t,
+          parent,
+          (uid) => client.getQueryData<Unit>(unitKey(uid)),
+          { text, system },
         );
     return rows.flatMap((row) =>
       (lines?.get(row.path.slice(1).join("/")) ?? lines?.get(row.path[1] ?? "") ?? [undefined]).map((own) => ({
@@ -129,6 +135,8 @@ export function useRowValues(unit: Unit, row: PlanRow) {
       (typeof schema.default === "number" && !required && !isNullable(schema));
     // Выбор карточки без значения показывает первый вариант — и план тоже
     const first = hand && schema.enum && raw === undefined ? (schema.default ?? schema.enum[0]) : raw;
+    // «Не задано» — тоже значение: умолчание сервер тогда не берёт
+    if (got === null && row.path.length > 2 && isNullable(schema)) return t("common.notSet");
     const v = usual ? (raw ?? schema.default) : first;
     return Value ? (
       <Value unit={unit} value={v} {...(v === row.to && { was: { value: row.from } })} />

@@ -7,6 +7,7 @@ import {
   filled,
   keepOptions,
   merged,
+  NONE,
   offline,
   omit,
   put,
@@ -17,10 +18,11 @@ import {
   stateOf,
   type Tree,
 } from "./options-state.ts";
+import { applyOptions, foot, undoOptions } from "../options-plan.ts";
 
 // Ц-6, часть 2 (docs/tests-reorg.md, раздел 10): «Опции» — политика паролей и входа, настройки домена. Человек меняет
 // каждое поле каждой страницы: у списка — каждое значение, у числа — оба предела, середину и «без предела». Каждый раз:
-//   - на сервере это значение, и больше ничего не изменилось: ни соседнее поле, ни другой домен;
+//   - правка ждёт в плане; после «Применить» на сервере это значение, и больше ничего не изменилось: ни соседнее поле, ни другой домен;
 //   - поле показывает введённое, после перезагрузки — тоже;
 //   - «Отменить» и «Вернуть «…»» возвращают прежнее и умолчание; число вне предела на сервер не уходит.
 // Что писать на сервер, знает эта таблица (подпись поля → поле контракта), а не код консоли: перепутанные поля видны.
@@ -43,8 +45,12 @@ interface Field {
   values: Value[];
   /** Поле — флажок, который контракт хранит элементом списка */
   item?: string;
+  /** Подпись переключателя, без которого поле закрыто */
+  needs?: string;
   /** Подпись флажка «предела нет» рядом с числом */
   off?: string;
+  /** Что тогда хранит сервер, если не 0 */
+  none?: string;
   /** Число, которое консоль не должна принять, и что она о нём говорит */
   bad?: [enter: string, says: string];
   /** Почему на чужом сервере поле не трогаем */
@@ -61,14 +67,16 @@ const CLOCK = "меняет часы серверов домена";
 const ALARM = "меняет тревоги, с которыми люди сейчас работают";
 const SECRET = "прежнего секрета сервер не отдаёт: его не вернуть";
 
-type More = Partial<Pick<Field, "off" | "bad" | "risky">>;
+type More = Partial<Pick<Field, "off" | "none" | "needs" | "bad" | "risky">>;
+/** Переключатель, который открывает поля синхронизации */
+const SYNC = "Синхронизировать время серверов";
 const num = (label: string, at: string, values: number[], more: More = {}): Omit<Field, "page" | "where"> => ({
   label,
   at,
   by: "input",
   values: [
     ...values.map((n) => ({ enter: String(n), saved: put(at, n) })),
-    ...(more.off ? [{ enter: OFF, saved: put(at, 0) }] : []),
+    ...(more.off ? [{ enter: OFF, saved: put(at, more.none ?? 0) }] : []),
   ],
   ...more,
 });
@@ -234,8 +242,8 @@ const FIELDS: Field[] = [
       bad: ["-1", "Хранить тревоги: не меньше 0"],
       risky: DATA,
     }),
-    num("Хранить системный журнал", "keep.sysLogDays", [1, 1000, 47], {
-      bad: ["1001", range("Хранить системный журнал", 1, 1000, DAYS)],
+    num("Хранить системный журнал", "keep.sysLogDays", [0, 1000, 47], {
+      bad: ["1001", range("Хранить системный журнал", 0, 1000, DAYS)],
       risky: DATA,
     }),
     num("Чистить системный журнал каждые", "keep.sysLogCleanHours", [1, 1000, 48], {
@@ -253,10 +261,14 @@ const FIELDS: Field[] = [
   ]),
   ...on("Обработка тревог", "domain", [
     num("Время на реакцию", "alarm.reactMin", [2, 5760, 7], {
+      off: "Не задано",
+      none: NONE,
       bad: ["1", range("Время на реакцию", 2, 5760, "мин")],
       risky: ALARM,
     }),
     num("Камера на тревожной раскладке", "alarm.onLayoutMin", [0, 5760, 8], {
+      off: "Не задано",
+      none: NONE,
       bad: ["5761", range("Камера на тревожной раскладке", 0, 5760, "мин")],
       risky: ALARM,
     }),
@@ -285,13 +297,14 @@ const FIELDS: Field[] = [
     }),
   ]),
   ...on("Время", "domain", [
-    flag("Синхронизировать время серверов", "ntp.enabled", { risky: CLOCK }),
-    text("Сервер времени", "ntp.server", ["time.example.org", "10.0.0.5"], { risky: CLOCK }),
+    flag(SYNC, "ntp.enabled", { risky: CLOCK }),
+    text("Сервер времени", "ntp.server", ["time.example.org", "10.0.0.5"], { risky: CLOCK, needs: SYNC }),
     num("Синхронизировать каждые", "ntp.intervalMin", [15, 10080, 61], {
       bad: ["14", range("Синхронизировать каждые", 15, 10080, "мин")],
       risky: CLOCK,
+      needs: SYNC,
     }),
-    flag("Также на IP-устройствах", "ntp.devices", { risky: CLOCK }),
+    flag("Также на IP-устройствах", "ntp.devices", { risky: CLOCK, needs: SYNC }),
     pick(
       "Часовой пояс домена",
       "ntp.tz",
@@ -307,8 +320,6 @@ const FIELDS: Field[] = [
 ];
 /** Чего в «Опциях» задать нельзя, и почему это не ошибка сценария */
 const NOT_HERE: Record<string, string> = {
-  "alarm.reactMin=null": "пустое поле консоль не принимает: «без срока» задать нельзя",
-  "alarm.onLayoutMin=null": "пустое поле консоль не принимает: «пока не обработают» задать нельзя",
   "loginMinLength=100": "логин длиннее 64 знаков консоль и сервер не принимают: предел в поле — 64",
   export: "страница «Шаблон экспорта»: export-template.spec.ts",
   map: "прежняя карта домена: консоль показывает её, только когда система не знает поставщиков карт — e2e/react/maps.spec.ts",
@@ -542,7 +553,7 @@ test.describe("опции", () => {
         const wanted = [
           ...(s.enum ?? []),
           ...[s.minimum, s.maximum].filter((x) => x !== undefined),
-          ...(Array.isArray(s.type) && s.type.includes("null") ? [null] : []),
+          ...(Array.isArray(s.type) && s.type.includes("null") ? [NONE] : []),
         ];
         for (const x of wanted) {
           const name = `${at}=${String(x)}`;
@@ -578,7 +589,11 @@ test.describe("опции", () => {
               await api.patch(d.uid, { properties: put(f.at, dig(first.properties, f.at) ?? null) });
       const sent: { path: string; body: unknown }[] = [];
       page.on("request", (r) => {
-        if (r.method() === "PATCH") sent.push({ path: new URL(r.url()).pathname, body: r.postDataJSON() });
+        const { pathname } = new URL(r.url());
+        if (r.method() === "PATCH") sent.push({ path: pathname, body: r.postDataJSON() });
+        if (r.method() === "POST" && pathname === "/operations")
+          for (const x of (r.postDataJSON() as { items: { uid: string; patch?: unknown }[] }).items)
+            sent.push({ path: `/units/${x.uid}`, body: x.patch });
       });
       await page.clock.install();
       await openConsole(page, stand.url);
@@ -589,9 +604,14 @@ test.describe("опции", () => {
 
       /** Ввести значение: на сервере оно, и только оно; поле его показывает */
       const set = async (f: Field, v: Value, how = v.enter) => {
-        const want = after(await stateOf(api), f, v, online);
+        const now = await stateOf(api);
+        const want = after(now, f, v, online);
         sent.length = 0;
         await enter(rowOf(page, f), f, v.enter);
+        if (f.where !== "place") {
+          expect(sent, `«${f.label}»: до «Применить» на сервер ничего не ушло`).toEqual([]);
+          if (f.by === "secret" || diff(want, now).length) await applyOptions(page);
+        }
         await settled(api, want, `«${f.label}»: ввели «${how}»`);
         if (f.by === "secret") {
           // Секрета сервер не отдаёт: верно то, что ушло, — каждому домену, один раз
@@ -622,14 +642,22 @@ test.describe("опции", () => {
           if (!v) continue;
           // Уведомления с «Отменить» живут 8 с и складываются стопкой: человек вводит медленнее
           await page.clock.runFor(9_000);
+          const gate = fields.find((x) => x.label === f.needs);
+          const on = gate?.values.find((x) => x.enter === "on");
+          if (gate && on && (await shown(rowOf(page, gate), gate)) !== "on") {
+            await expect(rowOf(page, f).getByLabel(f.label, { exact: true }), `«${f.label}» закрыто`).toBeDisabled();
+            await set(gate, on);
+            last.set(gate, on);
+            await page.clock.runFor(9_000);
+          }
           const was = await stateOf(api);
           const old = f.by === "secret" ? "" : await shown(rowOf(page, f), f);
           await set(f, v);
           last.set(f, v);
-          // Во втором круге «Отменить» возвращает к значению первого: оно не умолчание. События и срок человек во втором
-          // круге вводит в несколько действий, а «Отменить» снимает только последнее
-          if (f.by === "secret" || round > (f.by === "chips" || f.by === "duration" ? 0 : 1)) continue;
-          await says(page, `${f.label}: `).getByRole("button", { name: "Отменить" }).click();
+          // Во втором круге «Отменить» возвращает к значению первого: оно не умолчание
+          if (f.by === "secret" || round > 1) continue;
+          if (f.where === "place") await says(page, `${f.label}: `).getByRole("button", { name: "Отменить" }).click();
+          else await undoOptions(page);
           await settled(api, was, `«${f.label}»: «Отменить» вернуло прежнее`);
           await expect.poll(() => shown(rowOf(page, f), f), { message: `«${f.label}» после «Отменить»` }).toBe(old);
           await set(f, v, `${v.enter} — снова`);
@@ -640,6 +668,7 @@ test.describe("опции", () => {
           const place = f.where === "place";
           if (want && (place ? initial.enter !== v.enter : diff(want, await stateOf(api)).length)) {
             await back.click();
+            if (!place) await applyOptions(page);
             await settled(api, want, `«${f.label}»: «Вернуть «…»» ставит умолчание`);
             if (place) await expect.poll(() => shown(rowOf(page, f), f)).toBe(initial.enter);
             await expect(back).toBeHidden();
@@ -658,6 +687,7 @@ test.describe("опции", () => {
               rowOf(page, f).getByLabel(f.label, { exact: true }),
               old === OFF ? v.enter : (v.enter.split(" ")[0] ?? ""),
             );
+            await expect(foot(page), `«${f.label}»: вернули прежнее — правки нет`).toBeHidden();
           }
         }
         await page.reload();
@@ -706,55 +736,62 @@ test.describe("опции", () => {
       const change = async (scope: Locator, f: Field, v: Value, of: Unit) => {
         const want = after(await stateOf(api), f, v, [of]);
         await enter(scope, f, v.enter);
+        await applyOptions(page);
         await settled(api, want, `«${f.label}»: «${v.enter}» — только домену «${of.name}»`);
         await expect.poll(() => shown(scope, f), { message: `«${f.label}» показывает введённое` }).toBe(v.enter);
       };
 
-      await choose(second.name);
-      for (const f of fields) {
-        await page.clock.runFor(9_000);
-        const v = fresh(await stateOf(api), f);
-        if (!v) throw new Error(`«${f.label}»: у домена «${second.name}» нет другого значения`);
-        await change(rowOf(page, f), f, v, second);
-      }
-
-      await choose("Все домены");
-      for (const f of fields) {
-        await page.clock.runFor(9_000);
-        const row = rowOf(page, f);
-        const of = (d: Unit) => row.locator(".op-dom").filter({ has: page.getByText(d.name, { exact: true }) });
-        await expect(row, `«${f.label}»: значения доменов разные`).toContainText("разные значения");
-        const now = await stateOf(api);
-        const v = f.values.find((x) => diff(now, after(now, f, x, [third])).length > 0);
-        // Домен один на двоих с первым: правка сравняла бы их
-        if (v && third !== first) await change(of(third), f, v, third);
-        const left = await stateOf(api);
-        const as = dig(left.domains[first.uid], f.at);
-        const want: State = {
-          ...left,
-          domains: Object.fromEntries(
-            Object.entries(left.domains).map(([uid, tree]) => [
-              uid,
-              online.some((d) => d.uid === uid) ? merged(tree, put(f.at, as ?? null)) : tree,
-            ]),
-          ),
-        };
-        if (!diff(want, left).length) continue;
-        const align = row.getByRole("button", { name: `Всем доменам как в «${first.name}»`, exact: true });
-        if (f.by === "chips") {
-          await expect(align).toBeHidden();
-          continue;
+      // Переключатель закрывает поля под собой, поэтому он включён у всех, а его самого проверяем последним
+      const gates = fields.filter((f) => fields.some((x) => x.needs === f.label));
+      for (const f of gates) for (const d of online) await api.patch(d.uid, { properties: put(f.at, true) });
+      for (const group of [fields.filter((f) => !gates.includes(f)), gates]) {
+        await choose(second.name);
+        for (const f of group) {
+          await page.clock.runFor(9_000);
+          const v = fresh(await stateOf(api), f);
+          if (!v) throw new Error(`«${f.label}»: у домена «${second.name}» нет другого значения`);
+          await change(rowOf(page, f), f, v, second);
         }
-        const member = f.item;
-        await page.clock.runFor(9_000);
-        await align.click();
-        const equal = member === undefined ? want : alignMember(left, f, member, first, online);
-        await settled(api, equal, `«${f.label}»: всем доменам как в «${first.name}»`);
-        await expect(row).not.toContainText("разные значения");
-        // Прежнее значение у каждого домена своё
-        await says(page, `${f.label}: `).getByRole("button", { name: "Отменить" }).click();
-        await settled(api, left, `«${f.label}»: «Отменить» вернуло каждому домену своё`);
-        await expect(row).toContainText("разные значения");
+
+        await choose("Все домены");
+        for (const f of group) {
+          await page.clock.runFor(9_000);
+          const row = rowOf(page, f);
+          const of = (d: Unit) => row.locator(".op-dom").filter({ has: page.getByText(d.name, { exact: true }) });
+          await expect(row, `«${f.label}»: значения доменов разные`).toContainText("разные значения");
+          const now = await stateOf(api);
+          const v = f.values.find((x) => diff(now, after(now, f, x, [third])).length > 0);
+          // Домен один на двоих с первым: правка сравняла бы их
+          if (v && third !== first) await change(of(third), f, v, third);
+          const left = await stateOf(api);
+          const as = dig(left.domains[first.uid], f.at);
+          const want: State = {
+            ...left,
+            domains: Object.fromEntries(
+              Object.entries(left.domains).map(([uid, tree]) => [
+                uid,
+                online.some((d) => d.uid === uid) ? merged(tree, put(f.at, as ?? null)) : tree,
+              ]),
+            ),
+          };
+          if (!diff(want, left).length) continue;
+          const align = row.getByRole("button", { name: `Всем доменам как в «${first.name}»`, exact: true });
+          if (f.by === "chips") {
+            await expect(align).toBeHidden();
+            continue;
+          }
+          const member = f.item;
+          await page.clock.runFor(9_000);
+          await align.click();
+          await applyOptions(page);
+          const equal = member === undefined ? want : alignMember(left, f, member, first, online);
+          await settled(api, equal, `«${f.label}»: всем доменам как в «${first.name}»`);
+          await expect(row).not.toContainText("разные значения");
+          // Прежнее значение у каждого домена своё
+          await undoOptions(page);
+          await settled(api, left, `«${f.label}»: «Отменить» вернуло каждому домену своё`);
+          await expect(row).toContainText("разные значения");
+        }
       }
     });
 
@@ -784,6 +821,7 @@ test.describe("опции", () => {
     // Требований к логину у системы может не быть
     const rules = await api.feature("accessLoginRules");
     if (strict) expect(rules, "на наборе demo есть требования к логину").toBe(true);
+    let want = await stateOf(api);
     for (const [label, value] of [
       ["Длина пароля, не меньше", "12"],
       ["Сложность пароля", "Буквы и цифры, без имени пользователя"],
@@ -795,8 +833,8 @@ test.describe("опции", () => {
       if (!f) throw new Error(`в таблице нет «${label}»`);
       if (f.at.startsWith("login") && !rules) continue;
       const [min] = f.values;
-      const want = after(
-        await stateOf(api),
+      want = after(
+        want,
         f,
         f.by === "input"
           ? { enter: value, saved: put(f.at, Number(value)) }
@@ -804,8 +842,9 @@ test.describe("опции", () => {
         domains,
       );
       await enter(rowOf(page, f), f, value);
-      await settled(api, want, `«${label}» = «${value}»`);
     }
+    await applyOptions(page);
+    await settled(api, want, "все требования — одним планом");
 
     // Без перезагрузки страницы
     await start();

@@ -13,6 +13,7 @@ import {
   stateOf,
   type Tree,
 } from "./options-state.ts";
+import { applyOptions, foot } from "../options-plan.ts";
 
 // Ц-6, часть 2 (docs/tests-reorg.md, раздел 10): «Опции» → «Шаблон экспорта». Человек задаёт каждое поле шаблона —
 // каждое значение списка, оба предела числа, все четыре блока, оба файла — на странице и в окне «Увеличить». Правки ждут
@@ -163,11 +164,6 @@ async function pickDomain(page: Page, d: Unit) {
   await main(page).getByLabel("Шаблон домена").selectOption(d.uid);
   await expect(main(page).getByText(`Шаблон действует на все выгрузки PDF домена «${d.name}»`)).toBeVisible();
 }
-async function apply(page: Page, scope: Locator, d: Unit) {
-  await scope.getByRole("button", { name: "Применить", exact: true }).click();
-  await expect(says(page, `Шаблон экспорта применён — «${d.name}»`)).toBeVisible();
-  await expect(scope.getByText("Не применено")).toBeHidden();
-}
 const withExport = (was: State, d: Unit, patch: Tree): State => ({
   ...was,
   domains: { ...was.domains, [d.uid]: merged(was.domains[d.uid] ?? {}, { export: patch }) },
@@ -243,9 +239,12 @@ test.describe("шаблон экспорта", () => {
       }
       expect(writes, "до «Применить» на сервер ничего не ушло").toEqual([]);
       const want = withExport(was, domain, patch);
-      await apply(page, scope, domain);
+      if (round === 1) {
+        await expect(zoom).toContainText(/Не применено \d+ изменен/);
+        await zoom.getByRole("button", { name: "Закрыть", exact: true }).last().click();
+      }
+      await applyOptions(page);
       await settled(api, want, `круг ${String(round + 1)}: в шаблоне «${domain.name}» — введённое, больше ничего`);
-      if (round === 1) await zoom.getByRole("button", { name: "Закрыть", exact: true }).last().click();
 
       await page.reload();
       await openPage(page);
@@ -269,8 +268,8 @@ test.describe("шаблон экспорта", () => {
     await expect(hex(scope), "палитра и код — одно поле").toHaveValue("#00FF7F");
     await place(scope, "Кадр", { left: 20, top: 30, right: 60, bottom: 70 });
     await place(scope, "Область знака", { left: 5, top: 6, right: 7, bottom: 8 });
-    await expect(scope.getByText(/^Не применено: 3 изменения/)).toBeVisible();
-    await apply(page, scope, domain);
+    await expect(foot(page).getByText(/^Не применено: 3 изменения/)).toBeVisible();
+    await applyOptions(page);
     const saved = withExport(start, domain, {
       color: "#00ff7f",
       blocks: { frame: { left: 20, top: 30, right: 60, bottom: 70 } },
@@ -280,7 +279,7 @@ test.describe("шаблон экспорта", () => {
 
     // Место знака — не блок листа: ссылка его не трогает
     await scope.getByRole("button", { name: "Места блоков по умолчанию" }).click();
-    await apply(page, scope, domain);
+    await applyOptions(page);
     const back = withExport(saved, domain, { blocks: defaults ?? {} });
     if (defaults) await settled(api, back, "блоки листа — на местах по умолчанию, знак — где был");
 
@@ -299,13 +298,14 @@ test.describe("шаблон экспорта", () => {
     const background = scope.locator(".xp-file").filter({ has: page.getByText("Фон страницы", { exact: true }) });
     await background.locator("input[type=file]").setInputFiles(png);
     await expect(background).toContainText(png.name);
-    await expect(scope.getByText(/^Не применено: 4 изменения/)).toBeVisible();
-    await scope.getByRole("button", { name: "Сбросить", exact: true }).click();
-    await expect(scope.getByText("Не применено")).toBeHidden();
+    await expect(foot(page).getByText(/^Не применено: 4 изменения/)).toBeVisible();
+    await foot(page).getByRole("button", { name: "Сбросить", exact: true }).click();
+    await expect(foot(page)).toBeHidden();
     await expect(background).not.toContainText(png.name);
     await expect(size).toHaveValue(old[0] ?? "");
     await expect(opacity).toHaveValue(old[1] ?? "");
-    expect(writes, "«Сбросить» на сервер ничего не шлёт").toEqual([]);
+    // Файл сервер получил при выборе: плану нужен его номер. В шаблон он так и не попал
+    expect(writes, "«Сбросить» на сервер ничего не шлёт").toEqual(["POST /files"]);
     await settled(api, now, "«Сбросить»: на сервере всё прежнее");
   });
 
@@ -317,7 +317,7 @@ test.describe("шаблон экспорта", () => {
       const was = await control.inputValue();
       await type(control, value);
       await expect(says(page, why), `«${value}»: консоль называет предел`).toBeVisible();
-      await expect(scope.getByText("Не применено"), `«${value}» в правки не попало`).toBeHidden();
+      await expect(foot(page), `«${value}» в правки не попало`).toBeHidden();
       await type(control, was);
     };
     for (const f of await fieldsOf(api, domain))
@@ -339,7 +339,7 @@ test.describe("шаблон экспорта", () => {
 
   test("файлы: фон и водяной знак", async ({ page, api, stand }) => {
     await api.need("uploadFile", "getFileLink");
-    const { domain, writes } = await open(page, api, stand.url);
+    const { domain, online, writes } = await open(page, api, stand.url);
     const kept = Object.values(FILES).some((f) => typeof dig(domain.properties, `export.${f}`) === "string");
     test.skip(foreign && kept, "у домена уже есть файл: прежний файл после замены серверу не вернуть");
     const images = await pictures(page);
@@ -369,7 +369,7 @@ test.describe("шаблон экспорта", () => {
       await attach(label, file);
       await expect(row(label).getByRole("alert"), `${label}: ${file.name}`).toHaveText(why);
     }
-    await expect(scope.getByText("Не применено")).toBeHidden();
+    await expect(foot(page)).toBeHidden();
     expect(writes, "неподходящий файл на сервер не ушёл").toEqual([]);
 
     /** После «Применить»: файл на сервере — тот, что выбрали, и в своём поле */
@@ -380,7 +380,7 @@ test.describe("шаблон экспорта", () => {
         await attach(label, file);
         await expect(row(label)).toContainText(file.name);
       }
-      await apply(page, scope, domain);
+      await applyOptions(page);
       const saved = (await api.unit(domain.uid)).properties["export"] as Tree;
       const ids: Tree = {};
       for (const [label, file] of Object.entries(files) as [FileLabel, Picture][]) {
@@ -390,11 +390,16 @@ test.describe("шаблон экспорта", () => {
         ids[FILES[label]] = id;
         await sameFile(api, String(id), file);
         await expect(row(label)).toContainText("Файл на сервере");
-        if (!foreign)
-          await expect(picture[label], `${label}: на образце — этот файл`).toHaveAttribute("src", src(file));
       }
       now = withExport(now, domain, ids);
       await settled(api, now, "в шаблоне изменились только файлы");
+      // После перезагрузки образец берёт картинку с сервера, а не из этой вкладки
+      await page.reload();
+      await openPage(page);
+      if (online.length > 1) await pickDomain(page, domain);
+      if (!foreign)
+        for (const [label, file] of Object.entries(files) as [FileLabel, Picture][])
+          await expect(picture[label], `${label}: на образце — этот файл`).toHaveAttribute("src", src(file));
     };
     // Ровно 1 МБ — ещё можно
     await upload({
@@ -408,11 +413,11 @@ test.describe("шаблон экспорта", () => {
     await row("Фон страницы").getByRole("button", { name: "Убрать" }).click();
     await expect(row("Фон страницы")).toContainText("Файл уберётся при «Применить»");
     await row("Фон страницы").getByRole("button", { name: "Вернуть" }).click();
-    await expect(scope.getByText("Не применено")).toBeHidden();
+    await expect(foot(page)).toBeHidden();
     await settled(api, now, "«Вернуть»: файл на месте");
     for (const label of Object.keys(FILES) as FileLabel[]) {
       await row(label).getByRole("button", { name: "Убрать" }).click();
-      await apply(page, scope, domain);
+      await applyOptions(page);
       now = withExport(now, domain, { [FILES[label]]: null });
       await settled(api, now, `«Убрать»: нет только файла «${label}»`);
       await expect(row(label)).toContainText("Нет файла");
@@ -435,13 +440,12 @@ test.describe("шаблон экспорта", () => {
       `${domain.name} — есть правки`,
     );
     await type(size, "22");
-    await apply(page, main(page), other);
-    const one = withExport(start, other, { fontSize: 22 });
-    await settled(api, one, `применили только «${other.name}»`);
+    await expect(foot(page), "план — о правках обоих доменов").toContainText("Не применено: 2 изменения");
     await pickDomain(page, domain);
     await expect(size, "правка первого домена ждёт").toHaveValue("21");
-    await apply(page, main(page), domain);
-    await settled(api, withExport(one, domain, { fontSize: 21 }), `теперь и «${domain.name}»`);
+    await applyOptions(page);
+    const want = withExport(withExport(start, other, { fontSize: 22 }), domain, { fontSize: 21 });
+    await settled(api, want, "у каждого домена — своё");
   });
 });
 

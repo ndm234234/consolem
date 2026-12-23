@@ -45,10 +45,14 @@ export function merged(was: Tree, patch: Tree): Tree {
     if (x !== null) out[key] = isTree(x) && isTree(out[key]) ? merged(out[key], x) : x;
   return out;
 }
+/** «Срока нет» у поля, которое по контракту хранит null: иначе его не отличить от снятого поля */
+export const NONE = "null";
 /** Поля, которых сервер не прислал, — умолчаниями контракта: «Отменить» пишет умолчание явно, это то же самое.
- * null — тоже «поля нет»: в Merge Patch он снимает поле */
+ * null — тоже «поля нет»: в Merge Patch он снимает поле. Кроме полей, где контракт разрешает null */
 export function filled(value: Tree, schema: Schema): Tree {
+  const nullable = (key: string) => schema.properties?.[key]?.type?.includes("null") === true;
   const out = omit(value, ...Object.keys(value).filter((key) => value[key] === null));
+  for (const key of Object.keys(value)) if (value[key] === null && nullable(key)) out[key] = NONE;
   for (const [key, s] of Object.entries(schema.properties ?? {})) {
     if (s.writeOnly) continue;
     if (s.properties) {

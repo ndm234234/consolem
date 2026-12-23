@@ -6,25 +6,29 @@ import { useNav } from "../../core/nav/nav";
 import { unitQuery } from "../../core/units/queries";
 import { Button } from "../../ui/Button";
 
-/** Время камеры задаёт домен, а не камера. */
-export function CameraTime({ unit: { domainId = null } }: { unit: Unit }) {
+/** Время камеры задаёт домен, а не камера. Устройство Interop — другой сервер: его часы идут сами по себе. */
+export function CameraTime({ unit: { domainId = null, properties } }: { unit: Unit }) {
   const t = useT();
   const go = useNav((s) => s.go);
   const domain = useQuery({ ...unitQuery(domainId ?? ""), enabled: domainId !== null }).data;
   const ntp = domain?.properties["ntp"];
+  const interop = properties["vendor"] === "Interop";
   return (
     <dl className="cs-dl">
-      <div>
+      <div style={interop ? { gridColumn: "1 / -1", maxInlineSize: 560 } : undefined}>
         <dt>{t("cam.time")}</dt>
         <dd>
-          {t(isRecord(ntp) && ntp["devices"] === true ? "cam.time.on" : "cam.time.off")}{" "}
+          {t(interop ? "cam.time.interop" : isRecord(ntp) && ntp["devices"] === true ? "cam.time.on" : "cam.time.off")}{" "}
           <Button
             small
             onClick={() =>
-              go({ app: "sys", option: "ntp.devices" }, { link: true, ...(domainId !== null && { domain: domainId }) })
+              go(
+                { app: "sys", option: interop ? "ntp.server" : "ntp.devices" },
+                { link: true, ...(domainId !== null && { domain: domainId }) },
+              )
             }
           >
-            {t("cam.time.open")}
+            {t(interop ? "server.time.open" : "cam.time.open")}
           </Button>
         </dd>
       </div>
