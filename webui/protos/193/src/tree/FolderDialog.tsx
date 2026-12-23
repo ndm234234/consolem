@@ -10,6 +10,7 @@ import { useNav } from "../core/nav/nav";
 import { nodePlace } from "../core/nav/usualTab";
 import { unitsByIds } from "../core/units/lists";
 import { toast } from "../ui/toasts";
+import { flashRows } from "./drag/dragStore";
 import { UNDO_SECS, useMoveFolder } from "./useMoveFolder";
 import { foldersOf, setFolders } from "./movedUnits";
 import { TargetList } from "./TargetList";
@@ -85,15 +86,41 @@ export function useFolderRemove() {
   };
 }
 
-interface FoldersEdit {
+/** Перенос мышью: папки каждого объекта уже посчитаны. to null — «Без папки»; at — строка, где объекты видно. */
+export function useFolderDrop() {
+  const t = useT();
+  const { view } = useTreeView();
+  return (
+    edits: readonly FoldersEdit[],
+    to: { id: string; name: string; domainId: string; path: readonly string[] } | null,
+    at: string,
+  ) => {
+    const n = edits.length;
+    // Ни из одной папки объект не убрали — так и сказать
+    const added = edits.every((e) => e.was.length && e.was.every((f) => e.next.includes(f)));
+    const text = to
+      ? t(added ? "folder.done.add" : "folder.done.move", { name: to.name, n })
+      : t("tree.drag.done.out", { n });
+    putInPlan(t, edits, text, () => flashRows(edits.flatMap((e) => e.was.map((f) => [f, e.unit.uid] as const))));
+    if (to) setOpen(view, [to.domainId, ...to.path, to.id], true);
+    // Выбор переходит на новую строку, когда та появится: раньше дерево раскрыло бы все прежние папки объекта
+    flashRows(
+      edits.map((e) => [at, e.unit.uid] as const),
+      edits[0]?.unit.uid,
+    );
+  };
+}
+
+export interface FoldersEdit {
   unit: Unit;
   was: readonly string[];
   next: readonly string[];
 }
-function putInPlan(t: ReturnType<typeof useT>, edits: readonly FoldersEdit[], text: string) {
+function putInPlan(t: ReturnType<typeof useT>, edits: readonly FoldersEdit[], text: string, undone?: () => void) {
   for (const { unit, next } of edits) setFolders(unit, next);
   const undo = () => {
     for (const { unit, was } of edits) setFolders(unit, was);
+    undone?.();
   };
   toast(text, { label: t("common.undo"), run: undo, secs: UNDO_SECS });
 }

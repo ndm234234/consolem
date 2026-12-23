@@ -12,18 +12,24 @@ interface Drag {
 /**
  * Перенос мышью: начинается, когда мышь ушла от места нажатия, поэтому обычный щелчок остаётся щелчком. У края страницы
  * раздела она прокручивается. Не draggable: Firefox не переносит кнопку. Возвращает отмену: схемы на экране больше нет.
+ * area — своя область прокрутки (дерево): её крутят, только пока мышь над ней по ширине.
  */
-export function dragStep(from: { x: number; y: number; el: HTMLElement }, { onStart, onMove, onEnd }: Drag) {
+export function dragStep(
+  from: { x: number; y: number; el: HTMLElement },
+  { onStart, onMove, onEnd }: Drag,
+  area?: HTMLElement,
+) {
   const off = new AbortController();
   const { signal } = off;
-  const page = from.el.closest<HTMLElement>(".sc");
+  const page = area ?? from.el.closest<HTMLElement>(".sc");
   let on = false;
   let at = { x: from.x, y: from.y };
   let frame = 0;
   const scroll = () => {
     if (page) {
-      const { top, bottom } = page.getBoundingClientRect();
-      const by = at.y < top + EDGE ? -SPEED : at.y > bottom - EDGE ? SPEED : 0;
+      const { top, bottom, left, right } = page.getBoundingClientRect();
+      const aside = area !== undefined && (at.x < left || at.x > right);
+      const by = aside ? 0 : at.y < top + EDGE ? -SPEED : at.y > bottom - EDGE ? SPEED : 0;
       const was = page.scrollTop;
       if (by) page.scrollTop += by;
       if (page.scrollTop !== was) onMove(at.x, at.y);

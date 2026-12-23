@@ -1,0 +1,245 @@
+import type { Locator, Page } from "@playwright/test";
+import { clickApply, expect, test } from "../stand.ts";
+
+// Высокое окно: строки виртуального списка все на экране
+test.use({ ui: "new", viewport: { width: 1440, height: 4000 } });
+
+const uid = (head: string) => `${head}-0000-4000-8000-000000000000`;
+const ENTRY = uid("40000021");
+const NIGHT = uid("40000022");
+const OFFICE = uid("40000001");
+const OTHER_SITES = uid("40000017");
+const MAIN = uid("30000013");
+const BACK = uid("30000041");
+
+const tree = (page: Page) => page.getByRole("tree");
+const chip = (page: Page) => page.locator(".drag-chip");
+/** Строка дерева по имени объекта; level — уровень в дереве */
+const row = (page: Page, name: string, level?: number) =>
+  tree(page)
+    .getByRole("treeitem", { ...(level && { level }) })
+    .filter({ has: page.locator(".nm", { hasText: new RegExp(`^(\\S+\\. )?${name}$`) }) })
+    .first();
+const open = async (page: Page, name: string) => {
+  await row(page, name).locator(".tw").click();
+  await expect(row(page, name)).toHaveAttribute("aria-expanded", "true");
+};
+async function point(at: Locator) {
+  const box = await at.boundingBox();
+  if (!box) throw new Error("строки нет на экране");
+  return { x: box.x + 110, y: box.y + box.height / 2 };
+}
+async function grab(page: Page, what: Locator) {
+  await what.scrollIntoViewIfNeeded();
+  const { x, y } = await point(what);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+}
+async function over(page: Page, what: Locator) {
+  const { x, y } = await point(what);
+  await page.mouse.move(x, y, { steps: 8 });
+}
+async function dragTo(page: Page, what: Locator, to: Locator) {
+  await grab(page, what);
+  await over(page, to);
+  await page.mouse.up();
+}
+const server = async <T>(url: string, id: string) => (await (await fetch(`${url}/units/${id}`)).json()) as T;
+const folders = async (url: string, id: string) => (await server<{ folders?: string[] }>(url, id)).folders ?? [];
+async function apply(page: Page) {
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await clickApply(page.getByRole("dialog").getByRole("button", { name: /^Применить/ }));
+}
+/** «Входные группы» раскрыты: в них Главный вход, он же есть и в «Ночном обходе» */
+async function start(page: Page, openApp: (q?: string) => Promise<void>) {
+  await openApp();
+  await open(page, "Входные группы");
+  await expect(row(page, "Главный вход", 3)).toBeVisible();
+}
+
+test("перенос мышью: объект уходит только из папки, откуда его тянули; «Отменить» и «Применить»", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await start(page, openApp);
+  const was = await folders(stand.url, MAIN);
+  await grab(page, row(page, "Главный вход", 3));
+  await over(page, row(page, "Ночной обход"));
+  // Уже лежит там, но из «Входных групп» уйдёт — это правка
+  await expect(chip(page)).toHaveText("Главный вход → «Ночной обход»");
+  await over(page, row(page, "Прочие площадки"));
+  await expect(chip(page)).toHaveText("Главный вход → «Прочие площадки»");
+  await expect(row(page, "Прочие площадки")).toHaveClass(/drop/);
+  await expect(row(page, "Главный вход", 3)).toHaveClass(/drag-src/);
+  await page.mouse.up();
+  await expect(chip(page)).toHaveCount(0);
+  await expect(page.getByText("Перемещено в «Прочие площадки»: 1. Перенос в плане")).toBeVisible();
+  await expect(tree(page).locator(".n.acc-flash")).toContainText("Главный вход");
+  // Другие папки камеры не раскрылись
+  await expect(row(page, "Инвентаризация")).toHaveAttribute("aria-expanded", "false");
+
+  await page.getByRole("button", { name: "Отменить" }).last().click();
+  await expect(row(page, "Главный вход", 3)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Показать план/ })).toHaveCount(0);
+
+  await dragTo(page, row(page, "Главный вход", 3), row(page, "Прочие площадки"));
+  await apply(page);
+  const now = await folders(stand.url, MAIN);
+  expect(now.toSorted()).toEqual([...was.filter((f) => f !== ENTRY), OTHER_SITES].toSorted());
+  expect(now).toContain(NIGHT);
+});
+
+test("перенос мышью: Ctrl добавляет; объект внутри папки отдаёт перенос ей", async ({ page, openApp, stand }) => {
+  await start(page, openApp);
+  const was = await folders(stand.url, BACK);
+  await open(page, "Ночной обход");
+  await grab(page, row(page, "Запасной вход", 3));
+  await over(page, row(page, "Прочие площадки"));
+  await expect(chip(page)).toHaveText("Запасной вход → «Прочие площадки»");
+  await page.keyboard.down("Control");
+  await expect(chip(page)).toHaveText("Добавить ещё и в «Прочие площадки»");
+  await page.keyboard.up("Control");
+  await expect(chip(page)).toHaveText("Запасной вход → «Прочие площадки»");
+  // Камера внутри «Ночного обхода»: принимает папка
+  await over(page, row(page, "Ночной обход").locator("xpath=following-sibling::*[1]"));
+  await expect(chip(page)).toHaveText("Запасной вход → «Ночной обход»");
+  await expect(row(page, "Ночной обход")).toHaveClass(/drop/);
+  await page.keyboard.down("Control");
+  await page.mouse.up();
+  await page.keyboard.up("Control");
+  await apply(page);
+  expect((await folders(stand.url, BACK)).toSorted()).toEqual([...was, NIGHT].toSorted());
+});
+
+test("перенос мышью: несколько отмеченных и «Без папки»", async ({ page, openApp, stand }) => {
+  await start(page, openApp);
+  const mainWas = await folders(stand.url, MAIN);
+  const backWas = await folders(stand.url, BACK);
+  await row(page, "Главный вход", 3).click({ modifiers: ["ControlOrMeta"] });
+  await row(page, "Запасной вход", 3).click({ modifiers: ["ControlOrMeta"] });
+  await expect(tree(page).locator(".n.mark")).not.toHaveCount(0);
+  await grab(page, row(page, "Запасной вход", 3));
+  await over(page, row(page, "Прочие площадки"));
+  await expect(chip(page)).toHaveText("2 объекта → «Прочие площадки»");
+  await page.mouse.up();
+  // Правка каждого — в его плане
+  await page.keyboard.press("Escape");
+  for (const [name, id, was] of [
+    ["Главный вход", MAIN, mainWas],
+    ["Запасной вход", BACK, backWas],
+  ] as const) {
+    await row(page, name, 3).click();
+    await apply(page);
+    expect((await folders(stand.url, id)).toSorted()).toEqual(
+      [...was.filter((f) => f !== ENTRY), OTHER_SITES].toSorted(),
+    );
+  }
+
+  await grab(page, row(page, "Запасной вход", 3));
+  await over(page, row(page, "Домен 1"));
+  await expect(chip(page)).toHaveText("Объект можно перенести только в папку");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  const nofolder = row(page, "Без папки");
+  await grab(page, row(page, "Запасной вход", 3));
+  await nofolder.scrollIntoViewIfNeeded();
+  await over(page, nofolder);
+  await expect(chip(page)).toHaveText("Убрать из всех папок");
+  await page.mouse.up();
+  await apply(page);
+  expect(await folders(stand.url, BACK)).toEqual([]);
+});
+
+test("перенос мышью: папка — в другую папку и в корень; в свою подпапку и в другой домен нельзя", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  const parent = async (id: string) => (await server<{ parentId: string | null }>(stand.url, id)).parentId;
+  await dragTo(page, row(page, "Ночной обход"), row(page, "Прочие площадки"));
+  await expect(page.getByText("Папка перемещена в «Прочие площадки»: «Ночной обход»")).toBeVisible();
+  expect(await parent(NIGHT)).toBe(OTHER_SITES);
+  await dragTo(page, row(page, "Ночной обход"), row(page, "Домен 1"));
+  await expect(page.getByText("Папка перемещена в корень домена: «Ночной обход»")).toBeVisible();
+  expect(await parent(NIGHT)).toBeNull();
+
+  await open(page, "Офис на Тверской");
+  await open(page, "Главное здание");
+  await grab(page, row(page, "Офис на Тверской"));
+  await over(page, row(page, "Входная группа"));
+  await expect(chip(page)).toHaveText("Нельзя: та же папка, её подпапка или другой домен");
+  await expect(row(page, "Входная группа")).toHaveClass(/drop-no/);
+  await page.mouse.up();
+  expect(await parent(OFFICE)).toBeNull();
+
+  await row(page, "Домен 1").locator(".tw").click();
+  await grab(page, row(page, "Домен 2"));
+  await over(page, row(page, "Домен 1"));
+  await expect(chip(page)).toHaveText("Перетащить можно объекты папок или одну папку");
+  await page.mouse.up();
+  await grab(page, row(page, "Складской комплекс"));
+  await over(page, row(page, "Домен 1"));
+  await expect(chip(page)).toHaveText("Папка другого домена");
+  await page.mouse.up();
+  await expect(chip(page)).toHaveCount(0);
+});
+
+test("перенос мышью: закрытая папка раскрывается по задержке, Esc ничего не меняет, щелчок остаётся щелчком", async ({
+  page,
+  openApp,
+}) => {
+  await start(page, openApp);
+  const folder = row(page, "Прочие площадки");
+  await grab(page, row(page, "Главный вход", 3));
+  // Ушли раньше — не раскрывается
+  await over(page, row(page, "Ночной обход"));
+  await over(page, folder);
+  await page.waitForTimeout(200);
+  await over(page, row(page, "Входные группы"));
+  await page.waitForTimeout(900);
+  await expect(folder).toHaveAttribute("aria-expanded", "false");
+  await over(page, folder);
+  await expect(folder).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(chip(page)).toHaveCount(0);
+  await expect(tree(page).locator(".drag-src, .drop")).toHaveCount(0);
+  await page.mouse.up();
+  await expect(page.getByRole("button", { name: /^Показать план/ })).toHaveCount(0);
+  // Щелчки после отмены работают
+  await row(page, "Главный вход", 3).click();
+  await expect(row(page, "Главный вход", 3)).toHaveAttribute("aria-selected", "true");
+  await row(page, "Запасной вход", 3).click({ modifiers: ["Shift"] });
+  await expect.poll(() => tree(page).locator(".n.mark").count()).toBeGreaterThanOrEqual(2);
+});
+
+test("перенос мышью: у края дерево прокручивается", async ({ page, openApp }) => {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await openApp();
+  await open(page, "Входные группы");
+  const area = page.locator("#tree");
+  await grab(page, tree(page).getByRole("treeitem", { level: 3 }).first());
+  const box = await area.boundingBox();
+  if (!box) throw new Error("дерева нет");
+  await page.mouse.move(box.x + 110, box.y + box.height - 10, { steps: 8 });
+  await expect
+    .poll(() => area.evaluate((el) => (el as unknown as { scrollTop: number }).scrollTop))
+    .toBeGreaterThan(200);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+});
+
+test("перенос мышью: в виде по серверам папок нет", async ({ page, openApp }) => {
+  await openApp();
+  await page.locator("#viewBtn").click();
+  const second = tree(page).getByRole("treeitem").nth(1);
+  await second.locator(".tw").click();
+  const camera = tree(page).getByRole("treeitem", { level: 3 }).first();
+  await grab(page, camera);
+  await over(page, row(page, "Домен 1"));
+  await expect(chip(page)).toHaveText(
+    "В этом виде нет папок. Включить кнопкой «Папки» группировку «Домен → папки → объекты»",
+  );
+  await page.mouse.up();
+});

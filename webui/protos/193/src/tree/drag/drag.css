@@ -1,0 +1,41 @@
+.drag-chip {
+  position: fixed;
+  top: 0;
+  /* Физический край: место считают от координат мыши */
+  left: 0;
+  z-index: 63;
+  box-sizing: border-box;
+  max-width: 320px;
+  padding: 4px 8px;
+  border: 1px solid var(--ln);
+  border-radius: var(--one-radius-container);
+  background: var(--p);
+  color: var(--tx);
+  box-shadow: var(--one-shadow);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.drag-chip.no {
+  color: var(--mu);
+}
+:root:has(.drag-chip) body,
+:root:has(.drag-chip) .n {
+  cursor: grabbing;
+}
+:root:has(.drag-chip.no) body,
+:root:has(.drag-chip.no) .n {
+  cursor: not-allowed;
+}
+#tree .n.drag-src {
+  opacity: 0.5;
+}
+#tree .n.drop {
+  background: color-mix(in srgb, var(--one-accent) 20%, transparent);
+  box-shadow: inset 0 0 0 2px var(--bl);
+  border-radius: var(--one-radius-container);
+}
+#tree .n.drop-no > * {
+  opacity: 0.4;
+}

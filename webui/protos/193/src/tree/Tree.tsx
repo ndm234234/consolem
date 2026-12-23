@@ -29,6 +29,9 @@ import { useKindChoice } from "./detectors/kindChoice";
 import { kindOfRow, kindRowId } from "./detectors/kindRows";
 import { useKindGo } from "./detectors/listPlace";
 import "./detectors/kindRows.css";
+import { DragChip } from "./drag/DragChip";
+import { drag as dragStore, flashSuffix, useDrag } from "./drag/dragStore";
+import { useTreeDrag } from "./drag/useTreeDrag";
 import { useRowMenu } from "./rowMenu";
 import { SelectionBar } from "./SelectionBar";
 import type { MoreRow, NodeRow, Row } from "./rows";
@@ -279,6 +282,20 @@ export function Tree({ note }: { note?: ReactNode }) {
     slice: tree.slice,
   });
 
+  const dragFrom = useTreeDrag({ rows, tree, rowId, rowHeight: ROW, open: foldRow });
+  // Перенесли мышью: первая строка на новом месте — в окне. Ветка дочитывается, поэтому ждём её
+  const flash = useDrag((s) => s.flash);
+  const flashed = useRef(flash);
+  useEffect(() => {
+    if (!flash.size || flashed.current === flash) return;
+    const to = rows.findIndex((r) => r.type === "node" && flash.has(flashSuffix(r.key)));
+    if (to < 0) return;
+    flashed.current = flash;
+    list.scrollToIndex(to);
+    const { select } = dragStore.getState();
+    if (select !== null) go(nodePlace(nav.getState().place, select), { link: true });
+  }, [flash, rows, list, go]);
+
   const renamed = !renaming
     ? null
     : current?.node.id === renaming.id
@@ -315,7 +332,10 @@ export function Tree({ note }: { note?: ReactNode }) {
             tabIndex={0}
             {...(current && { "aria-activedescendant": rowId(current.key) })}
             onWheel={take}
-            onPointerDown={take}
+            onPointerDown={(e) => {
+              take();
+              dragFrom(e);
+            }}
             onContextMenu={(e) => {
               // Клавиша меню — у открытой строки
               const id =
@@ -359,6 +379,7 @@ export function Tree({ note }: { note?: ReactNode }) {
         }
       />
       {menuAt && <MenuAt anchor={menuAt.anchor} items={menu(menuAt.row)} onClose={() => setMenuAt(null)} />}
+      <DragChip />
       <Favorites />
       <SelectionBar total={found ? "" : total} onAll={all} />
     </aside>
