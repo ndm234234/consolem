@@ -35,7 +35,7 @@
   "rules.sound.path": "Path to the file on the server",
   "rules.step.ntf.sms": "Send SMS",
   "rules.step.play": "Play a sound on a device",
-  "rules.varEmpty": "{n, plural, one {The variable {names} has} other {The variables {names} have}} no value for the events of this rule.",
+  "rules.varEmpty": "The rule events and this action give no value for {names}. Remove {n, plural, one {this variable} other {these variables}} or select another one with the '{…}' button.",
   "rules.varFormat": "Set the time format after the name: {sample}",
   "rules.varg.check": "Check result",
   "rules.varg.event": "Event",

@@ -35,7 +35,7 @@
   "rules.sound.path": "Путь к файлу на сервере",
   "rules.step.ntf.sms": "Отправить SMS",
   "rules.step.play": "Воспроизвести звук на устройстве",
-  "rules.varEmpty": "{n, plural, one {У переменной {names}} other {У переменных {names}}} нет значения при событиях этого правила.",
+  "rules.varEmpty": "Ни события правила, ни это действие не дают значения для {names}. Убрать {n, plural, one {эту переменную} other {эти переменные}} или выбрать другую кнопкой '{…}'.",
   "rules.varFormat": "Формат времени задают после имени: {sample}",
   "rules.varg.check": "Результат проверки",
   "rules.varg.event": "Событие",

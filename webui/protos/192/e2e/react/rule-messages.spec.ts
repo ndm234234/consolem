@@ -128,7 +128,9 @@ test("DX1: переменную находят поиском и вставля�
   await expect(subject).toHaveValue("Въезд: {plate}");
   await expect(subject).toBeFocused();
   await subject.fill("Въезд: {plate}, {gender}");
-  await expect(stepOf(page)).toContainText("У переменной {gender} нет значения при событиях этого правила.");
+  await expect(stepOf(page)).toContainText(
+    "Ни события правила, ни это действие не дают значения для {gender}. Убрать эту переменную",
+  );
 });
 
 test("D17: письмо — оповещатель, вложение и редкие поля доходят до сервера", async ({ page, openApp, stand }) => {

@@ -73,3 +73,14 @@
 .rl-vno {
   color: var(--one-warning-text);
 }
+
+/* Полей много — ошибка шага видна и без прокрутки: она стоит у нижнего края окна */
+.st-dlg .st-dlg-why:has(.st-err) {
+  position: sticky;
+  z-index: 1;
+  bottom: -16px;
+  margin: 0 -16px -16px;
+  padding: 8px 16px;
+  border-block-start: 1px solid var(--ln);
+  background: var(--p);
+}
