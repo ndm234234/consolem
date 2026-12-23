@@ -1,5 +1,6 @@
 import { useStore } from "zustand";
 import { createStore } from "zustand/vanilla";
+import { leaveGuards } from "../../../core/draft/leave";
 import type { Edits, FileField } from "./model";
 
 interface NewFile {
@@ -23,3 +24,5 @@ export function dropDraft(uid: string) {
   for (const f of Object.values(drafts.getState()[uid]?.files ?? {})) URL.revokeObjectURL(f.url);
   drafts.setState({ [uid]: NO_DRAFT });
 }
+const isEdited = (draft: Draft) => Object.keys(draft.values).length + Object.keys(draft.files).length > 0;
+leaveGuards.add(() => Object.values(drafts.getState()).some(isEdited));

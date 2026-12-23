@@ -230,6 +230,43 @@ test("шаблон PDF: место блока мышью и числом, «Пр
   expect(saved?.blocks).toMatchObject({ time: { top: 88 } });
 });
 
+/** Спросит ли браузер, если закрыть вкладку сейчас. */
+const asksToLeave = async (page: Page) =>
+  (await page.evaluate("dispatchEvent(new Event('beforeunload', { cancelable: true }))")) === false;
+test("шаблон PDF: закрыть вкладку с правками или с новым файлом — браузер спрашивает", async ({ page, openApp }) => {
+  await openApp("#opt=export");
+  const pending = page.getByText("Не применено");
+  const orientation = page.getByLabel("Ориентация");
+  await expect(orientation).toBeVisible();
+  expect(await asksToLeave(page)).toBe(false);
+  await orientation.selectOption({ label: "Альбомная" });
+  await expect(pending).toBeVisible();
+  expect(await asksToLeave(page)).toBe(true);
+  // Вернул прежнее значение — терять нечего
+  await orientation.selectOption({ label: "Книжная" });
+  await expect(pending).toBeHidden();
+  expect(await asksToLeave(page)).toBe(false);
+
+  const background = page.locator(".xp-file").filter({ has: page.getByText("Фон страницы", { exact: true }) });
+  await background.locator("input[type=file]").setInputFiles({
+    name: "fon.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  });
+  await expect(pending).toBeVisible();
+  // Правки ждут и в другом разделе
+  await page.locator("#tree").getByRole("button", { name: "Время" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Время");
+  expect(await asksToLeave(page)).toBe(true);
+  await page.locator("#tree").getByRole("button", { name: "Шаблон экспорта" }).click();
+  await page.getByRole("button", { name: "Сбросить" }).click();
+  await expect(pending).toBeHidden();
+  expect(await asksToLeave(page)).toBe(false);
+});
+
 test.describe("лицензии", () => {
   const keys = async (url: string) => ((await (await fetch(`${url}/licenses/keys`)).json()) as { items: Key[] }).items;
   const shared = "AX-PRO-2026-0001";
