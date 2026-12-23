@@ -3,6 +3,7 @@
 
   python3 tools/ci_watch.py                           что красное и с какого push
   python3 tools/ci_watch.py --until 2026-12-18T11:35  как это выглядело тогда (UTC): прогоны, законченные позже, не считаются
+  git show origin/main:tools/ci_watch.py | python3 -  свежий скрипт из любой копии, даже отставшей
 
 Смотрит:
   - «Проверки React» и «Проверки API»: последний законченный прогон main. Красный — называет первый красный push после
@@ -25,7 +26,8 @@ import subprocess
 import sys
 import urllib.request
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Из stdin файла нет: тогда репозиторий — текущая папка
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) if "__file__" in globals() else os.getcwd()
 SITE = "https://ndm234234.github.io/consolem/"
 CHECKS = ("webui.yml", "api.yml")
 NIGHTLY = ("browsers.yml", "test-map.yml")
