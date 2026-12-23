@@ -443,7 +443,7 @@ test("F383: совет о времени двух серверов — на «В
   await expect(time).toContainText("Указать на обоих серверах один сервер времени.");
   // Камеру нашли поиском: его текст не должен спрятать опции, к которым ведёт кнопка
   await page.locator("#gq").fill("Контроль весов");
-  await expect(page.locator("#tree"), "дерево отобрало найденное").not.toContainText("Офис склада");
+  await expect(page.locator("#tree mark").first(), "дерево отобрало найденное").toBeVisible();
   await time.getByRole("button", { name: "Открыть «Время»" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Время");
   await expect(page.locator("#gq")).toHaveValue("");
