@@ -196,6 +196,11 @@ export interface AiAccount {
   proxy_url: string;
   server: string;
   profile_dir: string;
+  has_profile_bundle?: boolean;
+  profile_size_bytes?: number;
+  profile_files_count?: number;
+  profile_updated_at?: number;
+  profile_updated_by?: string;
   worker_labels: string[];
   daily_token_limit: number;
   monthly_token_limit: number;

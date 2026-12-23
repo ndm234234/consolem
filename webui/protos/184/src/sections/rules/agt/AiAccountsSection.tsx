@@ -169,14 +169,26 @@ export function AiAccountsSection({ accounts, onCreate, onUpdate, onDelete, onPr
                       <td>{t(`agt.ai.vendor.${acc.vendor}`)}</td>
                       <td>
                         <div>{t(`agt.ai.kind.${acc.kind}`)}</div>
-                        <div className="agt-meta">
-                          {acc.auth_method === "key"
-                            ? acc.has_secret
-                              ? t("agt.ai.authBadge.keySet")
-                              : t("agt.ai.authBadge.keyEmpty")
-                            : t("agt.ai.authBadge.profile")}
-                          {" · "}
-                          <span title={t("agt.ai.fieldServer")}>{acc.server || t("agt.ai.serverAnyShort")}</span>
+                        <div className="agt-row agt-account-meta">
+                          {acc.auth_method === "key" ? (
+                            <span className="agt-meta">
+                              {acc.has_secret ? t("agt.ai.authBadge.keySet") : t("agt.ai.authBadge.keyEmpty")}
+                            </span>
+                          ) : (
+                            <span className={`agt-badge${acc.has_profile_bundle ? " ok" : ""}`}>
+                              {acc.has_profile_bundle
+                                ? t("agt.ai.authBadge.profileSaved")
+                                : t("agt.ai.authBadge.profileMissing")}
+                            </span>
+                          )}
+                          <span className="agt-meta" title={t("agt.ai.fieldServer")}>
+                            {acc.server || t("agt.ai.serverAnyShort")}
+                          </span>
+                          {acc.worker_labels.length > 0 && (
+                            <span className="agt-meta" title={t("agt.ai.fieldWorkerLabels")}>
+                              · {acc.worker_labels.join(", ")}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td>

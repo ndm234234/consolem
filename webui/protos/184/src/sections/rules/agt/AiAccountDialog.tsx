@@ -137,6 +137,19 @@ function splitList(raw: string): string[] {
     .filter(Boolean);
 }
 
+function parseWorkerLabels(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[,\n]/)) {
+    const label = part.trim();
+    if (label && !seen.has(label)) {
+      seen.add(label);
+      out.push(label);
+    }
+  }
+  return out;
+}
+
 function splitLines(raw: string): string[] {
   return raw
     .split(/\r?\n/)
@@ -227,7 +240,9 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
   const [proxyUrl, setProxyUrl] = useState(editing?.proxy_url ?? "");
   const [server, setServer] = useState(editing?.server ?? "");
   const [clusterServers, setClusterServers] = useState<ClusterServerOption[]>([]);
-  const [profileDir, setProfileDir] = useState(editing?.profile_dir ?? "");
+  const [workerLabelsText, setWorkerLabelsText] = useState(
+    editing ? editing.worker_labels.join(", ") : initialKind === "oauth_cli" ? "cli" : "",
+  );
   const [dailyTokens, setDailyTokens] = useState(String(editing?.daily_token_limit ?? 0));
   const [monthlyTokens, setMonthlyTokens] = useState(String(editing?.monthly_token_limit ?? 0));
   const [cliCommand, setCliCommand] = useState(editing?.cli_command ?? initialCliPreset?.cli_command ?? "");
@@ -253,6 +268,26 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
   useEffect(() => {
     onCliLoginDoneRef.current = onCliLoginDone;
   }, [onCliLoginDone]);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const refreshAccountAfterCliLogin = (accountId: string) => {
+    onCliLoginDoneRef.current?.();
+    void fetchAiAccounts()
+      .then((list) => {
+        if (!mountedRef.current) return;
+        const fresh = list.find((a) => a.name === accountId);
+        if (fresh) setSavedAccount(fresh);
+      })
+      .catch(() => {
+        // Ignore background refresh errors
+      });
+  };
 
   const editName = savedAccount?.name ?? "";
   const isApiKey = kind === "api_key";
@@ -316,19 +351,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
         }
         setCliLoginSession(null);
         if (res.state === "done") {
-          if (res.profile_dir.trim()) {
-            setProfileDir(res.profile_dir.trim());
-          }
-          onCliLoginDoneRef.current?.();
-          void fetchAiAccounts()
-            .then((list) => {
-              if (cancelled) return;
-              const fresh = list.find((a) => a.name === accountId);
-              if (fresh) setSavedAccount(fresh);
-            })
-            .catch(() => {
-              // Ignore background refresh errors
-            });
+          refreshAccountAfterCliLogin(accountId);
         }
       } catch (e) {
         if (cancelled) return;
@@ -423,6 +446,14 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
     }
   };
 
+  const syncDefaultWorkerLabels = (prevKind: AiAccountKind, nextKind: AiAccountKind) => {
+    if (!isNew || prevKind === nextKind) return;
+    const prevDefault = prevKind === "oauth_cli" ? "cli" : "";
+    if (workerLabelsText.trim() === prevDefault) {
+      setWorkerLabelsText(nextKind === "oauth_cli" ? "cli" : "");
+    }
+  };
+
   const handleVendorChange = (nextVendor: AiVendor) => {
     const nextKind = normalizeKindFor(nextVendor, kind);
     const nextEngine = defaultEngineFor(nextVendor, nextKind);
@@ -433,6 +464,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
     setAuthMethod(nextAuth);
     if (nextAuth !== "profile") resetCliLoginUi();
     if (nextKind === "oauth_cli") setMaxConcurrent("1");
+    syncDefaultWorkerLabels(kind, nextKind);
     syncCliPreset(engine, nextEngine);
     syncLiveModels(nextVendor, nextEngine);
   };
@@ -446,6 +478,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
     setAuthMethod(nextAuth);
     if (nextAuth !== "profile") resetCliLoginUi();
     if (nextKind === "oauth_cli") setMaxConcurrent("1");
+    syncDefaultWorkerLabels(kind, nextKind);
     syncCliPreset(engine, nextEngine);
     syncLiveModels(vendor, nextEngine);
   };
@@ -530,9 +563,8 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
       base_url: baseUrl.trim(),
       proxy_url: proxyUrl.trim(),
       server: server.trim(),
-      profile_dir:
-        normalizedKind === "oauth_cli" ? profileDir.trim() : directApi ? "" : (savedAccount?.profile_dir ?? ""),
-      worker_labels: savedAccount?.worker_labels ?? (normalizedKind === "oauth_cli" ? ["cli"] : []),
+      profile_dir: "",
+      worker_labels: parseWorkerLabels(workerLabelsText),
       daily_token_limit: Math.max(0, Number(dailyTokens) || 0),
       monthly_token_limit: Math.max(0, Number(monthlyTokens) || 0),
       monthly_budget_usd: 0,
@@ -605,6 +637,9 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
       setCliLoginStatus(latest);
       if (latest.state !== "running") {
         setCliLoginSession(null);
+        if (latest.state === "done") {
+          refreshAccountAfterCliLogin(cliLoginSession.accountId);
+        }
       }
     } catch (e) {
       setCliLoginStartError(formatError(e));
@@ -622,6 +657,45 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
       // Ignore clipboard permission errors
     }
   };
+
+  const formatProfileSize = (bytes: number): string => {
+    if (bytes >= 1024) {
+      const kb = bytes >= 10 * 1024 ? Math.round(bytes / 1024) : Number((bytes / 1024).toFixed(1));
+      return t("agt.skills.sizeKb", { n: kb });
+    }
+    return t("agt.skills.sizeBytes", { n: Math.max(0, Math.round(bytes)) });
+  };
+
+  const hasProfileBundle = Boolean(savedAccount?.has_profile_bundle);
+  const profileSavedText = (() => {
+    if (!hasProfileBundle || !savedAccount) return "";
+    const files = savedAccount.profile_files_count ?? 0;
+    const bytes = savedAccount.profile_size_bytes ?? 0;
+    if (files > 0 || bytes > 0) {
+      return t("agt.ai.profileBundleSavedMeta", {
+        files,
+        size: formatProfileSize(bytes),
+      });
+    }
+    return t("agt.ai.profileBundleSaved");
+  })();
+
+  const profileUpdatedMeta = (() => {
+    if (!hasProfileBundle || !savedAccount) return "";
+    const parts: string[] = [];
+    if (savedAccount.profile_updated_at && savedAccount.profile_updated_at > 0) {
+      parts.push(
+        new Date(savedAccount.profile_updated_at * 1000).toLocaleString([], {
+          dateStyle: "short",
+          timeStyle: "short",
+        }),
+      );
+    }
+    if (savedAccount.profile_updated_by?.trim()) {
+      parts.push(savedAccount.profile_updated_by.trim());
+    }
+    return parts.join(" · ");
+  })();
 
   return (
     <Dialog
@@ -704,7 +778,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
             </div>
           )}
 
-          <div className="agt-field">
+          <div className={`agt-field${isOauthCli && authMethod === "profile" ? " wide" : ""}`}>
             <label htmlFor={`${id}-authm`}>{t("agt.ai.fieldAuthMethod")}</label>
             <select
               id={`${id}-authm`}
@@ -721,7 +795,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
           </div>
 
           {authMethod === "key" && (
-            <div className={`agt-field${isApiKey && vendor === "custom" ? "" : " wide"}`}>
+            <div className={`agt-field${!showEngineField ? " wide" : ""}`}>
               <label htmlFor={`${id}-secret`}>{t("agt.ai.fieldSecretToken")}</label>
               <input
                 id={`${id}-secret`}
@@ -738,7 +812,7 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
           )}
 
           {isApiKey && vendor === "custom" && (
-            <div className="agt-field">
+            <div className="agt-field wide">
               <label htmlFor={`${id}-base`}>{t("agt.ai.fieldBaseUrl")}</label>
               <input id={`${id}-base`} type="text" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
             </div>
@@ -760,9 +834,37 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
               </div>
 
               <div className="agt-field">
-                <div className="agt-field-head">
-                  <label htmlFor={`${id}-prof`}>{t("agt.ai.fieldProfileDir")}</label>
-                  {authMethod === "profile" && (
+                <label htmlFor={`${id}-wlabels`}>{t("agt.ai.fieldWorkerLabels")}</label>
+                <input
+                  id={`${id}-wlabels`}
+                  type="text"
+                  placeholder={t("agt.ai.fieldWorkerLabelsPlaceholder")}
+                  value={workerLabelsText}
+                  onChange={(e) => setWorkerLabelsText(e.target.value)}
+                />
+                <span className="agt-meta">{t("agt.ai.fieldWorkerLabelsHint")}</span>
+              </div>
+
+              {authMethod === "profile" && (
+                <div className="agt-field wide">
+                  <label>{t("agt.ai.profileBundleTitle")}</label>
+                  <div className="agt-profile-box">
+                    <div className="agt-profile-info">
+                      {hasProfileBundle ? (
+                        <>
+                          <div className="agt-profile-status">
+                            <span className="agt-badge ok">{profileSavedText}</span>
+                          </div>
+                          {profileUpdatedMeta && (
+                            <span className="agt-meta">
+                              {t("agt.ai.profileBundleUpdated", { when: profileUpdatedMeta })}
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="agt-meta">{t("agt.ai.profileBundleEmpty")}</span>
+                      )}
+                    </div>
                     <Button
                       small
                       primary
@@ -770,20 +872,15 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
                       disabled={busy || cliLoginSession !== null}
                       onClick={() => void handleStartCliLogin()}
                     >
-                      {cliLoginStarting ? t("agt.ai.cliLoginStarting") : t("agt.ai.cliLoginBtn")}
+                      {cliLoginStarting
+                        ? t("agt.ai.cliLoginStarting")
+                        : hasProfileBundle
+                          ? t("agt.ai.cliReloginBtn")
+                          : t("agt.ai.cliLoginBtn")}
                     </Button>
-                  )}
+                  </div>
                 </div>
-                <input
-                  id={`${id}-prof`}
-                  type="text"
-                  value={profileDir}
-                  onChange={(e) => setProfileDir(e.target.value)}
-                />
-                <span className="agt-meta">
-                  {authMethod === "profile" ? t("agt.ai.fieldProfileDirHint") : t("agt.ai.fieldProfileDirOptionalHint")}
-                </span>
-              </div>
+              )}
 
               {authMethod === "profile" && (cliLoginStartError || cliLoginStatus) && (
                 <div className="agt-field wide">
@@ -935,6 +1032,47 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
           </div>
 
           <div className="agt-field wide">
+            <label htmlFor={`${id}-allowm`}>{t("agt.ai.fieldAllowedModels")}</label>
+            {chipModels.length > 0 && (
+              <div className="agt-model-chips">
+                {chipModels.map((m) => {
+                  const selected = allowedModels.includes(m);
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      className={`agt-chip${selected ? " active" : ""}`}
+                      aria-pressed={selected}
+                      title={m}
+                      onClick={() => toggleAllowedModel(m)}
+                    >
+                      {modelDisplayLabel(m)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="agt-model-add">
+              <input
+                id={`${id}-allowm`}
+                type="text"
+                placeholder={t("agt.ai.addModelPlaceholder")}
+                value={customAllowedInput}
+                onChange={(e) => setCustomAllowedInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addCustomAllowedModels();
+                  }
+                }}
+              />
+              <Button small onClick={addCustomAllowedModels}>
+                {t("agt.ai.addModelBtn")}
+              </Button>
+            </div>
+          </div>
+
+          <div className="agt-field wide">
             <label className="agt-check">
               <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
               <span>{t("agt.ai.fieldEnabled")}</span>
@@ -1038,47 +1176,6 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
         <details className="agt-details">
           <summary>{t("agt.ai.advanced")}</summary>
           <div className="agt-form-grid agt-details-body">
-            <div className="agt-field wide">
-              <label htmlFor={`${id}-allowm`}>{t("agt.ai.fieldAllowedModels")}</label>
-              {chipModels.length > 0 && (
-                <div className="agt-model-chips">
-                  {chipModels.map((m) => {
-                    const selected = allowedModels.includes(m);
-                    return (
-                      <button
-                        key={m}
-                        type="button"
-                        className={`agt-chip${selected ? " active" : ""}`}
-                        aria-pressed={selected}
-                        title={m}
-                        onClick={() => toggleAllowedModel(m)}
-                      >
-                        {modelDisplayLabel(m)}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              <div className="agt-model-add">
-                <input
-                  id={`${id}-allowm`}
-                  type="text"
-                  placeholder={t("agt.ai.addModelPlaceholder")}
-                  value={customAllowedInput}
-                  onChange={(e) => setCustomAllowedInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      addCustomAllowedModels();
-                    }
-                  }}
-                />
-                <Button small onClick={addCustomAllowedModels}>
-                  {t("agt.ai.addModelBtn")}
-                </Button>
-              </div>
-            </div>
-
             <div className="agt-field">
               <label htmlFor={`${id}-dtok`}>{t("agt.ai.fieldDailyTokens")}</label>
               <input
@@ -1149,6 +1246,18 @@ export function AiAccountDialog({ editing, onClose, onSubmit, onCliLoginDone }: 
                       </option>
                     ))}
                   </select>
+                </div>
+
+                <div className="agt-field">
+                  <label htmlFor={`${id}-wlabels`}>{t("agt.ai.fieldWorkerLabels")}</label>
+                  <input
+                    id={`${id}-wlabels`}
+                    type="text"
+                    placeholder={t("agt.ai.fieldWorkerLabelsPlaceholder")}
+                    value={workerLabelsText}
+                    onChange={(e) => setWorkerLabelsText(e.target.value)}
+                  />
+                  <span className="agt-meta">{t("agt.ai.fieldWorkerLabelsHint")}</span>
                 </div>
               </>
             )}

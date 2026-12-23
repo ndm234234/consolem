@@ -614,6 +614,11 @@ function normalizeAiAccount(raw: unknown): AiAccount {
   const cliLoginArgs = asStrList(o.cli_login_args);
   const cliProfileEnv = asStr(o.cli_profile_env).trim();
   const cliEnv = asStrMap(o.cli_env);
+  const hasProfileBundle = Boolean(o.has_profile_bundle);
+  const profileSizeBytes = Math.max(0, asNum(o.profile_size_bytes));
+  const profileFilesCount = Math.max(0, asNum(o.profile_files_count));
+  const profileUpdatedAt = Math.max(0, asNum(o.profile_updated_at));
+  const profileUpdatedBy = asStr(o.profile_updated_by).trim();
   const version = asStr(o.version);
   return {
     name: asStr(o.name) || asStr(o.id),
@@ -637,6 +642,11 @@ function normalizeAiAccount(raw: unknown): AiAccount {
     proxy_url: asStr(o.proxy_url),
     server: (asStr(o.server) || asStr(o.node)).trim(),
     profile_dir: asStr(o.profile_dir),
+    has_profile_bundle: hasProfileBundle,
+    ...(profileSizeBytes > 0 ? { profile_size_bytes: profileSizeBytes } : {}),
+    ...(profileFilesCount > 0 ? { profile_files_count: profileFilesCount } : {}),
+    ...(profileUpdatedAt > 0 ? { profile_updated_at: profileUpdatedAt } : {}),
+    ...(profileUpdatedBy ? { profile_updated_by: profileUpdatedBy } : {}),
     worker_labels: asStrList(o.worker_labels),
     daily_token_limit: asNum(o.daily_token_limit),
     monthly_token_limit: asNum(o.monthly_token_limit),
@@ -1410,6 +1420,7 @@ export async function createAiAccount(input: AiAccountInput): Promise<AiAccount>
       proxy_url: input.proxy_url,
       server: input.server,
       profile_dir: input.profile_dir,
+      has_profile_bundle: false,
       worker_labels: input.worker_labels,
       daily_token_limit: input.daily_token_limit,
       monthly_token_limit: input.monthly_token_limit,
@@ -1489,7 +1500,10 @@ export async function probeAiAccount(name: string): Promise<AiAccountProbeResult
     const acc = demoStore.getState().aiAccounts.find((a) => a.name === name);
     const now = Math.floor(Date.now() / 1000);
     if (!acc) return { ok: false, latency_ms: 12, message: "not_found", checked_at: now };
-    const hasCreds = acc.auth_method === "profile" ? Boolean(acc.profile_dir || acc.has_secret) : acc.has_secret;
+    const hasCreds =
+      acc.auth_method === "profile"
+        ? Boolean(acc.has_profile_bundle || acc.profile_dir || acc.has_secret)
+        : acc.has_secret;
     const ok = acc.enabled && hasCreds;
     const message = ok
       ? `${acc.vendor}/${acc.kind} OK (${acc.default_model || acc.engine})`
@@ -1605,7 +1619,7 @@ export async function startAiCliLogin(accountId: string): Promise<AiCliLoginStar
           : engine === "claude"
             ? ["auth", "login"]
             : ["login"];
-    const profileDir = acc?.profile_dir.trim() || `/var/lib/agt/profiles/${accountId}`;
+    const profileDir = "";
     const cmdLine = `$ ${[cmd, ...loginArgs].join(" ")}`;
     let urls: string[];
     let deviceCode = "";
@@ -1616,7 +1630,7 @@ export async function startAiCliLogin(accountId: string): Promise<AiCliLoginStar
       urls = ["https://auth.openai.com/codex/device"];
       output = [
         cmdLine,
-        `Profile dir: ${profileDir}`,
+        "Profile store: 01-store (temporary isolated profile)",
         "Follow these steps to sign in with ChatGPT using device code:",
         `1. Open: ${urls[0]}`,
         `2. Enter one-time code: ${code}`,
@@ -1626,7 +1640,7 @@ export async function startAiCliLogin(accountId: string): Promise<AiCliLoginStar
       urls = [`https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(cmd)}&state=${loginId}`];
       output = [
         cmdLine,
-        `Profile dir: ${profileDir}`,
+        "Profile store: 01-store (temporary isolated profile)",
         `Open the following URL in your browser to sign in:`,
         urls[0],
         "Waiting for browser callback or pasted auth code…",
@@ -1635,7 +1649,7 @@ export async function startAiCliLogin(accountId: string): Promise<AiCliLoginStar
       urls = [`https://claude.ai/oauth/authorize?client_id=claude-cli&state=${loginId}`];
       output = [
         cmdLine,
-        `Profile dir: ${profileDir}`,
+        "Profile store: 01-store (temporary isolated profile)",
         "Browser didn't open? Use the URL below to sign in:",
         urls[0],
         "Paste code here if prompted >",
@@ -1680,11 +1694,22 @@ export async function pollAiCliLogin(accountId: string, loginId: string): Promis
       session.polls += 1;
       if (session.polls >= 4) {
         session.state = "done";
-        session.output = `${session.output}\n✓ Authenticated. Profile saved to ${session.profileDir}`;
+        session.output = `${session.output}\n✓ Authenticated. Profile saved to 01-store.`;
+        const now = Math.floor(Date.now() / 1000);
         mutateDemo((s) => ({
           ...s,
           aiAccounts: s.aiAccounts.map((a) =>
-            a.name === accountId ? { ...a, profile_dir: a.profile_dir.trim() || session.profileDir } : a,
+            a.name === accountId
+              ? {
+                  ...a,
+                  profile_dir: "",
+                  has_profile_bundle: true,
+                  profile_files_count: 3,
+                  profile_size_bytes: 12480,
+                  profile_updated_at: now,
+                  profile_updated_by: a.server || "srv-a",
+                }
+              : a,
           ),
         }));
       }
@@ -1743,12 +1768,23 @@ export async function sendAiCliLoginInput(
     }
     if (raw) {
       if (text.includes("\r") || text.includes("\n")) {
-        session.output = `${session.output}\n✓ Authorization accepted. Profile saved to ${session.profileDir}`;
+        session.output = `${session.output}\n✓ Authorization accepted. Profile saved to 01-store.`;
         session.state = "done";
+        const now = Math.floor(Date.now() / 1000);
         mutateDemo((s) => ({
           ...s,
           aiAccounts: s.aiAccounts.map((a) =>
-            a.name === accountId ? { ...a, profile_dir: a.profile_dir.trim() || session.profileDir } : a,
+            a.name === accountId
+              ? {
+                  ...a,
+                  profile_dir: "",
+                  has_profile_bundle: true,
+                  profile_files_count: 3,
+                  profile_size_bytes: 12480,
+                  profile_updated_at: now,
+                  profile_updated_by: a.server || "srv-a",
+                }
+              : a,
           ),
         }));
       } else if (text === "\x7f") {
@@ -1759,12 +1795,23 @@ export async function sendAiCliLoginInput(
       return;
     }
     const clean = text.trim();
-    session.output = `${session.output}\n> ${clean || "(Enter)"}\n✓ Authorization accepted. Profile saved to ${session.profileDir}`;
+    session.output = `${session.output}\n> ${clean || "(Enter)"}\n✓ Authorization accepted. Profile saved to 01-store.`;
     session.state = "done";
+    const now = Math.floor(Date.now() / 1000);
     mutateDemo((s) => ({
       ...s,
       aiAccounts: s.aiAccounts.map((a) =>
-        a.name === accountId ? { ...a, profile_dir: a.profile_dir.trim() || session.profileDir } : a,
+        a.name === accountId
+          ? {
+              ...a,
+              profile_dir: "",
+              has_profile_bundle: true,
+              profile_files_count: 3,
+              profile_size_bytes: 12480,
+              profile_updated_at: now,
+              profile_updated_by: a.server || "srv-a",
+            }
+          : a,
       ),
     }));
     return;
