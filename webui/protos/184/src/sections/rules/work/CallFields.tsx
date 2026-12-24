@@ -5,7 +5,7 @@ import type { FieldSchema } from "../../../form/schema";
 import { minutes } from "../../../form/work/launch";
 import { MinutesField } from "../../../form/work/MinutesField";
 import { without } from "../model";
-import { asExtendedRunWork } from "./flow";
+import { externalResumeTarget } from "./flow";
 import {
   isAiModelParam,
   isAiModelsParam,
@@ -43,7 +43,7 @@ function isInheritedOnResume(name: string, schema: FieldSchema): boolean {
 export function CallFields({ step, task, alone = false, eventHint, defaultOpen, onChange }: Props) {
   const t = useT();
   const { params = {} } = step;
-  const isResumed = Boolean(asExtendedRunWork(step).resumeFromStep);
+  const isResumed = Boolean(externalResumeTarget(step));
   const visibleFields = isResumed
     ? task.fields.filter(([name, schema]) => !isInheritedOnResume(name, schema))
     : task.fields;

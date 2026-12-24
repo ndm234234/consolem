@@ -17,7 +17,7 @@ import {
 import { DEPTH_MAX, hasBranches, isControl, isUnitStep } from "../model";
 import { useReference, useRoles } from "../queries";
 import { STEP_GROUPS, STEPS } from "../stepTable";
-import { asExtendedRunWork, isTask } from "../work/flow";
+import { asExtendedRunWork, externalResumeTarget, isTask } from "../work/flow";
 import { runsTasks } from "../work/runs";
 import { runTask, useTasks, type Task } from "../work/tasks";
 import type { RuleWords } from "../words";
@@ -169,8 +169,8 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
 export const optionId = (s: RuleStep) =>
   isControl(s)
     ? s.control === "runWork"
-      ? asExtendedRunWork(s).resumeFromStep
-        ? `r:${asExtendedRunWork(s).resumeFromStep}`
+      ? externalResumeTarget(s)
+        ? `r:${externalResumeTarget(s)}`
         : `w:${s.kind}`
       : `c:${s.control}`
     : isUnitStep(s)

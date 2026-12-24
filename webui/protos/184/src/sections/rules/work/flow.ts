@@ -34,6 +34,15 @@ export type BranchLetterFn = (branch: "yes" | "no" | Outcome | "onExhausted") =>
 export const asRuleStep = (s: ParallelStep | ExtendedRunWork): RuleStep => s as unknown as RuleStep;
 export const asExtendedRunWork = (s: RuleRunWork): ExtendedRunWork => s;
 
+/** Целевой stepId продолжения чужой сессии (self-resume внутри цикла не считается чужим продолжением). */
+export function externalResumeTarget(step: RuleRunWork): string | undefined {
+  const ext = asExtendedRunWork(step);
+  const rfs = ext.resumeFromStep?.trim();
+  const sid = ext.stepId?.trim();
+  if (!rfs || (sid && rfs === sid)) return undefined;
+  return rfs;
+}
+
 export const isTask = (s: ScenarioStep): s is RuleRunWork =>
   "control" in s && (s as { control: string }).control === "runWork";
 export const isLoop = (s: ScenarioStep): s is RuleLoop =>

@@ -324,7 +324,8 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
     const silent = s.control === "ask" ? s.default : undefined;
     const extTask = isTask(s) ? asExtendedRunWork(s) : undefined;
     const stepId = extTask?.stepId?.trim() || undefined;
-    const resumeTo = extTask?.resumeFromStep?.trim() || undefined;
+    const rawResumeTo = extTask?.resumeFromStep?.trim() || undefined;
+    const resumeTo = rawResumeTo && rawResumeTo !== stepId ? rawResumeTo : undefined;
     const resumeTarget = resumeTo ? stepMetaById.get(resumeTo) : undefined;
     const resumeLabel = resumeTarget?.label ?? resumeTo;
     const tr = trouble(

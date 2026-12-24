@@ -174,6 +174,7 @@ describe("flow helpers for parallel & resumeFromStep", () => {
   test("optionId возвращает r:<resumeFromStep> для шага продолжения и w:<kind> для обычного задания", () => {
     expect(optionId(taskStep("adr"))).toBe("w:adr");
     expect(optionId(taskStep("adr", { resumeFromStep: "step-1" }))).toBe("r:step-1");
+    expect(optionId(taskStep("impl", { stepId: "code-implement", resumeFromStep: "code-implement" }))).toBe("w:impl");
   });
 
   test("priorStepsFor и priorStepsAt исключают параллельных соседей и поддерживают позицию вставки", () => {

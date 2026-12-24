@@ -19,6 +19,7 @@ import { CallFields } from "./CallFields";
 import {
   appendResumeStep,
   asExtendedRunWork,
+  externalResumeTarget,
   asParallel,
   asRuleStep,
   canRepeat,
@@ -278,8 +279,9 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
         const extTask = isTask(step) ? asExtendedRunWork(step) : undefined;
         const rowPriorSteps = priorStepsAt(rootSteps, computedIndex, prefix, i, branchLetter);
         const rowOptions = withResumeGroup(options, rowPriorSteps);
-        const resumedTarget = extTask?.resumeFromStep
-          ? (findStepById(computedIndex, extTask.resumeFromStep)?.label ?? extTask.resumeFromStep)
+        const externalResume = isTask(step) ? externalResumeTarget(step) : undefined;
+        const resumedTarget = externalResume
+          ? (findStepById(computedIndex, externalResume)?.label ?? externalResume)
           : undefined;
         const aiModelParamName = task?.fields.find(([name, schema]) => isAiModelParam(name, schema))?.[0] ?? "ai_model";
         const rawParamModel = isTask(step) ? step.params?.[aiModelParamName] : undefined;
@@ -318,8 +320,8 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
                     label={t("rules.work.kind", { n: num })}
                     value={id}
                     unknown={
-                      extTask?.resumeFromStep
-                        ? `↩ ${t("agt.work.resumeOption", { target: resumedTarget ?? extTask.resumeFromStep })}`
+                      externalResume
+                        ? `↩ ${t("agt.work.resumeOption", { target: resumedTarget ?? externalResume })}`
                         : isControl(step)
                           ? words.step(step)
                           : t("rules.absent", { name: words.actionHead(step) })
