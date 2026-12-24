@@ -66,7 +66,7 @@ function useUnitTitle({ app, node }: Place): string | undefined {
   const group = node === undefined ? null : groupPlace(node);
   const uid = group?.ownerId ?? node ?? "";
   const unit = useQuery({ ...unitQuery(uid), enabled: app === "hw" && uid !== "" }).data;
-  if (selecting) return t("bulk.crumb", { n: marked });
+  if (selecting && marked > 1) return t("bulk.crumb", { n: marked });
   if (group?.group === "gpu") return gpuOf(unit)?.model;
   if (group) return t(group.group === "unalloc" ? "server.unallocated" : "tree.group.nofolder");
   return node === undefined ? first?.name : unit?.name;

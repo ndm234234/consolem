@@ -18,7 +18,7 @@ export function useFoundScripts(q: string) {
   const t = useT();
   const known = hasScripts(useSystem());
   const { page } = usePage();
-  const { units } = useScripts();
+  const { units, asked } = useScripts();
   const [shown, setShown] = useState<boolean | null>(null);
   const all = units ?? [];
   const self = matches(q, t("script.title"));
@@ -28,6 +28,8 @@ export function useFoundScripts(q: string) {
   const open = q !== "" || (shown ?? page.type === "script");
   const row = known && (self || list.length > 0);
   return {
+    /** Скрипты ещё читаются: сколько строк раскроется, не известно */
+    waits: units === null && !asked,
     row,
     open,
     list: open ? list : [],
