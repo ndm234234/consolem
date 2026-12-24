@@ -5,7 +5,7 @@ import type { Unit } from "../core/api/gen/contract.schemas";
 import { useT } from "../core/i18n/I18n";
 import { isPlugin } from "../core/kinds/plugin";
 import { useSystem } from "../core/kinds/SystemProvider";
-import { pluginHealth } from "./plugin/health";
+import { pluginHealth, saysHealth } from "./plugin/health";
 
 /** Плашка состояния: «Включён · есть сигнал». */
 export function UnitBadge({ unit }: { unit: Unit }) {
@@ -15,7 +15,7 @@ export function UnitBadge({ unit }: { unit: Unit }) {
   const enabled = useDrafts((s) => shown(unit, s.drafts[unit.uid], ENABLED));
   const { link, observed } = unit.status ?? {};
   const { fault, licenseExceeded, disabledByRuleId } = observed ?? {};
-  if (plugin) return <PluginBadge unit={unit} on={enabled !== false} />;
+  if (plugin && saysHealth(unit)) return <PluginBadge unit={unit} on={enabled !== false} />;
   const license = licenseExceeded === true;
   const on = enabled !== false && !disabledByRuleId && !license;
   const lost = on && link === "offline";

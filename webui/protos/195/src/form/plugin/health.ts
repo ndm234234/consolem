@@ -17,11 +17,15 @@ export function pluginHealth({ status, properties }: Pick<Unit, "status" | "prop
   const field = /^\/properties\/([^/]+)/.exec(ready?.fields?.[0] ?? "")?.[1] ?? null;
   const say = (state: PluginState): Health => ({ state, why, field });
   if (properties["enabled"] === false) return say("off");
-  if (ready?.status === "unknown") return say("nodata");
+  // Лицензии раздаёт домен: что её не хватило, известно и без связи с сервером. Дерево судит так же (nodeStatus)
   if (status?.observed?.["licenseExceeded"] === true || ready?.reason === "LicenseExceeded") return say("license");
+  if (ready?.status === "unknown") return say("nodata");
   if (!ready) return say("unsaid");
   return say(ready.status === "true" ? "run" : ready.reason === "Disabled" ? "off" : "failed");
 }
+
+/** Система сказала, работает ли плагин. Нет — о связи с ним говорят те же слова, что у других объектов. */
+export const saysHealth = (unit: Pick<Unit, "status" | "properties">) => pluginHealth(unit).state !== "unsaid";
 
 export const DOTS: Readonly<Record<PluginState, string>> = {
   run: "st-run",

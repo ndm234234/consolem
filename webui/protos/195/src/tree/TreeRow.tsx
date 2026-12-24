@@ -122,7 +122,12 @@ function Node({
   const cut = useCut().includes(node.id);
   const look = useRowLook(row.key);
   const status = nodeStatus(node);
-  const pluginMark = status.mark !== null && isPlugin(system, node.kind);
+  // Плагин сам назвал вход или связь — слова те же, что у других объектов
+  const { fault } = node.unit?.status?.observed ?? {};
+  const pluginMark =
+    status.mark !== null &&
+    (status.mark === "license" || !["auth", "conn"].includes(fault ?? "")) &&
+    isPlugin(system, node.kind);
   // Выключатель виден сразу, до применения
   const off = useDrafts((s) => {
     const edit = s.drafts[node.id]?.edits.find((e) => e.path.join(".") === "properties.enabled");

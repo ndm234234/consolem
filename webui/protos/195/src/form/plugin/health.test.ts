@@ -19,6 +19,8 @@ test("состояние плагина — из условия Ready", () => {
   expect(state({ status: "false", reason: "NoCodec" })).toBe("failed");
   expect(state(null)).toBe("unsaid");
   expect(state(null, true, { licenseExceeded: true })).toBe("license");
+  // Сервер без связи, а лицензии не хватило: дерево говорит о лицензии, карточка — то же
+  expect(state({ status: "unknown", reason: "ServerOffline" }, true, { licenseExceeded: true })).toBe("license");
 });
 
 test("причина — без точки в конце, поле — имя свойства", () => {

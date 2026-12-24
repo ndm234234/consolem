@@ -4,7 +4,9 @@ import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useKeptQuery } from "../../core/kept";
+import { pathDenial } from "../../core/kinds/rights";
 import { useSystem } from "../../core/kinds/SystemProvider";
+import { useDenialText } from "../../core/kinds/useDenialText";
 import { useNav } from "../../core/nav/nav";
 import { nodePlace } from "../../core/nav/usualTab";
 import { otherGroups } from "../../form/add/entries";
@@ -13,82 +15,90 @@ import { Switch } from "../../form/Field";
 import { DOTS, pluginHealth } from "../../form/plugin/health";
 import { openTask } from "../../tree/unitTasks";
 import { Button } from "../../ui/Button";
+import { Card } from "../../ui/Card";
 import { Icon } from "../../ui/Icon";
+import { Pager } from "../../ui/Pager";
 import { matches } from "../../ui/pages";
 import { SearchBox } from "../../ui/SearchBox";
+import { usePages } from "../../ui/usePages";
 import "./plugins.css";
 import { usePlugins } from "./usePlugins";
-
-/** С какой длины список ищут (docs/design-rules.md, «Длинный список — с поиском»). */
-const LONG = 8;
 
 /** Вкладка «Плагины»: что добавлено на сервер, работает ли и почему нет. */
 export function PluginsTab({ unit }: { unit: Unit }) {
   const t = useT();
   const system = useSystem();
   const plugins = usePlugins(unit);
-  const [query, setQuery] = useKeptQuery(`plugins:${unit.uid}`);
+  const name = `plugins:${unit.uid}`;
+  const [query, setQuery] = useKeptQuery(name);
   const module = useModule();
-  const long = (plugins?.length ?? 0) >= LONG;
-  const rows = (plugins ?? []).filter((u) => !long || matches(query, u.name, u.properties["short"], ...module(u.kind)));
+  const found = (plugins ?? []).filter((u) => matches(query, u.name, u.properties["short"], ...module(u.kind)));
+  const pages = usePages(found, name);
   const canAdd = otherGroups(system, unit).some((g) => g.id === "plugin");
   return (
     <>
-      <section className="card" aria-label={t("plugins.title")}>
-        <div className="ch">
-          {t("plugins.title")}
-          {canAdd && (
+      <Card
+        title={t("plugins.title")}
+        mark={
+          canAdd && (
             <span className="cs-acts">
               <Button small onClick={() => openTask({ do: "plugin", at: unit })}>
                 <Icon name="plus" size={14} /> {t("plugin.add")}
               </Button>
             </span>
-          )}
-        </div>
-        <div className="cb">
-          {!plugins ? (
-            <p className="sub">{t("common.loading")}</p>
-          ) : !plugins.length ? (
-            <p className="sub">{t("plugins.empty")}</p>
-          ) : (
-            <>
-              {long && <SearchBox value={query} placeholder={t("plugins.find")} onChange={setQuery} />}
-              <div className="ips-ch-wrap">
-                <table className="lan-tbl ips-ch plg-tbl">
-                  <colgroup>
-                    <col style={{ width: 40 }} />
-                    <col />
-                    <col style={{ width: "24%" }} />
-                    <col style={{ width: "30%" }} />
-                    <col style={{ width: 88 }} />
-                  </colgroup>
-                  <thead>
+          )
+        }
+      >
+        {!plugins ? (
+          <p className="sub">{t("common.loading")}</p>
+        ) : !plugins.length ? (
+          <p className="sub">{t("plugins.empty")}</p>
+        ) : (
+          <>
+            <SearchBox
+              value={query}
+              placeholder={t("plugins.find")}
+              onChange={(q) => {
+                setQuery(q);
+                pages.setPage(1);
+              }}
+            />
+            <div className="ips-ch-wrap">
+              <table className="lan-tbl ips-ch plg-tbl">
+                <colgroup>
+                  <col style={{ width: 40 }} />
+                  <col />
+                  <col style={{ width: "24%" }} />
+                  <col style={{ width: "30%" }} />
+                  <col style={{ width: 88 }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th className="ips-no">{t("plugins.col.number")}</th>
+                    <th>{t("plugins.col.name")}</th>
+                    <th>{t("card.module")}</th>
+                    <th>{t("plugins.col.state")}</th>
+                    <th className="ips-sw">{t("cam.enabled")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pages.rows.map((u) => (
+                    <PluginRow key={u.uid} unit={u} />
+                  ))}
+                  {!found.length && (
                     <tr>
-                      <th className="ips-no">{t("plugins.col.number")}</th>
-                      <th>{t("plugins.col.name")}</th>
-                      <th>{t("card.module")}</th>
-                      <th>{t("plugins.col.state")}</th>
-                      <th className="ips-sw">{t("cam.enabled")}</th>
+                      <td className="empty" colSpan={5}>
+                        {t("common.nothing")}
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((u) => (
-                      <PluginRow key={u.uid} unit={u} />
-                    ))}
-                    {!rows.length && (
-                      <tr>
-                        <td className="empty" colSpan={5}>
-                          {t("common.nothing")}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </>
-          )}
-        </div>
-      </section>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <Pager {...pages} emptied={plugins.length > pages.size} noun={t("plugins.noun", { n: found.length })} />
+          </>
+        )}
+      </Card>
       <p className="sub">{t("plugins.note")}</p>
     </>
   );
@@ -113,6 +123,8 @@ function PluginRow({ unit }: { unit: Unit }) {
   const [label, program] = useModule()(unit.kind);
   const open = () => go(nodePlace(place, unit.uid), { link: true });
   const { short } = unit.properties;
+  const denialText = useDenialText();
+  const denial = pathDenial(unit, ENABLED);
   return (
     <tr data-unit={unit.uid} className={on ? "" : "off"} onClick={open}>
       <td className="ips-no">{typeof short === "string" && short ? short : "—"}</td>
@@ -138,6 +150,7 @@ function PluginRow({ unit }: { unit: Unit }) {
           on={on}
           labelId={id}
           disabled={!canSwitch(system, unit)}
+          title={denial && denialText(denial)}
           onChange={() => editUnit(unit, ENABLED, !on)}
         />
       </td>
@@ -149,11 +162,12 @@ function PluginRow({ unit }: { unit: Unit }) {
 function State({ unit }: { unit: Unit }) {
   const t = useT();
   const { state, why } = pluginHealth(unit);
-  if (state === "unsaid") return <td>—</td>;
+  if (state === "unsaid" && unit.status?.link !== "offline") return <td>—</td>;
   const more = state === "license" ? t("plugins.noLicense") : state === "failed" ? why : "";
   return (
     <td className="plg-wrap plg-st">
-      <span className={`st-dot ${DOTS[state]}`} aria-hidden="true" /> {t(`plugins.state.${state}`)}
+      <span className={`st-dot ${DOTS[state === "unsaid" ? "failed" : state]}`} aria-hidden="true" />{" "}
+      {state === "unsaid" ? t("contents.state.nosignal") : t(`plugins.state.${state}`)}
       {more && <small>{more}</small>}
     </td>
   );

@@ -12,6 +12,7 @@ import { waitingOf } from "../core/ops/kept";
 import { isDone, itemOf, rowState, queue, useQueue } from "../core/ops/queue";
 import { useNamedRules } from "../core/rules";
 import { unitNode } from "../core/units/queries";
+import { saysHealth } from "../form/plugin/health";
 import { PluginNotes } from "../form/plugin/PluginNotes";
 import { useJob } from "../form/useJob";
 import { nodeStatus, type Fault } from "../tree/nodeStatus";
@@ -104,7 +105,7 @@ export function StatusNotes({ unit, tab }: { unit: Unit; tab: string }) {
       <Later uid={unit.uid} />
       <NotApplied uid={unit.uid} />
       <PluginNotes unit={unit} />
-      {mark && mark !== "license" && !isPlugin(system, unit.kind) && (
+      {mark && mark !== "license" && !(isPlugin(system, unit.kind) && saysHealth(unit)) && (
         <FaultNote fault={mark}>
           {mark === "auth" && tab !== "gen" && (
             <button
