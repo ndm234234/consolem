@@ -454,6 +454,22 @@ const PATHS: Path[] = [
     },
   },
   {
+    how: "«Скрипт» на странице «Скрипты»",
+    fits: (k) => isOf(k, "vms.script/1"),
+    make: async (c) => {
+      await c.open(c.server.uid);
+      await c.page.getByRole("tab", { name: "Автоматизация" }).click();
+      await c.page.getByRole("treeitem", { name: /^Скрипты/ }).click();
+      await press(main(c.page), "Скрипт");
+      const box = dialog(c.page);
+      await box.getByLabel("Имя").fill(c.name);
+      await box.getByRole("combobox", { name: "Сервер" }).selectOption(c.server.uid);
+      await submit(c.page, "Создать", c.api.tag);
+      // Выключен: на чужом сервере код не должен запуститься
+      return { name: c.name, parentId: c.server.uid, properties: { enabled: false, sourceType: "body" } };
+    },
+  },
+  {
     how: "«Плагин…» сервера",
     fits: (k) => !!k.origin?.plugin && under("server")(k),
     make: async (c) => {

@@ -742,11 +742,27 @@ async function create(page: Page, a: Action, name: string, trigger: Trigger, tar
   if (target && a.id !== "replicateFrom") await pickUnit(page, pickIn(stepOf(page)), target);
 }
 
+/** Серверы, в папке UserScripts которых есть файлы: у других «Запустить скрипт» выбирать не из чего */
+async function withScripts(api: Api, servers: Found[]): Promise<Found[]> {
+  const listed = await Promise.all(
+    servers.map(async (s) => {
+      // Сервер без связи своих файлов не называет
+      if (s.status?.link === "offline") return [];
+      const { result } = await api.send<{ result: { items: unknown[] } }>(
+        "POST",
+        `/units/${encodeURIComponent(s.uid)}/actions/scripts.list`,
+        { idempotencyKey: crypto.randomUUID(), params: {} },
+      );
+      return result.items;
+    }),
+  );
+  return servers.filter((_, i) => listed[i]?.length);
+}
 /** Собрать правило с действием и сохранить его столько раз, сколько у действия значений. */
 async function lifeOf(a: Action, page: Page, api: Api, url: string): Promise<string[]> {
   const { home, servers } = await homeOf(api);
   const among = ((await api.kinds()) as KindFull[]).filter((k) => k.actions?.some((x) => x.id === a.id));
-  const targets = a.kind
+  const found = a.kind
     ? await targetsOf(
         api,
         a.kind,
@@ -754,6 +770,7 @@ async function lifeOf(a: Action, page: Page, api: Api, url: string): Promise<str
         a.id,
       )
     : [];
+  const targets = a.name === "server · script" ? await withScripts(api, found) : found;
   const target = targets.find((u) => u.domainId === home?.domainId) ?? targets[0];
   if (a.kind && !target)
     throw new Missing(
