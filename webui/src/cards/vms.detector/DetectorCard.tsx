@@ -47,7 +47,7 @@ function Detector({ unit, sub }: { unit: Unit; sub: string | null }) {
     keepAll(unit.kind, true);
     go({ ...place, app: "hw", node: unit.uid, tab: "gen", form: "all" });
   };
-  const camera = useParent(unit);
+  const { data: camera, isLoading } = useQuery({ ...unitQuery(unit.parentId ?? ""), enabled: !!unit.parentId });
   // Пришли из карточки камеры — вернуть к ней; на срезе «Детекторы» иначе — к списку с тем же видом и фильтром
   const before = useBefore(unit);
   const toList = place.slice === "det" && (camera === undefined || before !== camera.uid);
@@ -63,16 +63,22 @@ function Detector({ unit, sub }: { unit: Unit; sub: string | null }) {
           <Icon name="chevron-left" />
           {t("det.toList")}
         </button>
+      ) : camera ? (
+        <button
+          type="button"
+          className="lk dl-back"
+          onClick={() => go({ app: "hw", node: camera.uid, tab: "det" }, { link: true })}
+        >
+          <Icon name="chevron-left" />
+          {t("det.back", { name: camera.name })}
+        </button>
       ) : (
-        camera && (
-          <button
-            type="button"
-            className="lk dl-back"
-            onClick={() => go({ app: "hw", node: camera.uid, tab: "det" }, { link: true })}
-          >
+        // Место под ссылку: камеру прочитают — страница не сдвинется
+        isLoading && (
+          <span className="lk dl-back" style={{ visibility: "hidden" }}>
             <Icon name="chevron-left" />
-            {t("det.back", { name: camera.name })}
-          </button>
+            {t("common.loading")}
+          </span>
         )
       )}
       <DetectorWindow unit={unit} schema={schema} camera={camera ?? null} sub={sub} onAll={openAll} />

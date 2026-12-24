@@ -55,6 +55,8 @@ export function useSelected() {
       return taken.has(u.uid) && (!denial || denial.except !== undefined);
     }),
     error: read.error,
+    /** Объекты ещё не прочитаны ни разу */
+    loading: read.isLoading,
   };
 }
 export type Selected = ReturnType<typeof useSelected>;

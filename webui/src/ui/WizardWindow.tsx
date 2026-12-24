@@ -3,6 +3,7 @@ import { Fragment, useEffect, type ReactNode } from "react";
 import { useT } from "../core/i18n/I18n";
 import { openDialogs } from "./Dialog";
 import { Icon } from "./Icon";
+import { useFocusBack } from "./pressed";
 import { useWindowFrom } from "./useBlock";
 import "./wizardWindow.css";
 
@@ -56,6 +57,7 @@ export function StepBar({ steps, current, onStep }: Pick<Props, "steps" | "curre
 /** Мастер: окно с полосой шагов. Закрывает только крестик: Esc и щелчок мимо не должны прятать начатое. */
 export function WizardWindow(props: Props) {
   const { title, steps, current, onStep, className, closeLabel, onClose, foot, children } = props;
+  const focusBack = useFocusBack();
   useEffect(() => {
     const add = (n: number) => openDialogs.setState((s) => ({ count: s.count + n }));
     add(1);
@@ -70,7 +72,7 @@ export function WizardWindow(props: Props) {
           className="confirm open"
           style={{ background: "none", placeItems: "start center", paddingBlockStart: "4vh" }}
         >
-          <Base.Popup className={`cbox bbox bbox-wide bbox-copy dc-box ${className}`}>
+          <Base.Popup className={`cbox bbox bbox-wide bbox-copy dc-box ${className}`} {...focusBack}>
             <div className="chead">
               <Base.Title render={<span />}>{title}</Base.Title>
               <span className="dc-tools">

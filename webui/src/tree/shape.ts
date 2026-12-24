@@ -30,6 +30,8 @@ export interface TreeFacts {
   archives?: readonly Pick<Unit, "uid" | "parentId" | "domainId">[] | undefined;
   domains?: readonly { uid: string; name: string }[] | undefined;
   fill?: Fill | null;
+  /** fill ещё читается */
+  filling?: boolean;
   /** Видеокарта по uid сервера */
   gpus?: ReadonlyMap<string, string>;
   /** Камеры, чьи детекторы считает сервер; null — не прочитаны */
@@ -43,7 +45,7 @@ export function treeShape(
   grouping: Grouping,
   names: GroupNames,
   domain: string | null = null,
-  { servers, archives, domains = [], fill = null, gpus, gpuCameras = null }: TreeFacts = {},
+  { servers, archives, domains = [], fill = null, filling = false, gpus, gpuCameras = null }: TreeFacts = {},
 ): TreeShape {
   const { kinds } = system;
   // «Только по правилу» — камера с хранилищем: в группе камер без записи её нет. Система без отбора судит по записи
@@ -190,7 +192,7 @@ export function treeShape(
           .map((k) => k.kind);
         return [
           main,
-          ...(fill && !fill.inside.has(groupId("nofolder", node.id)) ? [] : [free]),
+          ...(fill && !fill.inside.has(groupId("nofolder", node.id)) ? [] : [{ ...free, unsure: filling }]),
           ...(slice === "all" && services.length
             ? [ownGroup("svcs", node, { kind: services.join(",") }, onServers.join(",") || undefined)]
             : []),

@@ -56,6 +56,8 @@ export interface Section {
   part?: boolean;
   /** Группа видна и пустой; без стрелки — по node.hasChildren */
   lone?: boolean;
+  /** Есть ли группа, ещё не известно: строк с этого места нет, пока не станет известно */
+  unsure?: boolean;
   /** Подпись над строками */
   caption?: string;
 }
@@ -86,6 +88,8 @@ const SKELETONS = 3;
 export function buildRows(shape: TreeShape, branches: Branches, isOpen: (id: string) => boolean, pinned: Pinned) {
   const rows: Row[] = [];
   const wanted: BranchRef[] = [];
+  // Пустая группа исчезла бы и сдвинула всё, что под ней. Ветки ниже читаются сразу
+  let end = Infinity;
   const isLoading = (ref: BranchRef) => (branches.get(refKey(ref))?.state ?? "loading") === "loading";
 
   function addBranch(section: Section, parent: TreeNode | null, parentKey: string | null, level: number) {
@@ -129,6 +133,7 @@ export function buildRows(shape: TreeShape, branches: Branches, isOpen: (id: str
     for (const section of sections) {
       const { ref, group, caption, part } = section;
       const from = rows.length;
+      if (section.unsure) end = Math.min(end, from);
       const unread = isLoading(ref) && (own !== undefined || !group || part === true);
       if (caption && !isEmpty(section, node))
         rows.push({ type: "caption", key: `${key}~${refKey(ref)}`, level: level + 1, text: caption });
@@ -159,5 +164,7 @@ export function buildRows(shape: TreeShape, branches: Branches, isOpen: (id: str
     const moves = rows.some((r) => r.type === "skeleton" && r.level < 2);
     if (filled.length && !moves) addNode(tail.group, shape.root.layout, null, 0, captioned);
   }
-  return { rows, wanted };
+  if (end === Infinity) return { rows, wanted };
+  // Конец дерева ещё не весь
+  return { rows: [...rows.slice(0, end), { type: "skeleton" as const, key: "~unsure", level: 1 }], wanted };
 }

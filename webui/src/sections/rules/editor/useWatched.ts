@@ -22,6 +22,8 @@ export interface Watched {
   /** Выбранные системы и сколько их единиц слышит правило */
   systems: { uid: string; name: string; count: number }[];
   ready: boolean;
+  /** Ещё читается; не прочиталось — уже нет */
+  reading: boolean;
 }
 /**
  * Устройства, чьи события ждёт правило. Цель — система СКУД: считаем её единицы под видами события,
@@ -40,7 +42,7 @@ export function useWatchedUnits(c: Pick<RuleContent, "triggers">, words: RuleWor
     ),
   ];
   // Все страницы: по одной странице число объектов и камер было бы неверным
-  const { data } = useQuery({
+  const { data, isLoading } = useQuery({
     queryKey: ["units", "ruleWatchedTree", kinds],
     enabled: kinds.length > 0,
     staleTime: 10_000,
@@ -67,7 +69,7 @@ export function useWatchedUnits(c: Pick<RuleContent, "triggers">, words: RuleWor
     });
   });
   const ids = byTrigger.flat();
-  return { ids, byTrigger, units: byId, systems, ready: data !== undefined || kinds.length === 0 };
+  return { ids, byTrigger, units: byId, systems, ready: data !== undefined || kinds.length === 0, reading: isLoading };
 }
 
 export function useWatched(c: Pick<RuleContent, "triggers">, words: RuleWords): number {

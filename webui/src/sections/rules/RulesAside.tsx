@@ -4,10 +4,12 @@ import type { Rule, RuleFire } from "../../core/api/gen/contract.schemas";
 import { useTreeFilter } from "../../tree/filter";
 import { useFoundHere } from "../../tree/foundCount";
 import { menuItem } from "../../tree/menuItems";
+import { SkeletonRow } from "../../tree/SkeletonRow";
 import { Button } from "../../ui/Button";
 import { PlaceMenu } from "../../ui/ContextMenu";
 import { Icon } from "../../ui/Icon";
 import { matches } from "../../ui/pages";
+import { useWait } from "../../ui/useWait";
 import { pageOption } from "../../core/nav/rulesPage";
 import { Marked } from "../../ui/Marked";
 import { FILTERS, passes } from "./model";
@@ -67,6 +69,8 @@ export function RulesAside() {
   );
   const special = useSpecial(q);
   const tasks = useFoundTasks(q);
+  // Списки приходят по одному. Строки под ещё не прочитанным ждут его: иначе они уходили бы вниз из-под мыши
+  const waits = useWait(lists.loading || tasks.waits);
   const places = [
     ...special.places,
     ...tasks.places,
@@ -83,60 +87,66 @@ export function RulesAside() {
       <aside id="aside" data-chrome="">
         <Head rules={all} now={now} fires={fires} issues={issues} />
         <div className="tree" id="tree" role="tree" aria-label={t("rail.automation")}>
-          <SpecialRows found={special} q={q} />
-          <TaskRows found={tasks} q={q} />
-          {STARTS.map((start) => {
-            const list = shown.filter((r) => r.start === start);
-            const added = fresh?.start === start ? fresh : undefined;
-            const bare = start === "work" ? alone : [];
-            if (!list.length && !added && !bare.length) return null;
-            return (
-              <Group
-                key={start}
-                id={start}
-                name={t(`rules.group.${start}`)}
-                icon={ICONS[start]}
-                count={list.length + bare.length + (added ? 1 : 0)}
-                forced={q !== ""}
-                menu={groupMenu(start, creates)}
-                inside={
-                  page.type === "new" || page.type === "newWork"
-                    ? added !== undefined
-                    : list.some((r) => r.id === opened) ||
-                      bare.some((u) => page.type === "scenario" && u.uid === page.id)
-                }
-              >
-                {list.map((r) => (
-                  <RuleRow
-                    key={r.id}
-                    rule={r}
-                    issues={issues.get(r.id) ?? []}
-                    fires={fires.get(r.id)}
-                    now={now}
-                    title={words.summary(r)}
-                    q={q}
-                  />
-                ))}
-                {bare.map((u) => (
-                  <Row
-                    key={u.uid}
-                    page={{ type: "scenario", id: u.uid }}
-                    name={u.name}
-                    own={objectMenu("scenario", u)}
-                    pending={deletions.some((d) => d.ids.includes(u.uid))}
-                    icon={<Icon name="circle-pause" size={18} />}
-                    inRules
-                    label={<Marked text={u.name} q={q} />}
-                    title={[u.name, t("work.noFlowShort")].join("\n")}
-                    tag={t("work.noFlowShort")}
-                  />
-                ))}
-                {added && <NewRuleRow rule={added} issues={issues.get(added.id) ?? []} />}
-              </Group>
-            );
-          })}
-          {!shown.length && !fresh && !alone.length && !(q && tasks.row) && (
-            <div className="sub rl-none">{t(rules.length ? "common.nothing" : "rules.empty")}</div>
+          <SpecialRows found={special} q={q} waits={waits} />
+          {waits ? (
+            ["a", "b", "c"].map((key) => <SkeletonRow key={key} level={0} />)
+          ) : (
+            <>
+              <TaskRows found={tasks} q={q} />
+              {STARTS.map((start) => {
+                const list = shown.filter((r) => r.start === start);
+                const added = fresh?.start === start ? fresh : undefined;
+                const bare = start === "work" ? alone : [];
+                if (!list.length && !added && !bare.length) return null;
+                return (
+                  <Group
+                    key={start}
+                    id={start}
+                    name={t(`rules.group.${start}`)}
+                    icon={ICONS[start]}
+                    count={list.length + bare.length + (added ? 1 : 0)}
+                    forced={q !== ""}
+                    menu={groupMenu(start, creates)}
+                    inside={
+                      page.type === "new" || page.type === "newWork"
+                        ? added !== undefined
+                        : list.some((r) => r.id === opened) ||
+                          bare.some((u) => page.type === "scenario" && u.uid === page.id)
+                    }
+                  >
+                    {list.map((r) => (
+                      <RuleRow
+                        key={r.id}
+                        rule={r}
+                        issues={issues.get(r.id) ?? []}
+                        fires={fires.get(r.id)}
+                        now={now}
+                        title={words.summary(r)}
+                        q={q}
+                      />
+                    ))}
+                    {bare.map((u) => (
+                      <Row
+                        key={u.uid}
+                        page={{ type: "scenario", id: u.uid }}
+                        name={u.name}
+                        own={objectMenu("scenario", u)}
+                        pending={deletions.some((d) => d.ids.includes(u.uid))}
+                        icon={<Icon name="circle-pause" size={18} />}
+                        inRules
+                        label={<Marked text={u.name} q={q} />}
+                        title={[u.name, t("work.noFlowShort")].join("\n")}
+                        tag={t("work.noFlowShort")}
+                      />
+                    ))}
+                    {added && <NewRuleRow rule={added} issues={issues.get(added.id) ?? []} />}
+                  </Group>
+                );
+              })}
+              {!shown.length && !fresh && !alone.length && !(q && tasks.row) && (
+                <div className="sub rl-none">{t(rules.length ? "common.nothing" : "rules.empty")}</div>
+              )}
+            </>
           )}
         </div>
       </aside>

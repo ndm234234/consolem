@@ -75,9 +75,10 @@ async function readArea(
   return [...out.values()].filter((u) => fit.has(u.uid));
 }
 
-/** Что сейчас входит в области: номер области → объекты. Пока не прочитано, области в ответе нет. */
+/** Что сейчас входит в области: номер области → объекты. Пока не прочитано, области в ответе нет; ready — прочитаны все. */
 export function useAreas(slots: readonly Slot[]) {
-  const layouts: Readonly<Record<string, string>> = useQuery(referenceQuery).data?.ruleTargets.areaLayouts ?? {};
+  const reference = useQuery(referenceQuery);
+  const layouts: Readonly<Record<string, string>> = reference.data?.ruleTargets.areaLayouts ?? {};
   const { limits } = useSystem();
   const wanted = new Map<string, Area>();
   for (const { target, kinds } of slots)
@@ -92,6 +93,7 @@ export function useAreas(slots: readonly Slot[]) {
     })),
   });
   const found = new Map(list.map((a, i) => [keyOf(a), read[i]?.data]));
-  return (area: string, uid: string, kinds: readonly string[] | null): readonly AreaUnit[] | undefined =>
+  const inside = (area: string, uid: string, kinds: readonly string[] | null): readonly AreaUnit[] | undefined =>
     found.get(keyOf({ area, uid, kinds }));
+  return { inside, ready: !list.length || (!reference.isLoading && !read.some((r) => r.isLoading)) };
 }

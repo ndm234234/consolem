@@ -17,7 +17,7 @@ const codeOf = ({ properties: { code } }: Unit) => (typeof code === "string" ? c
 export function useFoundTasks(q: string) {
   const t = useT();
   const { page } = usePage();
-  const { units } = useTaskUnits();
+  const { units, asked } = useTaskUnits();
   const [shown, setShown] = useState<boolean | null>(null);
   const all = units ?? [];
   const self = matches(q, t("rules.work.tasks"));
@@ -28,6 +28,8 @@ export function useFoundTasks(q: string) {
   const added = fresh !== undefined && (self || matches(q, fresh)) ? fresh : undefined;
   const row = (all.length > 0 && (self || list.length > 0)) || added !== undefined;
   return {
+    /** Задания ещё читаются: будет ли строка, не известно */
+    waits: units === null && !asked,
     row,
     open,
     list: open ? list : [],

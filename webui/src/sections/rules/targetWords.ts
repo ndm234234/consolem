@@ -35,7 +35,7 @@ export function folderPath(uid: string, units: ReadonlyMap<string, Pick<Brief, "
 export function useTargetWords(units: ReadonlyMap<string, Brief>, slots: readonly Slot[]) {
   const t = useT();
   const { kinds: known } = useSystem();
-  const inside = useAreas(slots);
+  const { inside, ready } = useAreas(slots);
   const unit = (uid: string) => units.get(uid)?.name ?? uid;
 
   const noun = (marked: Kinds) => {
@@ -150,6 +150,21 @@ export function useTargetWords(units: ReadonlyMap<string, Brief>, slots: readonl
   /** Область, чьё имя уже прочитано в другом месте */
   const areaNamed = (code: string, name: string) =>
     t(`rules.area.${areaCode(code)}`, { name: code === "server" ? shortServer(name) : name });
-  return { unit, noun, count, countOf, counts, area, areaNamed, areaOf, devices, inside, isBroken, target, title };
+  return {
+    ready,
+    unit,
+    noun,
+    count,
+    countOf,
+    counts,
+    area,
+    areaNamed,
+    areaOf,
+    devices,
+    inside,
+    isBroken,
+    target,
+    title,
+  };
 }
 export type TargetWords = ReturnType<typeof useTargetWords>;

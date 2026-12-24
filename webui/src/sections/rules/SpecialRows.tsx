@@ -156,14 +156,15 @@ export function useSpecial(q: string) {
   return { ...found, places, onToggle: () => setShown(!open) };
 }
 
-/** Обзор, режимы, расписания, «Между камерами». */
-export function SpecialRows({ found, q }: { found: ReturnType<typeof useSpecial>; q: string }) {
+/** Обзор, режимы, расписания, «Между камерами». waits — списки ещё читаются: видны только строки, которые есть всегда. */
+export function SpecialRows({ found, q, waits }: { found: ReturnType<typeof useSpecial>; q: string; waits: boolean }) {
   const t = useT();
   const { schedules, groups, modes } = useLists();
   const deletions = useDeletions();
   const last = useView((s) => s.schedule);
   const first = schedules.find((s) => s.id === last) ?? schedules[0];
   const label = (text: string) => <Marked text={text} q={q} />;
+  const list = waits ? [] : found.list;
   const saved = (list: readonly Schedule[]) => list.map((s) => <SavedRow key={s.id} schedule={s} q={q} />);
   return (
     <>
@@ -182,7 +183,7 @@ export function SpecialRows({ found, q }: { found: ReturnType<typeof useSpecial>
           count={modes.filter((m) => !deletions.some((d) => d.ids.includes(m.id))).length}
         />
       )}
-      {found.branch && (
+      {!waits && found.branch && (
         <Row
           page={first ? { type: "schedule", id: first.id } : { type: "newSchedule" }}
           icon={<Icon name="calendar-days" size={18} />}
@@ -192,11 +193,13 @@ export function SpecialRows({ found, q }: { found: ReturnType<typeof useSpecial>
           onToggle={found.onToggle}
         />
       )}
-      {saved(found.list.filter((s) => !s.owner && !s.builtin))}
-      {found.added && <ScheduleRow page={{ type: "newSchedule" }} plan={found.added} tag={t("rules.sch.new")} q={q} />}
-      {saved(found.list.filter((s) => s.owner))}
-      {saved(found.list.filter((s) => s.builtin))}
-      {found.days && (
+      {saved(list.filter((s) => !s.owner && !s.builtin))}
+      {!waits && found.added && (
+        <ScheduleRow page={{ type: "newSchedule" }} plan={found.added} tag={t("rules.sch.new")} q={q} />
+      )}
+      {saved(list.filter((s) => s.owner))}
+      {saved(list.filter((s) => s.builtin))}
+      {!waits && found.days && (
         <Row
           page={{ type: "days" }}
           icon={<Icon name="wrench" size={18} />}
@@ -205,7 +208,7 @@ export function SpecialRows({ found, q }: { found: ReturnType<typeof useSpecial>
           level={1}
         />
       )}
-      {found.between && (
+      {!waits && found.between && (
         <Row page={{ type: "between" }} icon={<Icon name="wrench" size={18} />} label={label(t("rules.between"))} />
       )}
     </>

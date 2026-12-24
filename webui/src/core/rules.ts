@@ -56,8 +56,8 @@ export function useWithNames(rules: readonly Rule[] | undefined, enabled = true)
 /** Правила с именами для экрана. */
 export function useNamedRules(enabled = true) {
   const { can } = useSystem();
-  const { data, error, isLoading } = useQuery({ ...rulesQuery, enabled: enabled && can("listRules") });
-  return { data: useWithNames(data, enabled), error, isLoading };
+  const { data, error, isLoading, isFetched } = useQuery({ ...rulesQuery, enabled: enabled && can("listRules") });
+  return { data: useWithNames(data, enabled), error, isLoading, isFetched };
 }
 /** То же из уже прочитанного. */
 export function readNamedRules(client: QueryClient, system: System): Rule[] {

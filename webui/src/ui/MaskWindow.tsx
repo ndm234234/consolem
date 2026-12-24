@@ -3,6 +3,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { useT } from "../core/i18n/I18n";
 import { openDialogs } from "./Dialog";
 import { Icon } from "./Icon";
+import { useFocusBack } from "./pressed";
 import { StepBar, type WizardStep } from "./WizardWindow";
 import { useWindowFrom } from "./useBlock";
 
@@ -25,6 +26,7 @@ export function MaskWindow({ title, size, steps, closeTip, esc = false, onClose,
   const t = useT();
   const body = useRef<HTMLDivElement>(null);
   const step = steps?.current;
+  const focusBack = useFocusBack();
   useEffect(() => {
     const add = (n: number) => openDialogs.setState((s) => ({ count: s.count + n }));
     add(1);
@@ -47,6 +49,7 @@ export function MaskWindow({ title, size, steps, closeTip, esc = false, onClose,
           <Base.Popup
             className={`dr acc-wiz wz-win ${size.replace(/\b(?=\w)/g, "wz-")}`}
             initialFocus={() => body.current?.querySelector<HTMLElement>("input, textarea") ?? true}
+            {...focusBack}
           >
             <div className="dh">
               <Base.Title render={<b />}>{title}</Base.Title>

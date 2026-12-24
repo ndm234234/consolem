@@ -12,6 +12,7 @@ export function SelectionBar({ total, onAll }: { total: string; onAll: () => Pro
   const n = useSelection((s) => s.ids.size);
   const shown = useSelectionShown();
   const checking = useSelection((s) => s.checking);
+  const reading = useSelection((s) => s.reading.size > 0);
   const [busy, setBusy] = useState(false);
   if (!checking && n < 2) return null;
   const all = async () => {
@@ -37,7 +38,7 @@ export function SelectionBar({ total, onAll }: { total: string; onAll: () => Pro
               values={{ n, max: limits.selectMax, b: (x: ReactNode) => <b>{x}</b> }}
             />
           ) : (
-            t("tree.selectHere")
+            t(reading ? "common.loading" : "tree.selectHere")
           )}
         </span>
       )}

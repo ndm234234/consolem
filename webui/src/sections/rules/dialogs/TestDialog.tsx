@@ -72,6 +72,12 @@ export function TestDialog({ ruleId, content, drafted, fires, onClose }: Props) 
       row.device ?? own ?? (row.target ? words.devices(row.target, words.eventKinds(row))[0]?.uid : undefined) ?? ""
     );
   };
+  // Устройства события ещё читаются: без них запуск ушёл бы без камеры, и верное правило не подошло бы
+  const wait =
+    isEvent &&
+    byHand &&
+    (!words.ready || watched.reading) &&
+    rows.some((row) => row.device === undefined && row.target !== null);
 
   const events = (): RuleTestRequest["events"] => {
     if (!isEvent) return [];
@@ -128,7 +134,7 @@ export function TestDialog({ ruleId, content, drafted, fires, onClose }: Props) 
               )}
             </>
           ) : (
-            <Button primary onClick={() => void run()}>
+            <Button primary busy={wait} title={wait ? t("rules.testWaits") : undefined} onClick={() => void run()}>
               {t("rules.testDo")}
             </Button>
           )}
@@ -193,6 +199,7 @@ export function TestDialog({ ruleId, content, drafted, fires, onClose }: Props) 
                     any={content.whenLogic === "any"}
                     words={words}
                     deviceOf={deviceOf}
+                    waits={wait}
                     onChange={setRows}
                   />
                 </Option>

@@ -18,17 +18,33 @@ import { ArchiveTab, DetectorTab, VideoTab } from "./Tabs";
 import { useMore } from "./useMore";
 import { useSelected, useWorld } from "./useSelected";
 import { useAskedFree, useQueueFree } from "../../form/useQueueFree";
+import { useSelection } from "../selection";
 
 const CAMERA_TABS = ["gen", "video", "arch", "det"] as const;
 
-/** Карточка выборки: отмечено несколько объектов. */
-export function SelectionPage({ fullScreen }: { fullScreen: ReactNode }) {
+/** Карточка выборки: отмечено несколько объектов. Что отмечено, ещё читается — полей нет: вводить некуда. */
+export function SelectionPage(props: { fullScreen: ReactNode }) {
+  const few = useSelection((s) => s.ids.size < 2);
+  return few ? <Loading /> : <Selected {...props} />;
+}
+function Loading() {
+  const t = useT();
+  return (
+    <div className="sc">
+      <p className="sub" role="status">
+        {t("common.loading")}
+      </p>
+    </div>
+  );
+}
+function Selected({ fullScreen }: { fullScreen: ReactNode }) {
   const t = useT();
   const system = useSystem();
   const problemText = useProblemText();
   const selected = useSelected();
-  const { units, items, targets, offline, servers, error } = selected;
+  const { units, items, targets, offline, servers, error, loading } = selected;
   const world = useWorld(offline);
+  const reading = useSelection((s) => s.reading.size > 0);
   const { change, tab, ask } = useBulk((s) => s);
   const [plan, setShown] = useState<Change | null>(null);
   // Идёт операция — плана нет, как в старой (bulkBusyGuard)
@@ -76,6 +92,7 @@ export function SelectionPage({ fullScreen }: { fullScreen: ReactNode }) {
     setFocus(false);
     bulk.setState({ tab: id });
   };
+  if (loading) return <Loading />;
   return (
     <>
       <Head
@@ -114,7 +131,14 @@ export function SelectionPage({ fullScreen }: { fullScreen: ReactNode }) {
         {solo.length > 0 && open === "gen" && <SoloCard units={solo} only={!nodes.length} actions={more.actions} />}
         <Members units={units} items={items} />
       </div>
-      {write && <Foot n={nodes.length} steps={allStepsOf(targets, change, world)} onPlan={() => setPlan(change)} />}
+      {write && (
+        <Foot
+          n={nodes.length}
+          steps={allStepsOf(targets, change, world)}
+          waits={reading}
+          onPlan={() => setPlan(change)}
+        />
+      )}
       {shownPlan && (
         <BulkPlanDialog
           units={targets}

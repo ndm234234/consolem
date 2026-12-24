@@ -3,6 +3,7 @@ import { useEffect, type ReactNode, type RefObject } from "react";
 import { createStore } from "zustand/vanilla";
 import { useT } from "../core/i18n/I18n";
 import { Icon } from "./Icon";
+import { useFocusBack } from "./pressed";
 import { useWindowFrom } from "./useBlock";
 import "./dialog.css";
 
@@ -57,6 +58,7 @@ export function Dialog(props: Props) {
   } = props;
   const t = useT();
   const full = wide === "full";
+  const focusBack = useFocusBack(back);
   useEffect(() => {
     const add = (n: number) => openDialogs.setState((s) => ({ count: s.count + n }));
     add(1);
@@ -91,7 +93,7 @@ export function Dialog(props: Props) {
               onEnter();
             }}
             {...(focus && { initialFocus: () => focusNow(focus.current) })}
-            {...(back && { finalFocus: back })}
+            {...focusBack}
           >
             {full ? (
               // Как в старой: шапка с крестиком, тело без отступов окна, низ — полоса действий

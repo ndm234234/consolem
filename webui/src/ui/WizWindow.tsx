@@ -2,6 +2,7 @@ import { Dialog as Base } from "@base-ui/react/dialog";
 import { useEffect, type ReactNode } from "react";
 import { openDialogs } from "./Dialog";
 import { Icon } from "./Icon";
+import { useFocusBack } from "./pressed";
 import { StepBar, type WizardStep } from "./WizardWindow";
 import { useWindowFrom } from "./useBlock";
 
@@ -20,6 +21,7 @@ interface Props {
 /** Мастер добавления: окно у верха экрана. Закрывает только крестик. */
 export function WizWindow(props: Props) {
   const { title, steps, current, onStep, className, closeLabel, onClose, foot, children } = props;
+  const focusBack = useFocusBack();
   useEffect(() => {
     const add = (n: number) => openDialogs.setState((s) => ({ count: s.count + n }));
     add(1);
@@ -30,7 +32,7 @@ export function WizWindow(props: Props) {
     <Base.Root open>
       <Base.Portal>
         <Base.Viewport className="mask wz-mask open">
-          <Base.Popup className={`dr wz-win ${className}`}>
+          <Base.Popup className={`dr wz-win ${className}`} {...focusBack}>
             <div className="dh">
               <Base.Title id="wizT" render={<b />}>
                 {title}

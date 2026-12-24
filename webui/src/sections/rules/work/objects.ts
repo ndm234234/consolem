@@ -30,13 +30,19 @@ import { isTask, OUTCOMES } from "./flow";
 
 const NONE: readonly Unit[] = [];
 
+interface UnitsOf {
+  units: readonly Unit[] | null;
+  failed: boolean;
+  /** Первый ответ уже был, хотя бы отказ */
+  asked: boolean;
+}
 /** Объекты профиля. units: null — ещё не прочитаны, failed — и не прочитались. Нет такого вида — пусто. */
-export function useUnitsOf(profile: string, enabled = true): { units: readonly Unit[] | null; failed: boolean } {
+export function useUnitsOf(profile: string, enabled = true): UnitsOf {
   const { kinds, can } = useSystem();
   const own = kindsWith(kinds, [profile]) ?? [];
   const known = own.length > 0 && can("listUnits");
-  const { data, isError } = useQuery({ ...unitsQuery({ kind: own.join(",") }), enabled: known && enabled });
-  return { units: known ? (data ?? null) : NONE, failed: isError };
+  const { data, isError, isFetched } = useQuery({ ...unitsQuery({ kind: own.join(",") }), enabled: known && enabled });
+  return { units: known ? (data ?? null) : NONE, failed: isError, asked: isFetched };
 }
 export const PROFILE = { scenario: "core.task/1", task: "core.step/1" } as const;
 export const useTaskUnits = () => useUnitsOf("core.step/1");

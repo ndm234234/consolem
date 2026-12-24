@@ -54,7 +54,8 @@ export function useLists() {
   return {
     rules: rules.data ?? [],
     failed: rules.error ?? schedules.error,
-    loading: rules.isLoading || schedules.isLoading || groups.isLoading,
+    /** Первого ответа ещё нет. Повтор после отказа — не то же: экран уже показан, и ждать заново значило бы мигать */
+    loading: [rules, schedules, groups].some((list) => list.isLoading && !list.isFetched),
     schedules: schedules.data ?? [],
     groups: groups.data ?? [],
     modes: modes.data?.items ?? [],

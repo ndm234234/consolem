@@ -19,10 +19,12 @@ interface Props {
   any: boolean;
   words: RuleWords;
   deviceOf: (row: HandEvent) => string;
+  /** Устройства событий ещё читаются */
+  waits: boolean;
   onChange: (rows: HandEvent[]) => void;
 }
 /** Событие, заданное руками: вид и устройство. */
-export function HandRows({ rows, triggers, any, words, deviceOf, onChange }: Props) {
+export function HandRows({ rows, triggers, any, words, deviceOf, waits, onChange }: Props) {
   const t = useT();
   const text = useText();
   const templates = useTemplates();
@@ -49,6 +51,7 @@ export function HandRows({ rows, triggers, any, words, deviceOf, onChange }: Pro
           row={row}
           words={words}
           value={deviceOf(row)}
+          waits={waits}
           onChange={(device) => onChange(rows.with(i, { ...row, device }))}
         />
       </div>
@@ -57,7 +60,14 @@ export function HandRows({ rows, triggers, any, words, deviceOf, onChange }: Pro
   ));
 }
 
-function DeviceSelect(props: { row: HandEvent; words: RuleWords; value: string; onChange: (uid: string) => void }) {
+interface DeviceProps {
+  row: HandEvent;
+  words: RuleWords;
+  value: string;
+  waits: boolean;
+  onChange: (uid: string) => void;
+}
+function DeviceSelect(props: DeviceProps) {
   const t = useT();
   const { row, words } = props;
   const kinds = words.eventKinds(row);
@@ -74,7 +84,9 @@ function DeviceSelect(props: { row: HandEvent; words: RuleWords; value: string; 
     ));
   return (
     <select aria-label={t("rules.testDevice")} value={props.value} onChange={(e) => props.onChange(e.target.value)}>
-      <option value="">{`— ${t("rules.testDevice")} —`}</option>
+      <option value="">{props.waits ? t("common.loading") : `— ${t("rules.testDevice")} —`}</option>
+      {/* Список ещё читается, а устройство правила уже известно */}
+      {!map && props.value && <option value={props.value}>{words.unit(props.value)}</option>}
       {inside.length ? (
         <>
           <optgroup label={t("rules.testInside")}>{options(inside)}</optgroup>

@@ -9,7 +9,7 @@ import { toast } from "../ui/toasts";
 import { pickable, readInside, rowMark } from "./inside";
 import type { NodeRow, Row, TreeShape } from "./rows";
 import { canPick, markOf, rowsBetween, type Mark } from "./marks";
-import { selection, useMark, useSelection } from "./selection";
+import { dropReading, endReading, selection, startReading, useMark, useSelection } from "./selection";
 import type { useFound } from "./useFound";
 
 /** Отметки строк дерева. */
@@ -31,6 +31,7 @@ export function useTreeMarks(
   const solo = ({ node }: NodeRow) => SOLO.some((profile) => isOf(system, node.kind, profile));
   const ids = useSelection((s) => s.ids);
   const inside = useSelection((s) => s.inside);
+  const reading = useSelection((s) => s.reading);
   const checking = useSelection((s) => s.checking);
   // Один объект без галочек — просто открыт
   const shown = checking ? ids.size > 0 : ids.size > 1;
@@ -41,8 +42,13 @@ export function useTreeMarks(
     const out = new Map<string, Mark>();
     if (shown)
       for (const row of rows) if (row.type === "node") out.set(row.key, rowMark(rows, row, shape, ids, inside, above));
+    if (reading.size)
+      for (const row of rows) {
+        const next = row.type === "node" && reading.get(row.node.id);
+        if (next) out.set(row.key, next.on ? "on" : "off");
+      }
     return out;
-  }, [rows, shape, ids, inside, above, shown]);
+  }, [rows, shape, ids, inside, above, shown, reading]);
 
   /** Галочка: устройство само, у папки, сервера и группы — содержимое. */
   const check = async (row: NodeRow) => {
@@ -56,18 +62,40 @@ export function useTreeMarks(
       mark([...first, id], !now.ids.has(id), { anchor: row.key, checking: true, ...here() });
       return;
     }
-    try {
-      const own = found
-        ? pickable(rows, row, shape)
-        : (now.inside.get(id) ?? (await readInside(shape, row.node, row.sections ?? [], selectMax)));
-      const known = new Map(selection.getState().inside).set(id, own);
-      const marked = selection.getState().ids;
+    const put = (own: readonly string[], stay: boolean, on?: boolean) => {
+      const { ids: marked, inside: were } = selection.getState();
       const all = picks(row) ? [id, ...own] : own;
-      const full = markOf(all, marked) === "on";
+      const next = on ?? markOf(all, marked) !== "on";
       const target = picks(row) ? id : own[0];
-      if (!full && target !== undefined) nav.getState().go({ ...nav.getState().place, node: target });
-      mark(full ? all : [...first, ...all], !full, { anchor: row.key, checking: true, inside: known, ...here() });
+      if (stay && next && target !== undefined) nav.getState().go({ ...nav.getState().place, node: target });
+      // Пока консоль читала, отметили ещё что-то: открытый объект отметило уже то нажатие
+      mark(next && !marked.size ? [...first, ...all] : all, next, {
+        anchor: row.key,
+        checking: true,
+        inside: new Map(were).set(id, own),
+        ...(stay && here()),
+      });
+    };
+    // Второе нажатие до ответа отменяет первое
+    if (now.reading.has(id)) {
+      dropReading(id);
+      return;
+    }
+    const known = found ? pickable(rows, row, shape) : now.inside.get(id);
+    if (known) {
+      put(known, true);
+      return;
+    }
+    const on = (marks.get(row.key) ?? "off") !== "on";
+    const one = startReading(id, on);
+    try {
+      const own = await readInside(shape, row.node, row.sections ?? [], selectMax);
+      // Ушли в другой раздел или к другому объекту: отметки ставим, а оттуда не уводим
+      const stay = selection.getState().shownAt === nav.getState().place;
+      if (endReading(id, one)) put(own, stay, on);
     } catch (e) {
+      if (selection.getState().reading.get(id) !== one) return;
+      dropReading(id);
       toast(problemText(e));
     }
   };
