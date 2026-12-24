@@ -1318,3 +1318,33 @@ html[data-theme] .agt-ptab input.agt-ptab-input[type="text"]:focus,
   flex: 1 1 auto;
   min-width: 0;
 }
+
+/* Схема сценария: стрелка возврата от шага «Продолжить» к целевому шагу */
+.rch-sch-wrap {
+  position: relative;
+}
+
+.rch-resume-svg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 1;
+}
+
+.rch-resume-path {
+  fill: none;
+  stroke: var(--bl, #2563eb);
+  stroke-width: 1.75;
+  stroke-dasharray: 5 3;
+  opacity: 0.85;
+}
+
+.rch-resume-arrow-head {
+  fill: var(--bl, #2563eb);
+  opacity: 0.92;
+}
+
+.rch-node.resume {
+  border-color: color-mix(in srgb, var(--bl, #2563eb) 45%, var(--ln));
+}

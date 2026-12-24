@@ -15,6 +15,8 @@ import { optionId } from "../editor/StepKind";
 import { allSteps, branchesOf, emptyRule } from "../model";
 import type { RuleWords } from "../words";
 import { CallFields } from "./CallFields";
+import { ruleScheme } from "../scheme/fromRule";
+import { Scheme } from "../scheme/Scheme";
 import { FlowList } from "./FlowList";
 import { LaunchEditor } from "./LaunchFields";
 import { ParamFields } from "./ParamFields";
@@ -514,5 +516,64 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
     expect(parGroupSlice).not.toContain("↩ Продолжить: 2.2. Ревью B");
     // А шаг 1 (до parallel) доступен для продолжения
     expect(parGroupSlice).toContain('value="r:step-1"');
+  });
+
+  test("ruleScheme и Scheme помечают шаг продолжения как «Продолжить» и связывают его с целевым шагом для стрелки", () => {
+    const s1 = { control: "runWork", kind: "adr", stepId: "adr-write" } as unknown as RuleStep;
+    const s2 = asRuleStep(
+      newParallel([
+        {
+          control: "runWork",
+          kind: "rev",
+          params: { ai_model: "account:codex-pilot:gpt-5.4" },
+        } as unknown as RuleRunWork,
+      ]),
+    );
+    const s3 = {
+      control: "runWork",
+      kind: "adr",
+      stepId: "adr-triage",
+      resumeFromStep: "adr-write",
+    } as unknown as RuleStep;
+
+    const content: RuleContent = {
+      ...emptyRule("work", "Добавить фичу"),
+      steps: [s1, s2, s3],
+    };
+    const words = {
+      units: new Map(),
+      step: (st: RuleStep) => {
+        if ("control" in st && st.control === "runWork") {
+          return st.kind === "adr" ? "Написание ADR" : "Ревью ADR";
+        }
+        return "Параллельно";
+      },
+      actionHead: () => "",
+      suits: () => false,
+      isBroken: () => false,
+      branchName: (_s: RuleStep, k: string) => k,
+      hasRule: () => false,
+    } as unknown as RuleWords;
+
+    const tFn = ((id: string, values?: Record<string, string | number>) => {
+      let msg = MESSAGES[id] ?? id;
+      if (values) {
+        for (const [k, v] of Object.entries(values)) {
+          msg = msg.replaceAll(`{${k}}`, String(v));
+        }
+      }
+      return msg;
+    }) as unknown as Parameters<typeof ruleScheme>[1]["t"];
+
+    const items = ruleScheme(content, { t: tFn, words, time: () => "" });
+    const html = renderWithProviders(<Scheme items={items} />);
+
+    expect(html).toContain('class="rch-sch-wrap has-resume"');
+    expect(html).toContain('data-resume-links="1"');
+    expect(html).toContain('data-scheme-step-id="adr-write"');
+    expect(html).toContain('data-scheme-resume-to="adr-write"');
+    expect(html).toContain("Продолжить");
+    expect(html).toContain("1. Написание ADR");
+    expect(html).toContain("rch-node resume");
   });
 });

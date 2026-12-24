@@ -693,5 +693,7 @@
   "agt.work.type.aiModel": "Модель ИИ",
   "agt.work.noAiAccountsHint": "Сначала добавьте учётку ИИ с разрешёнными моделями в Настройки → Учётки ИИ-агентов",
   "agt.work.resumeGroup": "Продолжить сессию",
-  "agt.work.resumeOption": "Продолжить: {target}"
+  "agt.work.resumeOption": "Продолжить: {target}",
+  "agt.work.schemeResume": "Продолжить",
+  "agt.work.schemeResumeArrow": "Продолжает сессию шага {target}"
 }

@@ -6,7 +6,7 @@ import { bare } from "../changes";
 import type { ItemProblems } from "../check/problem";
 import { allSteps, branchesOf, isControl, isScenario, isSystemStep, isUnitStep, type ControlStep } from "../model";
 import { textOf } from "../rebase";
-import { asParallel, isEndless, isJump, isLoop, isNotChosen, isTask, OUTCOMES } from "../work/flow";
+import { asExtendedRunWork, asParallel, isEndless, isJump, isLoop, isNotChosen, isTask, OUTCOMES } from "../work/flow";
 import type { RuleWords } from "../words";
 import { stepNumber, type Exit, type Item, type Line, type Node } from "./types";
 
@@ -208,6 +208,33 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
     ];
   };
 
+  const stepMetaById = new Map<string, { num: string; label: string }>();
+  const indexSteps = (list: readonly RuleStep[], prefix = "") => {
+    list.forEach((item, i) => {
+      const p = `${prefix}${i}`;
+      const n = preview ? "" : stepNumber(p, (b) => t(`rules.branch.letter.${b}`));
+      if (isTask(item)) {
+        const ext = asExtendedRunWork(item);
+        const sid = ext.stepId?.trim();
+        if (sid) {
+          const title = words.step(item);
+          stepMetaById.set(sid, { num: n, label: n ? `${n}. ${title}` : title });
+        }
+      }
+      const par = asParallel(item);
+      if (par) {
+        indexSteps(par.steps, `${p}.steps.`);
+        return;
+      }
+      if (isControl(item)) {
+        for (const [bKey, bList] of branchesOf(item)) {
+          indexSteps(bList, `${p}.${bKey}.`);
+        }
+      }
+    });
+  };
+  indexSteps(c.steps);
+
   const step = (s: RuleStep, path: string): Item => {
     const num = preview ? "" : stepNumber(path, (b) => t(`rules.branch.letter.${b}`));
     const base = {
@@ -295,10 +322,23 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
     // Исходы задания — в том же порядке, что в списке
     const branches = isTask(s) ? OUTCOMES.flatMap((o) => branchesOf(s).filter(([key]) => key === o)) : branchesOf(s);
     const silent = s.control === "ask" ? s.default : undefined;
+    const extTask = isTask(s) ? asExtendedRunWork(s) : undefined;
+    const stepId = extTask?.stepId?.trim() || undefined;
+    const resumeTo = extTask?.resumeFromStep?.trim() || undefined;
+    const resumeTarget = resumeTo ? stepMetaById.get(resumeTo) : undefined;
+    const resumeLabel = resumeTarget?.label ?? resumeTo;
+    const tr = trouble(
+      problem,
+      (s.control === "check" && broken(s.target)) || (s.control === "waitEvent" && broken(s.event.target)),
+    );
+    const resumeLines: Line[] =
+      resumeTo && resumeLabel ? [{ text: resumeLabel }, ...(tr.lines ?? [])] : (tr.lines ?? []);
     return {
       ...base,
-      icon,
-      text: [words.step(s), target].filter(Boolean).join(" · "),
+      ...(stepId && { stepId }),
+      ...(resumeTo && { resumeTo, resumeLabel }),
+      icon: resumeTo ? "rotate-ccw" : icon,
+      text: resumeTo ? t("agt.work.schemeResume") : [words.step(s), target].filter(Boolean).join(" · "),
       exits: branches.map(([key, list]) => {
         const label = words.branchName(s, key);
         return {
@@ -308,10 +348,9 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
           row: edit && isScenario(c) && isTask(s) ? path : undefined,
         };
       }),
-      ...trouble(
-        problem,
-        (s.control === "check" && broken(s.target)) || (s.control === "waitEvent" && broken(s.event.target)),
-      ),
+      ...tr,
+      ...(resumeTo && !tr.look && { look: "resume" }),
+      ...(resumeLines.length > 0 && { lines: resumeLines }),
     };
   };
   /** Что в ветке. «Не выбрано» на схеме, которую правят, — пустое место для пункта, а не пункт */
