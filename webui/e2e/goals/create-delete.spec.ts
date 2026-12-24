@@ -193,7 +193,13 @@ async function volumePlace(c: Ctx, box: Locator): Promise<Record<string, unknown
   let place: Record<string, unknown>;
   if (await disk.count()) {
     await expect(disk).toHaveValue(/./, { timeout: wait(10_000) });
-    const on = await disk.inputValue();
+    // Консоль предлагает и диск, который целиком занят записями прежнего хранилища: тома на нём не создать
+    const free: string[] = [];
+    for (const d of await freeDisks(c.server, c.api))
+      if (await disk.locator(`option[value=${JSON.stringify(d)}]:enabled`).count()) free.push(d);
+    const offered = await disk.inputValue();
+    const on = free.includes(offered) ? offered : (free[0] ?? offered);
+    if (on !== offered) await disk.selectOption(on);
     if (await field("Размещение").count()) {
       await field("Размещение").selectOption("file");
       await expect(field("Размещение")).toHaveValue("file");
@@ -537,7 +543,30 @@ async function world(api: Api) {
   ]);
 }
 
-/** Диски сервера, где есть место под том и нет тома-раздела: системный — последним. */
+/** Диск целиком — том с записями, который не подключён ни к одному хранилищу. */
+async function leftWhole(server: Unit, disk: string, api: Api): Promise<boolean> {
+  if (!(await api.can("runKindAction"))) return false;
+  const finder = ((await api.kinds()) as KindFull[]).find(
+    (k) => k["x-archive"]?.address === "disk" && k.actions?.some((a) => a.id === "findVolumes"),
+  );
+  if (!finder) return false;
+  const byPath = !!finder.actions?.find((a) => a.id === "findVolumes")?.params?.properties?.["path"];
+  const path = disk.startsWith("/") ? disk : `${disk}\\`;
+  const same = (at = "") => at.replace(/[\\/]+$/, "").toUpperCase() === disk.replace(/[\\/]+$/, "").toUpperCase();
+  try {
+    const { result } = await api.send<{ result: { items: { disk?: string; mode?: string }[] } }>(
+      "POST",
+      `/kinds/${finder.kind}/actions/findVolumes`,
+      { params: { serverId: server.uid, ...(byPath && { path }) } },
+    );
+    return result.items.some((v) => v.mode === "part" && same(v.disk));
+  } catch (e) {
+    // Чужой сервер может не ответить о своём диске: консоль тогда тоже считает, что записей не видно
+    if (strict) throw e;
+    return false;
+  }
+}
+/** Диски сервера, где есть место под том и нет тома-раздела, ни подключённого, ни прежнего: системный — последним. */
 async function freeDisks(server: Unit, api: Api): Promise<string[]> {
   const { observed } = (server.status ?? {}) as {
     observed?: { disks?: { disk: string; system?: boolean; freeBytes?: number }[] };
@@ -546,8 +575,10 @@ async function freeDisks(server: Unit, api: Api): Promise<string[]> {
   for (const a of await api.units(`parentId=${server.uid}&implements=vms.archive/1&limit=200`))
     for (const v of await api.units(`parentId=${a.uid}&limit=200`))
       if (v.properties["mode"] === "part") parts.add(v.properties["disk"]);
-  return (observed?.disks ?? [])
-    .filter((d) => !parts.has(d.disk) && (d.freeBytes ?? Infinity) >= 2 * GB)
+  const disks = (observed?.disks ?? []).filter((d) => !parts.has(d.disk) && (d.freeBytes ?? Infinity) >= 2 * GB);
+  for (const d of disks) if (await leftWhole(server, d.disk, api)) parts.add(d.disk);
+  return disks
+    .filter((d) => !parts.has(d.disk))
     .toSorted((a, b) => Number(a.system === true) - Number(b.system === true))
     .map((d) => d.disk);
 }
@@ -557,7 +588,7 @@ async function serverFor(kind: KindFull, api: Api): Promise<Unit> {
   const disks = isOf(kind, "vms.volume/1") ? 2 : spec?.address === "disk" ? 1 : 0;
   for (const server of await api.units("kind=server&limit=200")) {
     if (!server.domainId || server.status?.link === "offline" || server.properties["allocated"] === false) continue;
-    if (server.denied?.length || (await freeDisks(server, api)).length < disks) continue;
+    if (server.denied?.length || (disks > 0 && (await freeDisks(server, api)).length < disks)) continue;
     if (spec?.serverWide && (await api.units(`kind=${kind.kind}&parentId=${server.uid}&limit=1`)).length) continue;
     return server;
   }
