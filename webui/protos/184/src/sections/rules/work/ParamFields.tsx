@@ -95,7 +95,7 @@ export function isAiModelsParam(name: string, schema: FieldSchema): boolean {
 
 /** Широкое поле параметра, которое должно занимать всю ширину сетки и идти после компактных скалярных полей. */
 export function isWideParam(name: string, schema: FieldSchema): boolean {
-  if (isAiModelsParam(name, schema)) return true;
+  if (isAiModelParam(name, schema) || isAiModelsParam(name, schema)) return true;
   if (typeOf(schema) === "array" && !schema.items?.enum) return true;
   if (isFileParam(name, schema)) return true;
   const widget = widgetOf(schema);
@@ -332,6 +332,28 @@ export function ParamFields({ task, params, onChange, bad, afterCompact, aiAccou
     const required = task.required.includes(name);
     const error = bad?.name === name ? bad.why : undefined;
 
+    if (isAiModelParam(name, rawSchema)) {
+      const defaultRaw = typeof rawSchema.default === "string" ? rawSchema.default.trim() : "";
+      const defaultHint = defaultRaw
+        ? t("agt.work.defaultHint", { value: formatAiModelLabel(defaultRaw, aiAccounts) })
+        : t("agt.work.aiModelDefault");
+      return (
+        <AiModelChips
+          key={name}
+          name={name}
+          schema={rawSchema}
+          value={params[name]}
+          required={required}
+          error={error}
+          defaultHint={defaultHint}
+          accounts={aiAccounts}
+          modelOptions={aiModelOptions}
+          noAiHint={aiModelOptions.length === 0 && !aiAccountsPending}
+          onChange={(v) => put(name, v)}
+        />
+      );
+    }
+
     if (isAiModelsParam(name, rawSchema)) {
       const defaultList = Array.isArray(rawSchema.default)
         ? rawSchema.default.map((x) => formatAiModelLabel(String(x).trim(), aiAccounts)).filter(Boolean)
@@ -452,6 +474,74 @@ export function ParamFields({ task, params, onChange, bad, afterCompact, aiAccou
       {afterCompact}
       {wideFields.map(renderField)}
     </>
+  );
+}
+
+interface AiModelChipsProps {
+  name: string;
+  schema: FieldSchema;
+  value: unknown;
+  required: boolean;
+  error: string | undefined;
+  defaultHint: string | undefined;
+  accounts: readonly AiAccount[];
+  modelOptions: readonly AiModelOption[];
+  noAiHint: boolean;
+  onChange: (value: string | undefined) => void;
+}
+
+/** Одиночный выбор модели ИИ чипами .sf-multi (как у Git-репозиториев, но выбрать можно только одну). */
+function AiModelChips({
+  name,
+  schema,
+  value,
+  required,
+  error,
+  defaultHint,
+  accounts,
+  modelOptions,
+  noAiHint,
+  onChange,
+}: AiModelChipsProps) {
+  const id = useId();
+  const t = useT();
+  const { label } = useFieldText();
+  const fieldLabel = schema["x-label"] || schema.title ? label(name, schema) : t("agt.work.aiModel");
+  const selected = typeof value === "string" ? value.trim() : "";
+  const hasSelected = selected !== "" && modelOptions.some((o) => o.value === selected);
+  const options =
+    selected !== "" && !hasSelected
+      ? [...modelOptions, { value: selected, label: formatAiModelLabel(selected, accounts) }]
+      : modelOptions;
+
+  return (
+    <div className="agt-param-wide">
+      <label htmlFor={id}>
+        {fieldLabel}
+        {required && " *"}
+      </label>
+      {options.length > 0 && (
+        <div className={error ? "sf-multi bad sf-bad" : "sf-multi"} id={id} role="radiogroup">
+          {options.map((opt) => (
+            <label key={opt.value} className="chk">
+              <input
+                type="checkbox"
+                checked={selected === opt.value}
+                onChange={() => onChange(selected === opt.value ? undefined : opt.value)}
+              />{" "}
+              {opt.label}
+            </label>
+          ))}
+        </div>
+      )}
+      {defaultHint && <small className="sub agt-default-hint">{defaultHint}</small>}
+      {noAiHint && <small className="sub agt-default-hint">{t("agt.work.noAiAccountsHint")}</small>}
+      {error && (
+        <small className="sub">
+          <span className="bk-bad">{error}</span>
+        </small>
+      )}
+    </div>
   );
 }
 

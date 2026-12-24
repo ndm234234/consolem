@@ -993,23 +993,24 @@ function AiModelDefaultSelect({
   const { accounts, isPending } = useAiAccounts();
   const liveItems = buildAiModelOptions(accounts).map((opt) => ({ id: opt.value, label: opt.label }));
   const hasSelected = value !== "" && liveItems.some((item) => item.id === value);
+  const options =
+    value !== "" && !hasSelected
+      ? [...liveItems, { id: value, label: formatAiModelLabel(value, accounts) || fallbackOptionLabel(schema, value) }]
+      : liveItems;
+  const pick = (itemId: string) => {
+    onChange(value === itemId ? undefined : itemId, liveItems);
+  };
   return (
     <>
-      <select
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value, liveItems)}
-      >
-        <option value="">{t("agt.common.none")}</option>
-        {value !== "" && !hasSelected && (
-          <option value={value}>{formatAiModelLabel(value, accounts) || fallbackOptionLabel(schema, value)}</option>
-        )}
-        {liveItems.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.label}
-          </option>
-        ))}
-      </select>
+      {options.length > 0 && (
+        <div className="sf-multi" id={id} role="radiogroup">
+          {options.map((item) => (
+            <label className="chk" key={item.id}>
+              <input type="checkbox" checked={value === item.id} onChange={() => pick(item.id)} /> {item.label}
+            </label>
+          ))}
+        </div>
+      )}
       {!isPending && liveItems.length === 0 && (
         <small className="sub agt-default-hint">{t("agt.work.noAiAccountsHint")}</small>
       )}

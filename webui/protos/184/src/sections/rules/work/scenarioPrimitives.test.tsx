@@ -330,7 +330,7 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
     );
   }
 
-  test("ParamFields рисует select для x-ui-source: ai_models (string) и список select с «+ Добавить» для array", () => {
+  test("ParamFields рисует чипы одиночного выбора (.sf-multi) для x-ui-source: ai_models (string) и список select с «+ Добавить» для array", () => {
     const aiModelSchema = {
       type: "string",
       title: "Модель ИИ",
@@ -350,12 +350,17 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
     const html = renderWithProviders(
       <ParamFields
         task={task}
-        params={{ review_models: ["account:codex-pilot:gpt-5.4"] }}
+        params={{
+          ai_model: "account:claude-pro:claude-opus-4-6",
+          review_models: ["account:codex-pilot:gpt-5.4"],
+        }}
         onChange={() => undefined}
       />,
     );
 
     expect(html).toContain("Модель ИИ");
+    expect(html).toContain('class="sf-multi"');
+    expect(html).toContain('role="radiogroup"');
     expect(html).toContain("По настройке задания");
     expect(html).toContain("account:codex-pilot:gpt-5.4");
     expect(html).toContain("codex-pilot · gpt-5.4");
@@ -385,6 +390,8 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
       />,
     );
     expect(html).toContain('<option value="ai_model" selected="">Модель ИИ</option>');
+    expect(html).toContain('class="sf-multi"');
+    expect(html).toContain('role="radiogroup"');
     expect(html).toContain("codex-pilot · gpt-5.4");
     expect(html).not.toContain("hidden-model");
   });
