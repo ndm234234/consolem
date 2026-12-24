@@ -681,5 +681,13 @@
   "agt.work.aiModelFromResumed": "Uses the resumed step's model",
   "agt.work.resumeFromStep": "Resume step session",
   "agt.work.resumeNewSession": "New session",
-  "agt.work.resumeBadge": "Resume: {step}"
+  "agt.work.resumeBadge": "Resume: {step}",
+  "agt.doc.addBtn": "Add",
+  "agt.doc.planNote": "Changes apply immediately. You can undo after applying.",
+  "agt.doc.planDeleted": "deleted",
+  "agt.doc.planViewDeleted": "deleted",
+  "agt.doc.planTableLabel": "Table “{name}”",
+  "agt.doc.planTableSummary": "{name} ({n} cols)",
+  "agt.doc.planViewLabel": "View “{title}”",
+  "agt.doc.planMdLines": "{lines} lines · {chars} chars"
 }

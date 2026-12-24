@@ -231,21 +231,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.dash-editor-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
-@media (max-width: 980px) {
-  .dash-editor-split {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.dash-editor-pane,
-.dash-preview-pane {
+.dash-editor-pane {
   border: 1px solid var(--ln);
   border-radius: var(--one-radius-container);
   background: var(--p2);

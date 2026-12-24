@@ -779,7 +779,7 @@ function TableView({
               </div>
               <div className="agt-row">
                 <Button small primary busy={busy} onClick={() => void handleAdd()}>
-                  {t("agt.doc.saveRow")}
+                  {t("agt.doc.addBtn")}
                 </Button>
                 <Button
                   small

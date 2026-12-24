@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
 import { Confirm } from "../../../ui/Confirm";
 import { Icon } from "../../../ui/Icon";
+import { toast } from "../../../ui/toasts";
 import "../agt/agt.css";
 import { Card, PageHead, PageTabs } from "../parts";
 import { usePage } from "../view";
@@ -20,6 +21,10 @@ import {
   useDocument,
 } from "./api";
 import { DocumentMarkdown } from "./DocumentMarkdown";
+import { buildDocumentChanges, documentsEditableEqual } from "./documentPlan";
+import { DocumentPlanFoot } from "./DocumentPlanFoot";
+
+export { buildDocumentChanges, DocumentPlanFoot };
 import { DocumentViewBlock } from "./DocumentViews";
 import "./documents.css";
 import type {
@@ -197,15 +202,12 @@ function ExistingDocumentPage({ id }: { id: string }) {
   const [tab, setTab] = useState<DashTab>("doc");
   const [editing, setEditing] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  const [renameValue, setRenameValue] = useState("");
-  const [draftName, setDraftName] = useState("");
-  const [draftDesc, setDraftDesc] = useState("");
-  const [draftMd, setDraftMd] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [saveErr, setSaveErr] = useState<string | null>(null);
+  const [draftDoc, setDraftDoc] = useState<Document | null>(null);
+  const [rowErr, setRowErr] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const savedTableIds = useMemo(() => new Set(document?.tables.map((tbl) => tbl.id) ?? []), [document]);
 
   const invalidate = async () => {
     if (!demo) {
@@ -213,23 +215,13 @@ function ExistingDocumentPage({ id }: { id: string }) {
     }
   };
 
-  const persistDocument = async (next: Document, feedback?: string): Promise<boolean> => {
-    setSaving(true);
-    setSaveErr(null);
-    try {
-      const updated = await updateDocument(id, next);
-      if (!demo) {
-        queryClient.setQueryData(["agt", "documents", id], updated);
-      }
-      await invalidate();
-      if (feedback) setNotice(feedback);
-      return true;
-    } catch (err) {
-      setSaveErr(t("agt.doc.errSave", { reason: problemText(err) }));
-      return false;
-    } finally {
-      setSaving(false);
+  const applyDocumentUpdate = async (next: Document): Promise<Document> => {
+    const updated = await updateDocument(id, next);
+    if (!demo) {
+      queryClient.setQueryData(["agt", "documents", id], updated);
     }
+    await invalidate();
+    return updated;
   };
 
   if (isLoading) {
@@ -254,86 +246,72 @@ function ExistingDocumentPage({ id }: { id: string }) {
     );
   }
 
-  const startEditing = () => {
-    setDraftName(document.name);
-    setDraftDesc(document.description);
-    setDraftMd(document.markdown);
-    setNotice(null);
-    setSaveErr(null);
-    setEditing(true);
+  const currentDoc: Document = draftDoc ?? document;
+
+  const updateDraft = (fn: (cur: Document) => Document) => {
+    setDraftDoc((prev) => {
+      const base = prev ?? structuredClone(document);
+      const next = fn(base);
+      return documentsEditableEqual(document, next) ? null : next;
+    });
   };
 
-  const handleSaveDoc = async () => {
-    const trimmed = draftName.trim();
-    if (!trimmed) {
-      setSaveErr(t("agt.doc.errName"));
-      return;
-    }
-    const ok = await persistDocument(
-      {
-        ...document,
-        name: trimmed,
-        description: draftDesc.trim(),
-        markdown: draftMd,
-      },
-      t("agt.doc.saved"),
-    );
-    if (ok) setEditing(false);
-  };
-
-  const startRenaming = () => {
-    setRenameValue(document.name);
-    setSaveErr(null);
-    setNotice(null);
-    setRenaming(true);
-  };
-
-  const handleSaveRename = async () => {
-    const trimmed = renameValue.trim();
-    if (!trimmed) {
-      setSaveErr(t("agt.doc.errName"));
-      return;
-    }
-    if (trimmed === document.name) {
-      setRenaming(false);
-      return;
-    }
-    const ok = await persistDocument({ ...document, name: trimmed }, t("agt.doc.saved"));
-    if (ok) {
-      setDraftName(trimmed);
-      setRenaming(false);
-    }
+  const syncDraftRows = (updated: Document) => {
+    setDraftDoc((prev) => {
+      if (!prev) return null;
+      const rowsById = new Map(updated.tables.map((tbl) => [tbl.id, tbl.rows]));
+      return {
+        ...prev,
+        tables: prev.tables.map((tbl) => {
+          const rows = rowsById.get(tbl.id);
+          return rows ? { ...tbl, rows } : tbl;
+        }),
+      };
+    });
   };
 
   const insertTagAtCursor = (tag: string) => {
     const el = textareaRef.current;
     if (!el) {
-      setDraftMd((prev) => `${prev.trimEnd()}\n\n${tag}\n`);
+      updateDraft((cur) => ({ ...cur, markdown: `${cur.markdown.trimEnd()}\n\n${tag}\n` }));
       return;
     }
     const start = el.selectionStart;
     const end = el.selectionEnd;
     const snippet = `\n${tag}\n`;
-    setDraftMd((prev) => `${prev.slice(0, start)}${snippet}${prev.slice(end)}`);
+    updateDraft((cur) => ({
+      ...cur,
+      markdown: `${cur.markdown.slice(0, start)}${snippet}${cur.markdown.slice(end)}`,
+    }));
   };
 
   const handleAppendRow = async (tableId: string, input: DocumentRowInput) => {
-    setSaveErr(null);
+    if (!savedTableIds.has(tableId)) return;
+    setRowErr(null);
     try {
-      await appendDocumentRow(document.id, tableId, input);
+      const updated = await appendDocumentRow(document.id, tableId, input);
+      if (!demo) {
+        queryClient.setQueryData(["agt", "documents", id], updated);
+      }
+      syncDraftRows(updated);
       await invalidate();
     } catch (err) {
-      setSaveErr(t("agt.doc.errSave", { reason: problemText(err) }));
+      setRowErr(t("agt.doc.errSave", { reason: problemText(err) }));
     }
   };
 
   const handleDeleteRow = async (tableId: string, rowId: string) => {
-    setSaveErr(null);
+    if (!savedTableIds.has(tableId)) return;
+    setRowErr(null);
     try {
-      await deleteDocumentRow(document.id, tableId, rowId);
+      const updated = await deleteDocumentRow(document.id, tableId, rowId);
+      if (!demo) {
+        queryClient.setQueryData(["agt", "documents", id], updated);
+      }
+      syncDraftRows(updated);
       await invalidate();
     } catch (err) {
-      setSaveErr(t("agt.doc.errSave", { reason: problemText(err) }));
+      setRowErr(t("agt.doc.errSave", { reason: problemText(err) }));
     }
   };
 
@@ -345,13 +323,9 @@ function ExistingDocumentPage({ id }: { id: string }) {
 
   const tabs: { id: DashTab; label: string }[] = [
     { id: "doc", label: t("agt.doc.tab.doc") },
-    { id: "tables", label: `${t("agt.doc.tab.tables")} (${document.tables.length})` },
-    { id: "views", label: `${t("agt.doc.tab.views")} (${document.views.length})` },
+    { id: "tables", label: `${t("agt.doc.tab.tables")} (${currentDoc.tables.length})` },
+    { id: "views", label: `${t("agt.doc.tab.views")} (${currentDoc.views.length})` },
   ];
-
-  const previewDocument: Document = editing
-    ? { ...document, name: draftName || document.name, description: draftDesc, markdown: draftMd }
-    : document;
 
   return (
     <>
@@ -363,26 +337,25 @@ function ExistingDocumentPage({ id }: { id: string }) {
               <input
                 type="text"
                 style={{ fontSize: 16, fontWeight: 600, minWidth: 220, padding: "4px 8px" }}
-                value={renameValue}
+                value={currentDoc.name}
                 aria-label={t("agt.doc.fieldName")}
                 autoFocus
-                disabled={saving}
-                onChange={(e) => setRenameValue(e.target.value)}
+                onChange={(e) => updateDraft((cur) => ({ ...cur, name: e.target.value }))}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    void handleSaveRename();
-                  } else if (e.key === "Escape") {
+                  if (e.key === "Enter" || e.key === "Escape") {
                     e.preventDefault();
                     setRenaming(false);
                   }
                 }}
               />
-              <Button small primary busy={saving} onClick={() => void handleSaveRename()}>
-                {t("agt.doc.save")}
-              </Button>
-              <Button small disabled={saving} onClick={() => setRenaming(false)}>
-                {t("agt.doc.cancel")}
+              <Button
+                small
+                className="btn-icon"
+                title={t("common.done")}
+                aria-label={t("common.done")}
+                onClick={() => setRenaming(false)}
+              >
+                <Icon name="check" size={14} />
               </Button>
             </span>
           ) : (
@@ -390,13 +363,13 @@ function ExistingDocumentPage({ id }: { id: string }) {
               <span className="rl-ic">
                 <Icon name="book-open" size={14} />
               </span>{" "}
-              {document.name}
+              {currentDoc.name || document.name}
               <Button
                 small
                 style={{ marginInlineStart: 8 }}
                 title={t("agt.doc.rename")}
                 aria-label={t("agt.doc.rename")}
-                onClick={startRenaming}
+                onClick={() => setRenaming(true)}
               >
                 <Icon name="pencil" size={13} />
               </Button>
@@ -410,9 +383,9 @@ function ExistingDocumentPage({ id }: { id: string }) {
               <code className="agt-mono">{document.id}</code>
             </span>
             {" · "}
-            {document.description ? (
+            {currentDoc.description ? (
               <>
-                <span>{document.description}</span>
+                <span>{currentDoc.description}</span>
                 {" · "}
               </>
             ) : null}
@@ -427,7 +400,7 @@ function ExistingDocumentPage({ id }: { id: string }) {
         actions={
           <div className="agt-row">
             {tab === "doc" && !editing && (
-              <Button small primary onClick={startEditing}>
+              <Button small primary onClick={() => setEditing(true)}>
                 {t("agt.doc.editDoc")}
               </Button>
             )}
@@ -446,19 +419,14 @@ function ExistingDocumentPage({ id }: { id: string }) {
       </PageHead>
 
       <div className="sc">
-        {saveErr && (
+        {rowErr && (
           <div className="nt err" role="alert" style={{ marginBlockEnd: 12 }}>
-            {saveErr}
-          </div>
-        )}
-        {notice && (
-          <div className="nt ok" role="status" style={{ marginBlockEnd: 12 }}>
-            {notice}
+            {rowErr}
           </div>
         )}
 
         {tab === "doc" && (
-          <div className={editing ? "agt-stack" : "dash-doc-canvas"}>
+          <div className="dash-doc-canvas">
             {editing ? (
               <div className="agt-stack">
                 <div className="dash-doc-toolbar">
@@ -474,12 +442,12 @@ function ExistingDocumentPage({ id }: { id: string }) {
                       }}
                     >
                       <option value="">{`+ ${t("agt.doc.insertView")}`}</option>
-                      {document.views.map((v) => (
+                      {currentDoc.views.map((v) => (
                         <option key={`v-${v.id}`} value={`{{view:${v.id}}}`}>
                           {t("agt.doc.insertViewItem", { title: v.title, kind: t(`agt.doc.kind.${v.kind}`) })}
                         </option>
                       ))}
-                      {document.tables.map((tbl) => (
+                      {currentDoc.tables.map((tbl) => (
                         <option key={`t-${tbl.id}`} value={`{{table:${tbl.id}}}`}>
                           {t("agt.doc.insertTable", { name: tbl.name })}
                         </option>
@@ -487,78 +455,79 @@ function ExistingDocumentPage({ id }: { id: string }) {
                     </select>
                   </div>
                   <div className="agt-row">
-                    <Button small primary busy={saving} onClick={() => void handleSaveDoc()}>
-                      {saving ? t("agt.doc.saving") : t("agt.doc.save")}
-                    </Button>
                     <Button small onClick={() => setEditing(false)}>
-                      {t("agt.doc.cancel")}
+                      <Icon name="eye" size={14} /> {t("agt.doc.doneEdit")}
                     </Button>
                   </div>
                 </div>
 
-                <div className="dash-editor-split">
-                  <div className="dash-editor-pane">
-                    <div className="agt-field">
-                      <label htmlFor="dash-edit-name">{t("agt.doc.fieldName")}</label>
-                      <input
-                        id="dash-edit-name"
-                        type="text"
-                        value={draftName}
-                        onChange={(e) => setDraftName(e.target.value)}
-                      />
-                    </div>
-                    <div className="agt-field">
-                      <label htmlFor="dash-edit-desc">{t("agt.doc.fieldDesc")}</label>
-                      <input
-                        id="dash-edit-desc"
-                        type="text"
-                        value={draftDesc}
-                        onChange={(e) => setDraftDesc(e.target.value)}
-                      />
-                    </div>
-                    <div className="agt-field">
-                      <label htmlFor="dash-edit-md">{t("agt.doc.fieldMarkdown")}</label>
-                      <textarea
-                        ref={textareaRef}
-                        id="dash-edit-md"
-                        className="dash-md-textarea"
-                        value={draftMd}
-                        onChange={(e) => setDraftMd(e.target.value)}
-                      />
-                      <span className="agt-meta">{t("agt.doc.markdownHint")}</span>
-                    </div>
+                <div className="dash-editor-pane">
+                  <div className="agt-field">
+                    <label htmlFor="dash-edit-name">{t("agt.doc.fieldName")}</label>
+                    <input
+                      id="dash-edit-name"
+                      type="text"
+                      value={currentDoc.name}
+                      onChange={(e) => updateDraft((cur) => ({ ...cur, name: e.target.value }))}
+                    />
                   </div>
-
-                  <div className="dash-preview-pane">
-                    <div className="agt-meta">{t("agt.doc.preview")}</div>
-                    <DocumentMarkdown document={previewDocument} />
+                  <div className="agt-field">
+                    <label htmlFor="dash-edit-desc">{t("agt.doc.fieldDesc")}</label>
+                    <input
+                      id="dash-edit-desc"
+                      type="text"
+                      value={currentDoc.description}
+                      onChange={(e) => updateDraft((cur) => ({ ...cur, description: e.target.value }))}
+                    />
+                  </div>
+                  <div className="agt-field">
+                    <label htmlFor="dash-edit-md">{t("agt.doc.fieldMarkdown")}</label>
+                    <textarea
+                      ref={textareaRef}
+                      id="dash-edit-md"
+                      className="dash-md-textarea"
+                      value={currentDoc.markdown}
+                      onChange={(e) => updateDraft((cur) => ({ ...cur, markdown: e.target.value }))}
+                    />
+                    <span className="agt-meta">{t("agt.doc.markdownHint")}</span>
                   </div>
                 </div>
               </div>
             ) : (
-              <DocumentMarkdown document={document} onAppendRow={handleAppendRow} onDeleteRow={handleDeleteRow} />
+              <DocumentMarkdown document={currentDoc} onAppendRow={handleAppendRow} onDeleteRow={handleDeleteRow} />
             )}
           </div>
         )}
 
         {tab === "tables" && (
           <TablesTab
-            document={document}
-            saving={saving}
-            onSaveDocument={(next) => void persistDocument(next, t("agt.doc.saved"))}
+            document={currentDoc}
+            savedTableIds={savedTableIds}
+            onUpdateDocument={updateDraft}
             onAppendRow={handleAppendRow}
             onDeleteRow={handleDeleteRow}
           />
         )}
 
-        {tab === "views" && (
-          <ViewsTab
-            document={document}
-            saving={saving}
-            onSaveDocument={(next, msg) => void persistDocument(next, msg ?? t("agt.doc.saved"))}
-          />
-        )}
+        {tab === "views" && <ViewsTab document={currentDoc} onUpdateDocument={updateDraft} />}
       </div>
+
+      <DocumentPlanFoot
+        document={document}
+        draft={draftDoc}
+        onReset={() => {
+          setDraftDoc(null);
+          setRenaming(false);
+          setRowErr(null);
+        }}
+        onApplied={() => {
+          setDraftDoc(null);
+          setEditing(false);
+          setRenaming(false);
+          setRowErr(null);
+        }}
+        onApply={applyDocumentUpdate}
+      />
 
       {confirmDelete && (
         <Confirm
@@ -578,14 +547,14 @@ function ExistingDocumentPage({ id }: { id: string }) {
 
 function TablesTab({
   document,
-  saving,
-  onSaveDocument,
+  savedTableIds,
+  onUpdateDocument,
   onAppendRow,
   onDeleteRow,
 }: {
   document: Document;
-  saving: boolean;
-  onSaveDocument: (next: Document) => void;
+  savedTableIds: ReadonlySet<string>;
+  onUpdateDocument: (fn: (cur: Document) => Document) => void;
   onAppendRow: (tableId: string, input: DocumentRowInput) => Promise<void>;
   onDeleteRow: (tableId: string, rowId: string) => Promise<void>;
 }) {
@@ -616,7 +585,7 @@ function TablesTab({
       ],
       rows: [],
     };
-    onSaveDocument({ ...document, tables: [...document.tables, created] });
+    onUpdateDocument((cur) => ({ ...cur, tables: [...cur.tables, created] }));
     setCreating(false);
     setNewName("");
     setNewId("");
@@ -653,8 +622,8 @@ function TablesTab({
             </div>
           </div>
           <div className="agt-row" style={{ marginBlockStart: 12 }}>
-            <Button small primary disabled={!newName.trim()} busy={saving} onClick={handleCreateTable}>
-              {t("agt.doc.save")}
+            <Button small primary disabled={!newName.trim()} onClick={handleCreateTable}>
+              {t("agt.doc.addBtn")}
             </Button>
             <Button small onClick={() => setCreating(false)}>
               {t("agt.doc.cancel")}
@@ -666,28 +635,29 @@ function TablesTab({
       {document.tables.length === 0 ? (
         <p className="sub">{t("agt.doc.noTables")}</p>
       ) : (
-        document.tables.map((tbl) => (
-          <TableEditorCard
-            key={`${tbl.id}:${JSON.stringify(tbl.columns)}`}
-            table={tbl}
-            saving={saving}
-            onUpdateTable={(updated) =>
-              onSaveDocument({
-                ...document,
-                tables: document.tables.map((x) => (x.id === tbl.id ? updated : x)),
-              })
-            }
-            onDeleteTable={() =>
-              onSaveDocument({
-                ...document,
-                tables: document.tables.filter((x) => x.id !== tbl.id),
-                views: document.views.filter((v) => v.table_id !== tbl.id),
-              })
-            }
-            onAppendRow={onAppendRow}
-            onDeleteRow={onDeleteRow}
-          />
-        ))
+        document.tables.map((tbl) => {
+          const canEditRows = savedTableIds.has(tbl.id);
+          return (
+            <TableEditorCard
+              key={tbl.id}
+              table={tbl}
+              onUpdateTable={(updated) =>
+                onUpdateDocument((cur) => ({
+                  ...cur,
+                  tables: cur.tables.map((x) => (x.id === tbl.id ? updated : x)),
+                }))
+              }
+              onDeleteTable={() =>
+                onUpdateDocument((cur) => ({
+                  ...cur,
+                  tables: cur.tables.filter((x) => x.id !== tbl.id),
+                  views: cur.views.filter((v) => v.table_id !== tbl.id),
+                }))
+              }
+              {...(canEditRows ? { onAppendRow, onDeleteRow } : {})}
+            />
+          );
+        })
       )}
     </div>
   );
@@ -695,67 +665,51 @@ function TablesTab({
 
 function TableEditorCard({
   table,
-  saving,
   onUpdateTable,
   onDeleteTable,
   onAppendRow,
   onDeleteRow,
 }: {
   table: DocumentTable;
-  saving: boolean;
   onUpdateTable: (next: DocumentTable) => void;
   onDeleteTable: () => void;
-  onAppendRow: (tableId: string, input: DocumentRowInput) => Promise<void>;
-  onDeleteRow: (tableId: string, rowId: string) => Promise<void>;
+  onAppendRow?: (tableId: string, input: DocumentRowInput) => Promise<void>;
+  onDeleteRow?: (tableId: string, rowId: string) => Promise<void>;
 }) {
   const t = useT();
-  const [cols, setCols] = useState<DocumentColumn[]>(() => structuredClone(table.columns));
-  const [schemaDirty, setSchemaDirty] = useState(false);
+  const cols = table.columns;
 
   const updateCol = (idx: number, patch: Partial<DocumentColumn>) => {
-    setCols((prev) =>
-      prev.map((c, i) => {
-        if (i !== idx) return c;
-        const next: DocumentColumn = {
-          key: patch.key !== undefined ? patch.key : c.key,
-          label: patch.label !== undefined ? patch.label : c.label,
-          type: patch.type !== undefined ? patch.type : c.type,
-        };
-        const unit = patch.unit !== undefined ? patch.unit : c.unit;
-        if (unit) next.unit = unit;
-        return next;
-      }),
-    );
-    setSchemaDirty(true);
+    const nextCols = cols.map((c, i) => {
+      if (i !== idx) return c;
+      const next: DocumentColumn = {
+        key: patch.key !== undefined ? patch.key : c.key,
+        label: patch.label !== undefined ? patch.label : c.label,
+        type: patch.type !== undefined ? patch.type : c.type,
+      };
+      const unit = patch.unit !== undefined ? patch.unit : c.unit;
+      if (unit) next.unit = unit;
+      return next;
+    });
+    onUpdateTable({ ...table, columns: nextCols });
   };
 
   const addColumn = () => {
-    const nextIdx = cols.length + 1;
-    setCols((prev) => [...prev, { key: `col_${nextIdx}`, label: `col_${nextIdx}`, type: "text" }]);
-    setSchemaDirty(true);
+    const existing = new Set(cols.map((c) => c.key));
+    let nextIdx = cols.length + 1;
+    while (existing.has(`col_${nextIdx}`)) nextIdx += 1;
+    const key = `col_${nextIdx}`;
+    onUpdateTable({
+      ...table,
+      columns: [...cols, { key, label: key, type: "text" }],
+    });
   };
 
   const removeColumn = (idx: number) => {
-    setCols((prev) => prev.filter((_, i) => i !== idx));
-    setSchemaDirty(true);
-  };
-
-  const saveSchema = () => {
-    const cleaned = cols
-      .map((c) => {
-        const key = c.key.trim();
-        if (!key) return null;
-        const item: DocumentColumn = {
-          key,
-          label: c.label.trim() || key,
-          type: c.type,
-          ...(c.unit?.trim() ? { unit: c.unit.trim() } : {}),
-        };
-        return item;
-      })
-      .filter((c): c is DocumentColumn => c !== null);
-    onUpdateTable({ ...table, columns: cleaned });
-    setSchemaDirty(false);
+    onUpdateTable({
+      ...table,
+      columns: cols.filter((_, i) => i !== idx),
+    });
   };
 
   const fullView: DocumentView = {
@@ -793,7 +747,7 @@ function TableEditorCard({
                 </thead>
                 <tbody>
                   {cols.map((col, idx) => (
-                    <tr key={`${idx}-${col.key}`}>
+                    <tr key={idx}>
                       <td>
                         <input
                           type="text"
@@ -842,16 +796,17 @@ function TableEditorCard({
               <Button small onClick={addColumn}>
                 <Icon name="plus" size={14} /> {t("agt.doc.addColumn")}
               </Button>
-              {schemaDirty && (
-                <Button small primary busy={saving} onClick={saveSchema}>
-                  {t("agt.doc.saveSchema")}
-                </Button>
-              )}
             </div>
           </div>
         </details>
 
-        <DocumentViewBlock view={fullView} table={table} onAppendRow={onAppendRow} onDeleteRow={onDeleteRow} compact />
+        <DocumentViewBlock
+          view={fullView}
+          table={table}
+          {...(onAppendRow ? { onAppendRow } : {})}
+          {...(onDeleteRow ? { onDeleteRow } : {})}
+          compact
+        />
       </div>
     </Card>
   );
@@ -859,12 +814,10 @@ function TableEditorCard({
 
 function ViewsTab({
   document,
-  saving,
-  onSaveDocument,
+  onUpdateDocument,
 }: {
   document: Document;
-  saving: boolean;
-  onSaveDocument: (next: Document, notice?: string) => void;
+  onUpdateDocument: (fn: (cur: Document) => Document) => void;
 }) {
   const t = useT();
   const [creating, setCreating] = useState(false);
@@ -898,15 +851,15 @@ function ViewsTab({
       id: uniqueId,
       title: newView.title.trim(),
     };
-    onSaveDocument({ ...document, views: [...document.views, created] });
+    onUpdateDocument((cur) => ({ ...cur, views: [...cur.views, created] }));
     setCreating(false);
     setNewView(makeDefaultDraft());
   };
 
   const handleInsertIntoDoc = (viewId: string) => {
     const tag = `{{view:${viewId}}}`;
-    const nextMd = `${document.markdown.trimEnd()}\n\n${tag}\n`;
-    onSaveDocument({ ...document, markdown: nextMd }, t("agt.doc.insertedToDoc", { tag }));
+    onUpdateDocument((cur) => ({ ...cur, markdown: `${cur.markdown.trimEnd()}\n\n${tag}\n` }));
+    toast(t("agt.doc.insertedToDoc", { tag }));
   };
 
   return (
@@ -930,9 +883,8 @@ function ViewsTab({
           view={newView}
           tables={document.tables}
           isNew
-          saving={saving}
           onChange={setNewView}
-          onSave={handleCreateView}
+          onAdd={handleCreateView}
           onCancel={() => setCreating(false)}
         />
       )}
@@ -941,22 +893,22 @@ function ViewsTab({
         <p className="sub">{t("agt.doc.noViews")}</p>
       ) : (
         document.views.map((view) => (
-          <SavedViewCard
-            key={`${view.id}:${JSON.stringify(view)}`}
+          <ViewEditorCard
+            key={view.id}
             view={view}
             tables={document.tables}
-            saving={saving}
-            onSave={(updated) =>
-              onSaveDocument({
-                ...document,
-                views: document.views.map((x) => (x.id === view.id ? updated : x)),
-              })
+            isNew={false}
+            onChange={(updated) =>
+              onUpdateDocument((cur) => ({
+                ...cur,
+                views: cur.views.map((x) => (x.id === view.id ? updated : x)),
+              }))
             }
             onDelete={() =>
-              onSaveDocument({
-                ...document,
-                views: document.views.filter((x) => x.id !== view.id),
-              })
+              onUpdateDocument((cur) => ({
+                ...cur,
+                views: cur.views.filter((x) => x.id !== view.id),
+              }))
             }
             onInsert={() => handleInsertIntoDoc(view.id)}
           />
@@ -966,43 +918,12 @@ function ViewsTab({
   );
 }
 
-function SavedViewCard({
-  view,
-  tables,
-  saving,
-  onSave,
-  onDelete,
-  onInsert,
-}: {
-  view: DocumentView;
-  tables: readonly DocumentTable[];
-  saving: boolean;
-  onSave: (next: DocumentView) => void;
-  onDelete: () => void;
-  onInsert: () => void;
-}) {
-  const [draft, setDraft] = useState<DocumentView>(() => structuredClone(view));
-  return (
-    <ViewEditorCard
-      view={draft}
-      tables={tables}
-      isNew={false}
-      saving={saving}
-      onChange={setDraft}
-      onSave={() => onSave(draft)}
-      onDelete={onDelete}
-      onInsert={onInsert}
-    />
-  );
-}
-
 function ViewEditorCard({
   view,
   tables,
   isNew,
-  saving,
   onChange,
-  onSave,
+  onAdd,
   onCancel,
   onDelete,
   onInsert,
@@ -1010,9 +931,8 @@ function ViewEditorCard({
   view: DocumentView;
   tables: readonly DocumentTable[];
   isNew: boolean;
-  saving: boolean;
   onChange: (next: DocumentView) => void;
-  onSave: () => void;
+  onAdd?: () => void;
   onCancel?: () => void;
   onDelete?: () => void;
   onInsert?: () => void;
@@ -1201,15 +1121,18 @@ function ViewEditorCard({
         </div>
 
         <div className="agt-row">
-          <Button small primary disabled={!view.title.trim() || !view.table_id} busy={saving} onClick={onSave}>
-            {t("agt.doc.save")}
-          </Button>
-          {onCancel && (
-            <Button small onClick={onCancel}>
-              {t("agt.doc.cancel")}
-            </Button>
-          )}
-          {!isNew && (
+          {isNew ? (
+            <>
+              <Button small primary disabled={!view.title.trim() || !view.table_id} onClick={onAdd}>
+                {t("agt.doc.addBtn")}
+              </Button>
+              {onCancel && (
+                <Button small onClick={onCancel}>
+                  {t("agt.doc.cancel")}
+                </Button>
+              )}
+            </>
+          ) : (
             <span className="agt-meta">
               {`${t("agt.doc.embedCode")}: `}
               <code className="agt-mono">{`{{view:${view.id}}}`}</code>

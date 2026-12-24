@@ -681,5 +681,13 @@
   "agt.work.aiModelFromResumed": "Используется модель продолжаемого шага",
   "agt.work.resumeFromStep": "Продолжить сессию шага",
   "agt.work.resumeNewSession": "Новая сессия",
-  "agt.work.resumeBadge": "Продолжить: {step}"
+  "agt.work.resumeBadge": "Продолжить: {step}",
+  "agt.doc.addBtn": "Добавить",
+  "agt.doc.planNote": "Изменения применятся сразу. После применения их можно отменить.",
+  "agt.doc.planDeleted": "удалена",
+  "agt.doc.planViewDeleted": "удалено",
+  "agt.doc.planTableLabel": "Таблица «{name}»",
+  "agt.doc.planTableSummary": "{name} ({n} кол.)",
+  "agt.doc.planViewLabel": "Представление «{title}»",
+  "agt.doc.planMdLines": "{lines} стр. · {chars} симв."
 }
