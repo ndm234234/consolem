@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { same, shown, valueAt } from "../../../core/draft/draft";
 import { covers, editUnit, useDrafts } from "../../../core/draft/drafts";
@@ -22,11 +21,11 @@ import { LaunchFields } from "./LaunchFields";
 import { MainFields, ObjectFoot, ObjectMore, PendingBand, useObjectLocked, useObjectSections } from "./ObjectFields";
 import { useTaskUses } from "./objects";
 import { takesPack } from "./packages";
-import { ensureAIParams } from "./useWorkForm";
+import { hasAiModelInParams } from "./useWorkForm";
 import "./flow.css";
 
 // Исходы и параметры правятся через черновик; срок — в минутах
-const OWN = ["outcomes", "paramsSchema", "timeoutSec", "packageId", "entry"];
+const OWN = ["outcomes", "paramsSchema", "timeoutSec", "packageId", "entry", "aiModels"];
 const TIMEOUT = ["properties", "timeoutSec"];
 const OUTCOMES_PATH = ["properties", "outcomes"];
 const PARAMS_PATH = ["properties", "paramsSchema"];
@@ -55,24 +54,7 @@ export function TaskPage({ unit }: { unit: Unit }) {
   const aiCount = Array.isArray(aiModelsVal)
     ? aiModelsVal.filter((v) => typeof v === "string" && v.trim() !== "").length
     : 0;
-  const needPackageOrAi = Boolean(packageSchema) && !hasPackage && aiCount === 0;
-  const hasParamsSchema = has("paramsSchema");
-  const prevAIRef = useRef<{ uid: string; count: number }>({ uid: unit.uid, count: aiCount });
-  useEffect(() => {
-    if (prevAIRef.current.uid !== unit.uid) {
-      prevAIRef.current = { uid: unit.uid, count: aiCount };
-      return;
-    }
-    const prev = prevAIRef.current.count;
-    prevAIRef.current.count = aiCount;
-    if (prev === 0 && aiCount >= 1 && hasParamsSchema) {
-      const ensured = ensureAIParams(paramsVal, {
-        maxModels: t("agt.work.paramMaxModels"),
-        skills: t("agt.work.paramSkills"),
-      });
-      if (ensured) editUnit(unit, PARAMS_PATH, ensured);
-    }
-  }, [unit, aiCount, hasParamsSchema, paramsVal, t]);
+  const needPackageOrAi = Boolean(packageSchema) && !hasPackage && !hasAiModelInParams(paramsVal) && aiCount === 0;
   return (
     <>
       <PageHead

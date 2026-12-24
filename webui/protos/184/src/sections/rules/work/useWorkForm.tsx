@@ -23,49 +23,24 @@ import { ofKind } from "./ofKind";
 import { useCreateWork } from "./useCreateWork";
 
 // Имя и код — первыми; ход ставит сам сервер; остальное из этого форма рисует по-своему
-export function ensureAIParams(
-  paramsSchema: unknown,
-  labels: { maxModels: string; skills: string },
-): Record<string, unknown> | null {
-  const base =
-    paramsSchema && typeof paramsSchema === "object" && !Array.isArray(paramsSchema)
-      ? (paramsSchema as Record<string, unknown>)
-      : {};
-  const rawProps =
-    base["properties"] && typeof base["properties"] === "object" && !Array.isArray(base["properties"])
-      ? (base["properties"] as Record<string, unknown>)
-      : {};
-  const hasMax = Object.prototype.hasOwnProperty.call(rawProps, "max_models");
-  const hasSkills = Object.prototype.hasOwnProperty.call(rawProps, "skills");
-  if (hasMax && hasSkills) return null;
-  const nextProps: Record<string, unknown> = { ...rawProps };
-  if (!hasMax) {
-    nextProps["max_models"] = {
-      type: "integer",
-      title: labels.maxModels,
-      minimum: 0,
-      maximum: 8,
-      default: 1,
-    };
+export function hasAiModelInParams(paramsSchema: unknown): boolean {
+  if (!paramsSchema || typeof paramsSchema !== "object" || Array.isArray(paramsSchema)) return false;
+  const props = (paramsSchema as Record<string, unknown>)["properties"];
+  if (!props || typeof props !== "object" || Array.isArray(props)) return false;
+  for (const [key, entry] of Object.entries(props as Record<string, unknown>)) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    if (
+      key === "ai_model" ||
+      key === "ai_models" ||
+      (entry as Record<string, unknown>)["x-ui-source"] === "ai_models"
+    ) {
+      return true;
+    }
   }
-  if (!hasSkills) {
-    nextProps["skills"] = {
-      type: "array",
-      title: labels.skills,
-      items: { type: "string" },
-      "x-ui-files": true,
-      default: [],
-    };
-  }
-  return {
-    type: "object",
-    additionalProperties: true,
-    ...base,
-    properties: nextProps,
-  };
+  return false;
 }
 
-export const OWN = ["code", "scenarioId", "paramsSchema", "timeoutSec", "outcomes"];
+export const OWN = ["code", "scenarioId", "paramsSchema", "timeoutSec", "outcomes", "aiModels"];
 const isBlank = (v: unknown) =>
   v === undefined || v === null || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && !v.length);
 const codeOf = (properties: Readonly<Record<string, unknown>>) =>
@@ -111,9 +86,10 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
   const has = (key: string) => schema.properties?.[key] !== undefined;
 
   const hasPackage = typeof properties["packageId"] === "string" && properties["packageId"].trim() !== "";
-  const hasAIModels =
+  const legacyHasAIModels =
     Array.isArray(properties["aiModels"]) &&
     properties["aiModels"].some((v) => typeof v === "string" && v.trim() !== "");
+  const hasAIModels = hasAiModelInParams(properties["paramsSchema"]) || legacyHasAIModels;
   const needPackageOrAi = !isScenario && has("packageId") && !hasPackage && !hasAIModels;
   const sent = Object.fromEntries(
     Object.entries(properties).filter(
@@ -175,19 +151,7 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
       domainId={work.domainId}
       onChange={(next) => {
         const kept = Object.fromEntries(fields.map(([key]) => [key, next[key]]));
-        const nextProps: Record<string, unknown> = { ...properties, ...kept };
-        if (!isScenario && Object.prototype.hasOwnProperty.call(kept, "aiModels")) {
-          const prevCount = Array.isArray(properties["aiModels"]) ? properties["aiModels"].length : 0;
-          const nextCount = Array.isArray(kept["aiModels"]) ? kept["aiModels"].length : 0;
-          if (prevCount === 0 && nextCount >= 1) {
-            const ensured = ensureAIParams(properties["paramsSchema"], {
-              maxModels: t("agt.work.paramMaxModels"),
-              skills: t("agt.work.paramSkills"),
-            });
-            if (ensured) nextProps["paramsSchema"] = ensured;
-          }
-        }
-        edit({ properties: nextProps });
+        edit({ properties: { ...properties, ...kept } });
       }}
     />
   );

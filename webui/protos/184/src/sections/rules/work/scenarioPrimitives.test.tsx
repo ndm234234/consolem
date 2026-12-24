@@ -20,6 +20,7 @@ import { Scheme } from "../scheme/Scheme";
 import { FlowList } from "./FlowList";
 import { LaunchEditor } from "./LaunchFields";
 import { ParamFields } from "./ParamFields";
+import { hasAiModelInParams, OWN } from "./useWorkForm";
 import {
   appendResumeStep,
   asExtendedRunWork,
@@ -575,5 +576,45 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
     expect(html).toContain("Продолжить");
     expect(html).toContain("1. Написание ADR");
     expect(html).toContain("rch-node resume");
+  });
+
+  test("hasAiModelInParams распознаёт x-ui-source: ai_models / ai_model, а OWN исключает дублирующую секцию aiModels", () => {
+    expect(OWN).toContain("aiModels");
+    expect(hasAiModelInParams(undefined)).toBe(false);
+    expect(hasAiModelInParams(null)).toBe(false);
+    expect(hasAiModelInParams({})).toBe(false);
+    expect(
+      hasAiModelInParams({
+        type: "object",
+        properties: {
+          prompt: { type: "string" },
+          git_repo: { type: "string", "x-ui-source": "git_repos" },
+        },
+      }),
+    ).toBe(false);
+    expect(
+      hasAiModelInParams({
+        type: "object",
+        properties: {
+          model: { type: "string", "x-ui-source": "ai_models" },
+        },
+      }),
+    ).toBe(true);
+    expect(
+      hasAiModelInParams({
+        type: "object",
+        properties: {
+          ai_model: { type: "string" },
+        },
+      }),
+    ).toBe(true);
+    expect(
+      hasAiModelInParams({
+        type: "object",
+        properties: {
+          ai_models: { type: "array", items: { type: "string" } },
+        },
+      }),
+    ).toBe(true);
   });
 });
