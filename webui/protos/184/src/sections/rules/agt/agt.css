@@ -1283,3 +1283,43 @@ html[data-theme] .agt-ptab input.agt-ptab-input[type="text"]:focus,
 .agt-term-xterm .xterm-viewport {
   background-color: #0d1117 !important;
 }
+
+/* Универсальные примитивы сценария: параллельный блок, бейджи модели и продолжения шага */
+.agt-parallel-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.agt-step-badge {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agt-step-badge-model {
+  border-color: var(--one-accent);
+}
+
+.agt-step-badge-resume {
+  border-color: var(--one-warning-icon);
+}
+
+.agt-step-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.agt-step-field select {
+  width: 100%;
+  min-width: 0;
+}
+
+.agt-step-field-hint {
+  font-size: 11.5px;
+  color: var(--mu);
+  margin: 0;
+}

@@ -1439,6 +1439,52 @@ export async function fetchClusterServers(demo: boolean): Promise<ClusterServerO
   }
 }
 
+export interface AiModelOption {
+  value: string;
+  label: string;
+  accountName: string;
+  model: string;
+}
+
+/** Список моделей ИИ строго из allowed_models включённых учёток (account:<id>:<model>). */
+export function buildAiModelOptions(accounts: readonly AiAccount[]): AiModelOption[] {
+  const seen = new Set<string>();
+  const out: AiModelOption[] = [];
+  for (const acc of accounts) {
+    if (!acc.enabled || !acc.name) continue;
+    for (const rawModel of acc.allowed_models) {
+      const model = rawModel.trim();
+      if (!model) continue;
+      const value = `account:${acc.name}:${model}`;
+      if (seen.has(value)) continue;
+      seen.add(value);
+      out.push({
+        value,
+        label: `${acc.name} · ${model}`,
+        accountName: acc.name,
+        model,
+      });
+    }
+  }
+  return out;
+}
+
+/** Короткая подпись для значения вида account:<id>:<model>. */
+export function formatAiModelLabel(value: string, accounts?: readonly AiAccount[]): string {
+  if (!value) return "";
+  if (value.startsWith("account:")) {
+    const rest = value.slice("account:".length);
+    const sep = rest.indexOf(":");
+    if (sep > 0) {
+      const accId = rest.slice(0, sep);
+      const model = rest.slice(sep + 1);
+      const acc = accounts?.find((a) => a.name === accId);
+      return `${acc?.name ?? accId} · ${model}`;
+    }
+  }
+  return value;
+}
+
 export async function fetchAiAccounts(): Promise<AiAccount[]> {
   if (isDemoMode()) return demoStore.getState().aiAccounts;
   const body = await requestWithFallback<{ items?: unknown[]; accounts?: unknown[] } | unknown[]>(
@@ -1448,6 +1494,28 @@ export async function fetchAiAccounts(): Promise<AiAccount[]> {
   );
   const rawList = Array.isArray(body) ? body : (body.items ?? body.accounts ?? []);
   return rawList.map(normalizeAiAccount);
+}
+
+export function useAiAccounts(enabled = true): {
+  accounts: AiAccount[];
+  modelOptions: AiModelOption[];
+  isPending: boolean;
+} {
+  const demo = isDemoMode();
+  const demoSnap = useDemoSnapshot();
+  const q = useQuery({
+    queryKey: ["agt", "ai-accounts"],
+    queryFn: fetchAiAccounts,
+    enabled: enabled && !demo,
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+  });
+  const accounts = enabled ? (demo ? demoSnap.aiAccounts : (q.data ?? [])) : [];
+  return {
+    accounts,
+    modelOptions: buildAiModelOptions(accounts),
+    isPending: enabled && !demo && q.isPending,
+  };
 }
 
 export async function createAiAccount(input: AiAccountInput): Promise<AiAccount> {

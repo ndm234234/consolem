@@ -5,6 +5,8 @@ import { useT } from "../../../core/i18n/I18n";
 import { Confirm } from "../../../ui/Confirm";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Icon } from "../../../ui/Icon";
+import { formatAiModelLabel, useAiAccounts } from "../agt/api";
+import type { AiAccount } from "../agt/types";
 import type { StepContext } from "../editor/context";
 import { GroupedSelect } from "../editor/GroupedSelect";
 import { StepFields } from "../editor/StepFields";
@@ -15,23 +17,33 @@ import { IconButton, NumberInput } from "../parts";
 import { useReference } from "../queries";
 import { CallFields } from "./CallFields";
 import {
+  applyResumeSelection,
+  asExtendedRunWork,
+  asParallel,
+  asRuleStep,
   canRepeat,
   changeTask,
+  collectRunWorkIndex,
+  findStepById,
   intoLoop,
   isEndless,
   isJump,
   isLoop,
   isNotChosen,
+  isParallel,
   isTask,
   loopBeside,
   newLoop,
+  newParallel,
   NOT_CHOSEN,
   OUTCOMES,
   outOfLoop,
+  priorStepsFor,
   ROUNDS_MAX,
   withOutcome,
   worksIn,
   worksUnder,
+  type IndexedRunWork,
 } from "./flow";
 import { usePage } from "../view";
 import { creatable } from "./create";
@@ -43,6 +55,12 @@ interface Context extends StepContext {
   tasks: Tasks | null;
   depth?: number;
   inLoop?: boolean;
+  inParallel?: boolean;
+  /** Корневой список шагов сценария для атомарной материализации stepId и расчёта priorSteps */
+  rootSteps?: readonly RuleStep[];
+  onRootChange?: (steps: RuleStep[]) => void;
+  runWorkIndex?: readonly IndexedRunWork[];
+  aiAccounts?: readonly AiAccount[];
 }
 interface ListProps extends Context {
   steps: readonly RuleStep[];
@@ -80,12 +98,16 @@ function useDropQuestion() {
 }
 
 /** Один список, как у правил: задания, действия, ход выполнения. Задания — первыми. */
-function useItemOptions({ content, tasks, depth = 0, inLoop = false }: Context): StepOption[] {
+function useItemOptions({ content, tasks, depth = 0, inLoop = false, inParallel = false }: Context): StepOption[] {
   const t = useT();
   const deepest = useDeepest();
   const { control } = useSystem();
   // Следующий пункт и так ждёт конца прежнего. Чем кончится сценарий после «Прервать», контракт ещё не сказал
   const own = useStepOptions(content, depth).filter((o) => o.id !== "c:after" && o.id !== "c:abort");
+  if (inParallel) {
+    // Внутри parallel держим только параллельные задания runWork (без вложенных parallel и loop)
+    return control("runWork") ? taskOptions(tasks?.values() ?? [], t("rules.work.tasks")) : [];
+  }
   const flow = t("rules.ctl");
   const jumps = JUMPS.filter(control).map((jump): StepOption => ({
     id: `c:${jump}`,
@@ -100,11 +122,19 @@ function useItemOptions({ content, tasks, depth = 0, inLoop = false }: Context):
     alias: t("rules.work.loopFind"),
     make: () => newLoop(),
   };
+  const parallel: StepOption = {
+    id: "c:parallel",
+    label: t("rules.work.parallel"),
+    group: flow,
+    alias: t("rules.work.parallelFind"),
+    make: () => asRuleStep(newParallel()),
+  };
   return [
     ...(control("runWork") ? taskOptions(tasks?.values() ?? [], t("rules.work.tasks")) : []),
     ...own.map((o): StepOption => ({ ...o, make: () => withoutEvent(o.make(), t("rules.work.ask")) })),
     // Повтора внутри повтора не бывает: запуск называет один раунд
     ...(control("loop") && !inLoop && depth < deepest ? [loop] : []),
+    ...(control("parallel") && depth < deepest ? [parallel] : []),
     ...(inLoop ? jumps : []),
   ];
 }
@@ -116,11 +146,29 @@ function withoutEvent(s: RuleStep | null, text: string): RuleStep | null {
 
 /** Задания и действия по порядку: строка на каждое, под ней — только те исходы, которые настроили. */
 export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListProps) {
-  const { tasks, words, depth = 0, inLoop = false } = ctx;
+  const { tasks, words, depth = 0, inLoop = false, inParallel = false } = ctx;
   const t = useT();
   const { open } = usePage();
   const deepest = useDeepest();
-  const options = useItemOptions(ctx);
+  const rootSteps = ctx.rootSteps ?? steps;
+  const onRootChange = ctx.onRootChange ?? onChange;
+  const { accounts: fetchedAiAccounts } = useAiAccounts(ctx.aiAccounts === undefined);
+  const aiAccounts = ctx.aiAccounts ?? fetchedAiAccounts;
+  const computedIndex =
+    ctx.runWorkIndex ??
+    collectRunWorkIndex(
+      rootSteps,
+      (s) => tasks?.get(s.kind)?.name ?? words.units.get(s.kind)?.name ?? s.kind,
+      (b) => t(`rules.branch.letter.${b}`),
+    );
+  const sharedCtx: Context = {
+    ...ctx,
+    rootSteps,
+    onRootChange,
+    runWorkIndex: computedIndex,
+    aiAccounts,
+  };
+  const options = useItemOptions(sharedCtx);
   const [creating, setCreating] = useState(false);
   const system = useSystem();
   const canCreate = system.control("runWork") && creatable(system, "task").length > 0;
@@ -175,6 +223,12 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
         const num = `${prefix}${i + 1}`;
         const set = (next: RuleStep) => put(i, next);
         const task = isTask(step) ? tasks?.get(step.kind) : undefined;
+        const parallel = asParallel(step);
+        const extTask = isTask(step) ? asExtendedRunWork(step) : undefined;
+        const priorSteps = isTask(step) ? priorStepsFor(computedIndex, step) : [];
+        const resumedTarget = extTask?.resumeFromStep
+          ? (findStepById(computedIndex, extTask.resumeFromStep)?.label ?? extTask.resumeFromStep)
+          : undefined;
         const id = optionId(step);
         const hasOn = isTask(step) && Object.keys(step.on ?? {}).length > 0;
         const outcomes = isTask(step) && (opened.includes(step) || hasOn);
@@ -193,6 +247,12 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
                     onChange={(maxRounds) => set({ ...step, maxRounds })}
                   />{" "}
                   {t("rules.work.roundsAfter", { n: step.maxRounds })}
+                </div>
+              ) : parallel ? (
+                <div className="wk-loop agt-parallel-head">
+                  <Icon name="network" />
+                  <span>{t("rules.ctl.parallel")}</span>
+                  <span className="wk-badge">{t("agt.work.parallelBranches", { n: parallel.steps.length })}</span>
                 </div>
               ) : (
                 <div className="rl-f wk-kind">
@@ -221,10 +281,35 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
                   )}
                 </div>
               )}
-              {isTask(step) && task && <CallFields key={id} step={step} task={task} onChange={set} />}
-              {!isTask(step) && !isLoop(step) && !isJump(step) && (
+              {resumedTarget && (
+                <span className="wk-badge agt-step-badge agt-step-badge-resume" title={t("agt.work.resumeFromStep")}>
+                  ↩ {t("agt.work.resumeBadge", { step: resumedTarget })}
+                </span>
+              )}
+              {!resumedTarget && extTask?.aiModel && (
+                <span
+                  className="wk-badge agt-step-badge agt-step-badge-model"
+                  title={`${t("agt.work.aiModel")}: ${formatAiModelLabel(extTask.aiModel, aiAccounts)}`}
+                >
+                  {formatAiModelLabel(extTask.aiModel, aiAccounts)}
+                </span>
+              )}
+              {isTask(step) && task && (
+                <CallFields
+                  key={id}
+                  step={step}
+                  task={task}
+                  priorSteps={priorSteps}
+                  aiAccounts={aiAccounts}
+                  onSelectResume={(selectedId) =>
+                    onRootChange(applyResumeSelection(rootSteps, step, selectedId, priorSteps))
+                  }
+                  onChange={set}
+                />
+              )}
+              {!isTask(step) && !isLoop(step) && !isParallel(step) && !isJump(step) && (
                 <StepFields
-                  {...ctx}
+                  {...sharedCtx}
                   step={step}
                   onChange={set}
                   onAdd={(next) => onChange(steps.toSpliced(i + 1, 0, next))}
@@ -265,7 +350,7 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
                   {t("agt.work.resetOutcomes")}
                 </button>
               )}
-              {system.control("loop") && !inLoop && canRepeat(step, depth, deepest) && (
+              {system.control("loop") && !inLoop && !inParallel && canRepeat(step, depth, deepest) && (
                 <button
                   type="button"
                   className="lk lk-act"
@@ -316,7 +401,7 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
             </Row>
             <Inner
               key={id}
-              {...ctx}
+              {...sharedCtx}
               step={step}
               num={num}
               outcomes={outcomes}
@@ -362,11 +447,27 @@ interface InnerProps extends Context {
   onChange: (step: RuleStep) => void;
   onOut: (i: number) => void;
 }
-/** Что вложено в пункт: исходы задания, раунды повтора, «да» и «нет». */
+/** Что вложено в пункт: исходы задания, раунды повтора, параллельный блок, «да» и «нет». */
 function Inner({ step, num, outcomes, onChange, onOut, ...ctx }: InnerProps) {
   const t = useT();
   const { depth = 0, checks } = ctx;
   if (isTask(step)) return outcomes && <Outcomes {...ctx} step={step} num={num} onChange={onChange} />;
+  const parallel = asParallel(step);
+  if (parallel) {
+    return (
+      <div className="rl-br wk-body" role="group" aria-label={t("rules.branch.parallel.steps")}>
+        <div className="rl-brh">{t("rules.branch.parallel.steps")}</div>
+        <FlowList
+          {...ctx}
+          steps={parallel.steps}
+          prefix={`${num}.`}
+          depth={depth + 1}
+          inParallel
+          onChange={(list) => onChange(asRuleStep({ control: "parallel", steps: list }))}
+        />
+      </div>
+    );
+  }
   if (isLoop(step)) {
     const { onExhausted, ...loop } = step;
     return (

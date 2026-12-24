@@ -17,7 +17,7 @@ import {
 import { DEPTH_MAX, hasBranches, isControl, isUnitStep } from "../model";
 import { useReference, useRoles } from "../queries";
 import { STEP_GROUPS, STEPS } from "../stepTable";
-import { isTask } from "../work/flow";
+import { asExtendedRunWork, isTask } from "../work/flow";
 import { runsTasks } from "../work/runs";
 import { runTask, useTasks, type Task } from "../work/tasks";
 import type { RuleWords } from "../words";
@@ -76,7 +76,7 @@ export const taskOptions = (
   }));
 
 /** Ход сценария: его список добавляет эти пункты сам (work/). Задания для правила — ниже, taskOptions */
-const SCENARIO: readonly string[] = ["runWork", "loop", "continue", "break"];
+const SCENARIO: readonly string[] = ["runWork", "loop", "parallel", "continue", "break"];
 const KNOWN = Object.keys(STEPS);
 const keyOf = (o: StepOption) => o.id.slice(2);
 /** Место пункта в списке: известные — в порядке консоли, потом команды видов */
@@ -181,12 +181,20 @@ export const keepTarget = (
   step: RuleStep,
   words: RuleWords,
   kinds: readonly string[] = [],
-): RuleStep =>
-  isUnitStep(made) && isUnitStep(step) && words.suits(step.target, kinds)
-    ? { ...made, target: step.target }
-    : isTask(made) && isTask(step) && step.timeoutSec !== undefined
-      ? { ...made, timeoutSec: step.timeoutSec }
-      : made;
+): RuleStep => {
+  if (isUnitStep(made) && isUnitStep(step) && words.suits(step.target, kinds)) return { ...made, target: step.target };
+  if (isTask(made) && isTask(step)) {
+    const prev = asExtendedRunWork(step);
+    return {
+      ...made,
+      ...(step.timeoutSec !== undefined && { timeoutSec: step.timeoutSec }),
+      ...(prev.stepId && { stepId: prev.stepId }),
+      ...(prev.aiModel && { aiModel: prev.aiModel }),
+      ...(prev.resumeFromStep && { resumeFromStep: prev.resumeFromStep }),
+    };
+  }
+  return made;
+};
 
 interface Props {
   label: string;

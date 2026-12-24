@@ -666,5 +666,20 @@
   "agt.mail.oauthNetError": "Нет связи с сервером (повторите вход).",
   "agt.cli.finishedCanResume": "Сессия завершена — можно продолжить.",
   "agt.term.expand": "Развернуть",
-  "agt.term.collapse": "Свернуть"
+  "agt.term.collapse": "Свернуть",
+  "rules.ctl.parallel": "Параллельно",
+  "rules.ctl.parallelText": "Параллельно ({n, plural, one {# ветка} few {# ветки} many {# веток} other {# веток}})",
+  "rules.branch.parallel.steps": "Выполняются параллельно",
+  "rules.work.parallel": "Параллельно",
+  "rules.work.parallelFind": "параллельно|одновременно|ветки|веер|fanout",
+  "rules.bad.parallelEmpty": "Внутри параллельного блока нет заданий",
+  "rules.bad.parallelNested": "Параллельный блок нельзя вкладывать в другой параллельный блок",
+  "rules.bad.loopInParallel": "Повтор нельзя вкладывать в параллельный блок",
+  "agt.work.parallelBranches": "{n, plural, one {# ветка} few {# ветки} many {# веток} other {# веток}}",
+  "agt.work.aiModel": "Модель ИИ",
+  "agt.work.aiModelDefault": "По настройке задания",
+  "agt.work.aiModelFromResumed": "Используется модель продолжаемого шага",
+  "agt.work.resumeFromStep": "Продолжить сессию шага",
+  "agt.work.resumeNewSession": "Новая сессия",
+  "agt.work.resumeBadge": "Продолжить: {step}"
 }

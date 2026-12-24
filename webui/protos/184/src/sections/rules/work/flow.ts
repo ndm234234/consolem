@@ -1,0 +1,357 @@
+import type {
+  RuleLoop,
+  RuleLoopJump,
+  RuleRunWork,
+  RuleRunWorkOn,
+  RuleStep,
+} from "../../../core/api/gen/contract.schemas";
+import { allSteps, branchesOf, hasBranches, isControl } from "../model";
+
+// ── Ход сценария (start: work, контракт 0.85.0 + parallel / resumeFromStep / aiModel) ──
+
+export type Outcome = keyof RuleRunWorkOn;
+/** Исходы задания в том порядке, в котором их показывают */
+export const OUTCOMES = ["ok", "rejected", "stagnation", "failed"] as const satisfies readonly Outcome[];
+export const ROUNDS_MAX = 32;
+
+/** Универсальный примитив параллельного выполнения шагов сценария. */
+export interface ParallelStep {
+  control: "parallel";
+  steps: RuleStep[];
+}
+
+/** Расширенные поля шага runWork (до регенерации contract.schemas). */
+export interface ExtendedRunWork extends RuleRunWork {
+  stepId?: string;
+  resumeFromStep?: string;
+  aiModel?: string;
+}
+
+export type ScenarioStep = RuleStep | ParallelStep;
+
+export const asRuleStep = (s: ParallelStep | ExtendedRunWork): RuleStep => s as unknown as RuleStep;
+export const asExtendedRunWork = (s: RuleRunWork): ExtendedRunWork => s;
+
+export const isTask = (s: ScenarioStep): s is RuleRunWork =>
+  "control" in s && (s as { control: string }).control === "runWork";
+export const isLoop = (s: ScenarioStep): s is RuleLoop =>
+  "control" in s && (s as { control: string }).control === "loop";
+export const isParallel = (s: ScenarioStep): s is ParallelStep =>
+  "control" in s && (s as { control: string }).control === "parallel";
+export const asParallel = (s: ScenarioStep): ParallelStep | null => (isParallel(s) ? s : null);
+export const isJump = (s: ScenarioStep): s is RuleLoopJump =>
+  "control" in s &&
+  ((s as { control: string }).control === "continue" || (s as { control: string }).control === "break");
+
+/**
+ * Ветка, в которой ещё не выбрали, что выполнить. Пустой список значит «продолжить сценарий», а это — «не готово»:
+ * задание без имени система не примет, и проверка не даст его применить.
+ */
+export const NOT_CHOSEN: RuleRunWork = { control: "runWork", kind: "" };
+export const isNotChosen = (s: ScenarioStep) => isTask(s) && s.kind === "";
+export const hasNotChosen = (steps: readonly RuleStep[]) => allSteps(steps).some(isNotChosen);
+
+const inside = (s: ScenarioStep): RuleStep[] => {
+  const parallel = asParallel(s);
+  if (parallel) return parallel.steps;
+  return branchesOf(s as RuleStep).flatMap(([, list]) => list);
+};
+/** Сколько заданий и действий пропадёт вместе с этими пунктами; повтор, параллельный блок и переходы не в счёт */
+export const worksIn = (steps: readonly ScenarioStep[]): number =>
+  allSteps(steps as readonly RuleStep[]).filter((s) => !isLoop(s) && !isParallel(s) && !isJump(s) && !isNotChosen(s))
+    .length;
+export const worksUnder = (s: ScenarioStep): number => worksIn(inside(s));
+
+/** Сколько уровней веток под пунктом */
+const levelsOf = (s: ScenarioStep): number => {
+  const parallel = asParallel(s);
+  const branches: [string, RuleStep[]][] = parallel ? [["steps", parallel.steps]] : branchesOf(s as RuleStep);
+  return Math.max(0, ...branches.map(([, list]) => (list.length ? 1 + Math.max(...list.map(levelsOf)) : 0)));
+};
+/** Можно ли повторять пункт: повтора в повторе нет, а ветки станут на уровень глубже */
+export const canRepeat = (s: ScenarioStep, depth: number, deepest: number): boolean =>
+  !isJump(s) && !allSteps([s as RuleStep]).some(isLoop) && depth + 1 + levelsOf(s) <= deepest;
+
+/** Куда «В повтор» поставит пункт: в соседний повтор, а без соседнего — в новый */
+export function loopBeside(steps: readonly RuleStep[], i: number): "above" | "below" | "new" {
+  const [above, below] = [steps[i - 1], steps[i + 1]];
+  return above && isLoop(above) ? "above" : below && isLoop(below) ? "below" : "new";
+}
+export const newLoop = (steps: RuleStep[] = []): RuleLoop => ({ control: "loop", maxRounds: 3, steps });
+export const newParallel = (steps: RuleStep[] = []): ParallelStep => ({ control: "parallel", steps });
+
+export function intoLoop(steps: readonly RuleStep[], i: number): RuleStep[] {
+  const step = steps[i];
+  if (!step) return [...steps];
+  const beside = loopBeside(steps, i);
+  const at = beside === "above" ? i - 1 : i + 1;
+  const loop = steps[at];
+  if (beside === "new" || !loop || !isLoop(loop)) return steps.with(i, newLoop([step]));
+  const body = beside === "above" ? [...loop.steps, step] : [step, ...loop.steps];
+  return steps.with(at, { ...loop, steps: body }).toSpliced(i, 1);
+}
+/**
+ * Повтор, из которого нет выхода: раунды всегда кончатся, а ветки «раунды кончились» нет — каждый запуск закончится
+ * сбоем, даже когда все задания удались. Пустой повтор ещё собирают
+ */
+export const isEndless = (s: RuleStep): boolean =>
+  isLoop(s) &&
+  s.steps.length > 0 &&
+  !s.onExhausted &&
+  !allSteps(s.steps).some((x) => isControl(x) && (x.control === "break" || x.control === "abort"));
+
+/** Вне повтора раундов нет. Ветка из одного перехода пропадает: у исхода снова то, что без ветки */
+export function withoutRounds(s: RuleStep): RuleStep {
+  const clean = (list: readonly RuleStep[]) => list.filter((x) => !isJump(x)).map(withoutRounds);
+  const parallel = asParallel(s);
+  if (parallel) return asRuleStep({ control: "parallel", steps: clean(parallel.steps) });
+  if (hasBranches(s)) return { ...s, yes: clean(s.yes), no: clean(s.no) };
+  if (!isTask(s) || !s.on) return s;
+  const { on: was, ...rest } = s;
+  const on = pickOutcomes(was, (list) => (list.length && !clean(list).length ? undefined : clean(list)));
+  return withOn(rest, on);
+}
+/** Пункт k повтора at — наружу: первый встаёт перед повтором, остальные — после. Последний забирает повтор с собой */
+export function outOfLoop(steps: readonly RuleStep[], at: number, k: number): RuleStep[] {
+  const loop = steps[at];
+  const inner = loop && isLoop(loop) ? loop.steps[k] : undefined;
+  if (!loop || !isLoop(loop) || !inner) return [...steps];
+  const out = withoutRounds(inner);
+  if (loop.steps.length === 1) return steps.with(at, out);
+  const rest = { ...loop, steps: loop.steps.toSpliced(k, 1) };
+  return steps.toSpliced(at, 1, ...(k ? [rest, out] : [out, rest]));
+}
+
+/** Веток не осталось — поля нет: пустое значит то же самое, а план показал бы правку */
+const withOn = (s: RuleRunWork, on: RuleRunWorkOn): RuleRunWork => (Object.keys(on).length ? { ...s, on } : s);
+/** Ветки исходов заново: undefined — ветки нет */
+export function pickOutcomes(
+  on: RuleRunWorkOn,
+  make: (list: RuleStep[], outcome: Outcome) => RuleStep[] | undefined,
+): RuleRunWorkOn {
+  const next: RuleRunWorkOn = {};
+  for (const o of OUTCOMES) {
+    const list = on[o] && make(on[o], o);
+    if (list) next[o] = list;
+  }
+  return next;
+}
+/** Ветка одного исхода; undefined — снять */
+export function withOutcome(s: RuleRunWork, outcome: Outcome, list: RuleStep[] | undefined): RuleRunWork {
+  const { on = {}, ...rest } = s;
+  return withOn(rest, {
+    ...pickOutcomes(on, (was, o) => (o === outcome ? undefined : was)),
+    ...(list && { [outcome]: list }),
+  });
+}
+/** Другое задание на том же месте: ветки остаются у исходов, которые у него есть. Параметры у каждого задания свои */
+export function changeTask(s: RuleRunWork, next: RuleRunWork, outcomes: readonly Outcome[] = OUTCOMES) {
+  // Срок и сценарные поля шага от параметров задания не зависят
+  const prev = asExtendedRunWork(s);
+  const kept: ExtendedRunWork = {
+    ...next,
+    ...(s.timeoutSec !== undefined && { timeoutSec: s.timeoutSec }),
+    ...(prev.stepId && { stepId: prev.stepId }),
+    ...(prev.aiModel && { aiModel: prev.aiModel }),
+    ...(prev.resumeFromStep && { resumeFromStep: prev.resumeFromStep }),
+  };
+  if (!s.on) return { step: kept, lost: 0 };
+  const on = pickOutcomes(s.on, (list, o) => (outcomes.includes(o) ? list : undefined));
+  const gone = OUTCOMES.filter((o) => !outcomes.includes(o)).flatMap((o) => s.on?.[o] ?? []);
+  return { step: withOn(kept, on), lost: worksIn(gone) };
+}
+
+// ── Индекс шагов сценария для ссылок resumeFromStep и атомарного присвоения stepId ──
+
+export interface PriorStepOption {
+  /** Стабильный идентификатор целевого шага (существующий stepId или сгенерированный step-1) */
+  stepId: string;
+  /** Уже записан ли stepId в JSON целевого шага */
+  hasStepId: boolean;
+  /** Ссылка на целевой шаг в дереве сценария */
+  targetStep: RuleRunWork;
+  /** Подпись для списка и бейджа: «1. Написание ADR» */
+  label: string;
+  /** Номер шага: «1», «2.1» */
+  num: string;
+}
+
+export interface IndexedRunWork extends PriorStepOption {
+  /** Ближайший родительский parallel-блок: его ветки идут одновременно и не могут продолжать друг друга */
+  parallelAncestor: RuleStep | null;
+}
+
+function makeUniqueStepId(num: string, used: Set<string>): string {
+  const slug = num.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "1";
+  const base = `step-${slug}`;
+  if (!used.has(base)) {
+    used.add(base);
+    return base;
+  }
+  let n = 2;
+  while (used.has(`${base}-${n}`)) n += 1;
+  const candidate = `${base}-${n}`;
+  used.add(candidate);
+  return candidate;
+}
+
+/** Проходит всё дерево шагов сценария по порядку и строит индекс всех runWork-шагов. */
+export function collectRunWorkIndex(
+  rootSteps: readonly RuleStep[],
+  nameOf: (step: RuleRunWork) => string,
+  branchLetter: (branch: "yes" | "no" | Outcome | "onExhausted") => string,
+): IndexedRunWork[] {
+  const usedIds = new Set<string>();
+  for (const s of allSteps(rootSteps)) {
+    if (isTask(s)) {
+      const id = asExtendedRunWork(s).stepId?.trim();
+      if (id) usedIds.add(id);
+    }
+  }
+  const out: IndexedRunWork[] = [];
+  const walk = (list: readonly RuleStep[], prefix: string, parallelAncestor: RuleStep | null) => {
+    list.forEach((step, i) => {
+      const num = `${prefix}${i + 1}`;
+      if (isTask(step)) {
+        if (!isNotChosen(step)) {
+          const existingId = asExtendedRunWork(step).stepId?.trim();
+          const stepId = existingId || makeUniqueStepId(num, usedIds);
+          const name = nameOf(step) || step.kind;
+          out.push({
+            stepId,
+            hasStepId: Boolean(existingId),
+            targetStep: step,
+            label: `${num}. ${name}`,
+            num,
+            parallelAncestor,
+          });
+        }
+        for (const o of OUTCOMES) {
+          const branch = step.on?.[o];
+          if (branch?.length) walk(branch, `${num}${branchLetter(o)}.`, parallelAncestor);
+        }
+        return;
+      }
+      const parallel = asParallel(step);
+      if (parallel) {
+        walk(parallel.steps, `${num}.`, step);
+        return;
+      }
+      if (isLoop(step)) {
+        walk(step.steps, `${num}.`, parallelAncestor);
+        if (step.onExhausted?.length) walk(step.onExhausted, `${num}${branchLetter("onExhausted")}.`, parallelAncestor);
+        return;
+      }
+      if (hasBranches(step)) {
+        walk(step.yes, `${num}${branchLetter("yes")}.`, parallelAncestor);
+        walk(step.no, `${num}${branchLetter("no")}.`, parallelAncestor);
+      }
+    });
+  };
+  walk(rootSteps, "", null);
+  return out;
+}
+
+/** Все более ранние шаги runWork, чью сессию может продолжить указанный шаг. */
+export function priorStepsFor(index: readonly IndexedRunWork[], current: RuleRunWork): PriorStepOption[] {
+  const pos = index.findIndex((item) => item.targetStep === current);
+  if (pos <= 0) return [];
+  const self = index[pos];
+  if (!self) return [];
+  return index
+    .slice(0, pos)
+    .filter((item) => item.parallelAncestor === null || item.parallelAncestor !== self.parallelAncestor)
+    .map(({ stepId, hasStepId, targetStep, label, num }) => ({ stepId, hasStepId, targetStep, label, num }));
+}
+
+export function findStepById(index: readonly IndexedRunWork[], stepId: string): IndexedRunWork | undefined {
+  return index.find((item) => item.stepId === stepId);
+}
+
+/** Заменяет указанные ссылки шагов по всему дереву сценария за один иммутабельный проход. */
+export function updateTreeSteps(steps: readonly RuleStep[], replacements: ReadonlyMap<RuleStep, RuleStep>): RuleStep[] {
+  const visit = (step: RuleStep): RuleStep => {
+    const replaced = replacements.get(step) ?? step;
+    const parallel = asParallel(replaced);
+    if (parallel) {
+      const inner = parallel.steps.map(visit);
+      return inner.some((x, idx) => x !== parallel.steps[idx])
+        ? asRuleStep({ control: "parallel", steps: inner })
+        : replaced;
+    }
+    if (isLoop(replaced)) {
+      const inner = replaced.steps.map(visit);
+      const ex = replaced.onExhausted?.map(visit);
+      const changed =
+        inner.some((x, idx) => x !== replaced.steps[idx]) ||
+        (ex !== undefined &&
+          replaced.onExhausted !== undefined &&
+          ex.some((x, idx) => x !== replaced.onExhausted?.[idx]));
+      if (!changed) return replaced;
+      return ex !== undefined ? { ...replaced, steps: inner, onExhausted: ex } : { ...replaced, steps: inner };
+    }
+    if (hasBranches(replaced)) {
+      const yes = replaced.yes.map(visit);
+      const no = replaced.no.map(visit);
+      const changed = yes.some((x, idx) => x !== replaced.yes[idx]) || no.some((x, idx) => x !== replaced.no[idx]);
+      return changed ? { ...replaced, yes, no } : replaced;
+    }
+    if (isTask(replaced) && replaced.on) {
+      const nextOn = pickOutcomes(replaced.on, (list) => {
+        const updated = list.map(visit);
+        return updated.some((x, idx) => x !== list[idx]) ? updated : list;
+      });
+      const changed = OUTCOMES.some((o) => nextOn[o] !== replaced.on?.[o]);
+      return changed ? withOn(replaced, nextOn) : replaced;
+    }
+    return replaced;
+  };
+  return steps.map(visit);
+}
+
+/** Обновляет aiModel на шаге runWork (пустая строка снимает поле). */
+export function applyAiModelSelection(step: RuleRunWork, aiModel: string): RuleRunWork {
+  const ext = asExtendedRunWork(step);
+  const trimmed = aiModel.trim();
+  if (trimmed) {
+    const next: ExtendedRunWork = { ...ext, aiModel: trimmed };
+    return next;
+  }
+  if (ext.aiModel === undefined) return step;
+  const next: ExtendedRunWork = { ...ext };
+  delete next.aiModel;
+  return next;
+}
+
+/**
+ * Обновляет resumeFromStep на текущем шаге и при необходимости материализует stepId на выбранном раннем шаге
+ * за одно атомарное обновление дерева шагов сценария.
+ */
+export function applyResumeSelection(
+  rootSteps: readonly RuleStep[],
+  currentStep: RuleRunWork,
+  selectedStepId: string,
+  priorSteps: readonly PriorStepOption[],
+): RuleStep[] {
+  const replacements = new Map<RuleStep, RuleStep>();
+  const trimmed = selectedStepId.trim();
+  const extCurrent = asExtendedRunWork(currentStep);
+  if (!trimmed) {
+    const nextCurrent: ExtendedRunWork = { ...extCurrent };
+    delete nextCurrent.resumeFromStep;
+    replacements.set(currentStep, nextCurrent);
+    return updateTreeSteps(rootSteps, replacements);
+  }
+  const chosen = priorSteps.find((p) => p.stepId === trimmed);
+  const nextCurrent: ExtendedRunWork = { ...extCurrent, resumeFromStep: trimmed };
+  delete nextCurrent.aiModel;
+  replacements.set(currentStep, nextCurrent);
+  if (chosen && !chosen.hasStepId) {
+    const nextTarget: ExtendedRunWork = {
+      ...asExtendedRunWork(chosen.targetStep),
+      stepId: chosen.stepId,
+    };
+    replacements.set(chosen.targetStep, nextTarget);
+  }
+  return updateTreeSteps(rootSteps, replacements);
+}

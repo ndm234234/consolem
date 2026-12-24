@@ -666,5 +666,20 @@
   "agt.mail.oauthNetError": "Cannot reach the server (please sign in again).",
   "agt.cli.finishedCanResume": "Session finished — you can resume it.",
   "agt.term.expand": "Expand",
-  "agt.term.collapse": "Collapse"
+  "agt.term.collapse": "Collapse",
+  "rules.ctl.parallel": "Parallel",
+  "rules.ctl.parallelText": "Parallel ({n, plural, one {# branch} other {# branches}})",
+  "rules.branch.parallel.steps": "Run in parallel",
+  "rules.work.parallel": "Parallel",
+  "rules.work.parallelFind": "parallel|concurrent|branches|fanout",
+  "rules.bad.parallelEmpty": "Parallel block has no tasks",
+  "rules.bad.parallelNested": "Parallel block cannot be nested inside another parallel block",
+  "rules.bad.loopInParallel": "Repeat loop cannot be placed inside a parallel block",
+  "agt.work.parallelBranches": "{n, plural, one {# branch} other {# branches}}",
+  "agt.work.aiModel": "AI model",
+  "agt.work.aiModelDefault": "Use task setting",
+  "agt.work.aiModelFromResumed": "Uses the resumed step's model",
+  "agt.work.resumeFromStep": "Resume step session",
+  "agt.work.resumeNewSession": "New session",
+  "agt.work.resumeBadge": "Resume: {step}"
 }
