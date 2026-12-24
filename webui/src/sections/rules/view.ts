@@ -35,6 +35,9 @@ type RuleDialog =
   | { type: "launch"; id: string }
   /** Задание или сценарий, у которого нет хода */
   | { type: "deleteUnit"; what: NewWorkKind; uid: string }
+  /** Новый скрипт; server — с карточки какого сервера пришли */
+  | { type: "newScript"; server?: string | undefined }
+  | { type: "deleteScript"; uid: string }
   /** Пакет одной версии */
   | { type: "deletePack"; uid: string }
   | { type: "state"; ids: readonly string[]; mode: "off" | "watch" | "work" };

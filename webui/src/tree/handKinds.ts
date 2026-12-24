@@ -11,8 +11,8 @@ const ACS = new Set(["acfa", "acfa_lock", "acfa_sensor", "acfa_fence"]);
 
 export const isHand = (system: System, kind: string) =>
   KINDS.has(kind) || ACS.has(kind) || [...PROFILES, ...MORE].some((p) => isOf(system, kind, p));
-// У этих объектов своя кнопка в карточке родителя: «Поток», «Создать поддетектор», «Добавить единицу»
-const OWN_ADD = ["vms.stream/1", "vms.subdetector/1", "vms.acs/1"];
+// У этих объектов своя кнопка в карточке родителя: «Поток», «Создать поддетектор», «Добавить единицу»; скрипты создают в «Автоматизации»
+const OWN_ADD = ["vms.stream/1", "vms.subdetector/1", "vms.acs/1", "vms.script/1"];
 /** Виды, которых консоль не знает, а система создаёт под объектом знакомого вида. */
 export const foreignUnder = (system: System, kind: string): string[] =>
   isHand(system, kind)

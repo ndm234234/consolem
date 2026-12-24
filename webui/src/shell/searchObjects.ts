@@ -6,6 +6,7 @@ import { useText } from "../core/i18n/useText";
 import { isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { useNav } from "../core/nav/nav";
+import { pagePlace } from "../core/nav/rulesPage";
 import { findUnits, unitsByIds, unitsQuery } from "../core/units/lists";
 import { unitNode } from "../core/units/queries";
 import { searchKinds, setPicked, setStatus, statusKinds, useTreeFilter } from "../tree/filter";
@@ -15,6 +16,8 @@ import { useTreeView } from "../tree/useTree";
 import { kindIcon } from "../ui/kindIcon";
 import { matches } from "../ui/pages";
 import { toast } from "../ui/toasts";
+import { planCardFor } from "./cardFor";
+import { CARDS } from "./cards";
 import { usePlaceOf } from "./usePlaceOf";
 import type { Target } from "./useSearchTargets";
 
@@ -125,7 +128,9 @@ export function useObjectTargets(q: string, open: boolean): ObjectTargets {
     sub: placeOf(u),
     icon: kindIcon(kinds.get(u.kind)?.icon ?? u.kind),
     go: () => {
-      go({ app: "hw", node: u.uid, tab: "gen" }, { link: true });
+      // У скрипта, задания и сценария своя страница — в «Автоматизации»
+      const page = system.apps.some((a) => a.id === "rules") && planCardFor(system, u, CARDS)?.rulesPage;
+      go(page ? pagePlace({ type: page, id: u.uid }) : { app: "hw", node: u.uid, tab: "gen" }, { link: true });
       // Отбор спрятал бы то, ради чего сюда шли
       if (narrowed) {
         setStatus(null);

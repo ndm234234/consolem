@@ -32,6 +32,7 @@ const ICONS: Record<string, IconName> = {
   nofolder: "folder",
   gpu: "cpu",
   plugin: "puzzle",
+  script: "file-code",
 };
 /** Рисунок по коду значка; незнакомый код — null. */
 export function kindIcon(code: string | undefined): IconName | null {

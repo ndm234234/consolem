@@ -34,13 +34,12 @@ const dropRule = async ({ id, version }: Rule): Promise<boolean> => {
     return false;
   }
 };
+type IsMade = (unit: Unit) => boolean;
 /** Ответ о создании мог потеряться: объект с этим ходом, а у задания — с этим кодом, на сервере уже есть */
-const findMade = async (kind: string, ruleId: string | undefined, code: unknown): Promise<Unit | undefined> => {
-  if (ruleId === undefined && code === undefined) return undefined;
+const findMade = async (kind: string, isMade: IsMade | undefined): Promise<Unit | undefined> => {
+  if (!isMade) return undefined;
   try {
-    return (await allUnits({ kind })).find((u) =>
-      ruleId === undefined ? u.properties["code"] === code : flowOf(u) === ruleId,
-    );
+    return (await allUnits({ kind })).find(isMade);
   } catch {
     return undefined;
   }
@@ -79,7 +78,11 @@ export function useCreateWork(label: (path: Path) => string) {
       return { why: problemText(e), lost: true };
     }
   };
-  const run = async (item: UnitCreate, content: RuleContent | null): Promise<{ id: string } | null> => {
+  const run = async (
+    item: UnitCreate,
+    content: RuleContent | null,
+    isMade?: IsMade,
+  ): Promise<{ id: string } | null> => {
     if (can("validateUnits")) {
       try {
         // Отказ по полю объекта — до записи хода
@@ -97,7 +100,9 @@ export function useCreateWork(label: (path: Path) => string) {
     if (content && !rule) return null;
     const made = await makeUnit(rule ? { ...item, properties: { ...item.properties, scenarioId: rule.id } } : item);
     if ("unit" in made) return { id: rule?.id ?? made.unit.uid };
-    const find = () => findMade(item.kind, rule?.id, item.properties["code"]);
+    const code = item.properties["code"];
+    const byCode: IsMade | undefined = code === undefined ? undefined : (u) => u.properties["code"] === code;
+    const find = () => findMade(item.kind, rule ? (u) => flowOf(u) === rule.id : (isMade ?? byCode));
     const found = made.lost ? await find() : undefined;
     if (found) return { id: rule?.id ?? found.uid };
     const clean = !rule || (await dropRule(rule));
@@ -117,10 +122,11 @@ export function useCreateWork(label: (path: Path) => string) {
       clearError();
       setErrors([]);
     },
-    /** Что открыть: правило сценария или задание. null — не создано, причину сказали */
-    run: async (item: UnitCreate, content: RuleContent | null) => {
+    /** Что открыть: правило сценария или задание. null — не создано, причину сказали. isMade — чем узнать объект без кода,
+     * когда ответ о создании потерялся */
+    run: async (item: UnitCreate, content: RuleContent | null, isMade?: IsMade) => {
       try {
-        return await run(item, content);
+        return await run(item, content, isMade);
       } finally {
         await Promise.all(["rules", "units"].map((key) => client.invalidateQueries({ queryKey: [key] })));
       }

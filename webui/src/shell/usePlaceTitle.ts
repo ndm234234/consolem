@@ -35,6 +35,8 @@ const RULES: Readonly<Record<string, MessageKey>> = {
   new: "rules.new",
   tasks: "rules.work.tasks",
   task: "rules.work.tasks",
+  scripts: "script.title",
+  script: "script.title",
   scenario: "rules.group.work",
 };
 

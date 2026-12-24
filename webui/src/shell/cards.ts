@@ -10,6 +10,7 @@ import { workCards } from "../cards/core.work";
 import { archiveCard } from "../cards/vms.archive";
 import { OptionPlanNote, optionPlanLines } from "../sections/options";
 import { cameraCard } from "../cards/vms.camera";
+import { scriptCard } from "../cards/vms.script";
 import { streamCard } from "../cards/vms.camera/streams/plan";
 import { detectorCard, subdetectorCard } from "../cards/vms.detector";
 import { edgeCard } from "../cards/vms.edge";
@@ -30,6 +31,7 @@ export const CARDS: readonly ProfileCard[] = [
   // Опции домена правит раздел «Опции»: его слова — и в плане карточки
   { ...domainCard, planLines: optionPlanLines, PlanNote: OptionPlanNote },
   folderCard,
+  scriptCard,
   serverCard,
   recorderCard,
   channelCard,

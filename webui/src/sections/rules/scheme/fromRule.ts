@@ -34,6 +34,7 @@ const ACTION_ICONS: Readonly<Record<string, IconName>> = {
   http: "link",
   runrule: "circle-play",
   program: "monitor-play",
+  script: "file-code",
   detect: "scan-eye",
   scan: "search",
 };

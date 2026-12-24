@@ -7,12 +7,14 @@ import { kindsOfView, NO_KINDS, unitsQuery } from "../../core/units/lists";
 // Их показывает срез «Детекторы»
 const DETECTORS = ["recognizer.ext", "tracker.global"];
 
-/** Службы сервера: те, что на нём работают, и те, что лежат под ним. undefined — ещё не прочитаны. */
+/** Службы сервера: те, что на нём работают, и те, что лежат под ним. Скрипты — в «Автоматизации». undefined — ещё не прочитаны. */
 export function useServices({ uid }: Unit): Unit[] | undefined {
   const system = useSystem();
   const kind = kindsOfView(system, "sys");
   const working = useQuery(unitsQuery({ serverId: uid, kind })).data;
-  const under = [...system.kinds.values()].filter((k) => k.parents.includes("server")).map((k) => k.kind);
+  const under = [...system.kinds.values()]
+    .filter((k) => k.parents.includes("server") && !k.implements?.includes("vms.script/1"))
+    .map((k) => k.kind);
   const own = useQuery(unitsQuery({ parentId: uid, kind: under.join(",") || NO_KINDS })).data;
   if (!working || !own) return undefined;
   const byName = (list: Unit[]) => list.sort((a, b) => (a.name < b.name ? -1 : 1));

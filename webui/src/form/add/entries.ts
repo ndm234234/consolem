@@ -53,7 +53,9 @@ export function otherGroups(system: System, { kind }: Pick<Host, "kind">): Other
         : root &&
           group !== "service" &&
           !["core.domain/1", "vms.server/1", "core.folder/1"].some((p) => isOf(system, k.kind, p));
-    if (!fits || own.has(k.kind) || !k.capabilities?.includes("create")) return [];
+    // Скрипты создают в «Автоматизации»
+    if (!fits || own.has(k.kind) || isOf(system, k.kind, "vms.script/1") || !k.capabilities?.includes("create"))
+      return [];
     return [{ kind: k.kind, group }];
   });
   return ORDER.flatMap((id) => {

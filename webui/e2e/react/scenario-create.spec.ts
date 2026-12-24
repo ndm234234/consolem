@@ -249,8 +249,8 @@ test("меню правой кнопки создаёт объект своей 
   await expect.poll(async () => (await read<{ items: unknown[] }>(`${stand.url}/modes`)).items.length).toBe(before + 1);
 });
 
-test("система без сценариев: кнопка и меню прежние", async ({ page, openApp }) => {
-  await openApp();
+test("система без сценариев и скриптов: кнопка и меню прежние", async ({ page, openApp }) => {
+  await openApp("", "one-domain");
   await page.getByRole("tab", { name: "Автоматизация" }).click();
   await expect(page.getByRole("button", { name: "Правило", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Сценарий и другое" })).toHaveCount(0);
