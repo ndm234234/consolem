@@ -14,7 +14,7 @@ import {
   resetDocumentDemoStore,
 } from "./api";
 import { DocumentMarkdown, splitDocumentMarkdown } from "./DocumentMarkdown";
-import { DocumentViewBlock, formatCompactNumber } from "./DocumentViews";
+import { asNumeric, buildNiceScale, DocumentViewBlock, formatCompactNumber } from "./DocumentViews";
 import type { Document, DocumentTable } from "./types";
 
 const MESSAGES = agtRu as Record<string, string>;
@@ -265,8 +265,70 @@ describe("DocumentViews negative and mixed +/- charts", () => {
     const zeroCy = Number(circles[2]?.[1]);
     expect(posCy).toBeLessThan(zeroY);
     expect(negCy).toBeGreaterThan(zeroY);
-    // plot bottom = 220 - 34 = 186; точка имеет запас снизу
-    expect(negCy).toBeLessThan(180);
+    // точка ниже нуля, но не выходит за нижнюю границу плота (padTop 16 + basePlotH 190 = 206)
+    expect(negCy).toBeLessThanOrEqual(206);
     expect(zeroCy).toBeCloseTo(zeroY, 2);
+  });
+
+  test("asNumeric понимает Unicode-минус, пробелы и знаки валюты", () => {
+    expect(asNumeric("−118 551,04 $")).toBeCloseTo(-118551.04, 2);
+    expect(asNumeric("-$40 820.43")).toBeCloseTo(-40820.43, 2);
+    expect(asNumeric(-147037.81)).toBeCloseTo(-147037.81, 2);
+  });
+
+  test("buildNiceScale строит круглые деления и всегда включает 0 при смешанных +/- данных", () => {
+    const scale = buildNiceScale(-147037.81, 292064.19, 5);
+    expect(scale.low).toBeLessThanOrEqual(-147037.81);
+    expect(scale.high).toBeGreaterThanOrEqual(292064.19);
+    expect(scale.ticks).toContain(0);
+    expect(scale.ticks[0]).toBe(scale.low);
+    expect(scale.ticks[scale.ticks.length - 1]).toBe(scale.high);
+  });
+
+  test("BarChartView на 13 неделях поворачивает длинные подписи оси X и рисует 5 отрицательных столбцов", () => {
+    const weeklyTable: DocumentTable = {
+      id: "financials",
+      name: "Финансы",
+      columns: [
+        { key: "week", label: "Неделя", type: "text" },
+        { key: "revenue", label: "Выручка", type: "currency", unit: "$" },
+        { key: "profit", label: "Прибыль", type: "currency", unit: "$" },
+      ],
+      rows: [
+        { id: "w1", created_at: 1, values: { week: "21–27 сен 2026", revenue: 70299.76, profit: -40820.43 } },
+        { id: "w2", created_at: 2, values: { week: "28 сен – 04 окт 2026", revenue: 15770.75, profit: -118551.04 } },
+        { id: "w3", created_at: 3, values: { week: "05–11 окт 2026", revenue: 71732.09, profit: 30119.03 } },
+        { id: "w4", created_at: 4, values: { week: "12–18 окт 2026", revenue: 292064.19, profit: 26226.53 } },
+        { id: "w5", created_at: 5, values: { week: "19–25 окт 2026", revenue: 22629.46, profit: -43281.61 } },
+        { id: "w6", created_at: 6, values: { week: "26 окт – 01 ноя 2026", revenue: 101003.95, profit: 59641.89 } },
+        { id: "w7", created_at: 7, values: { week: "02–08 ноя 2026", revenue: 160982.22, profit: 29996.63 } },
+        { id: "w8", created_at: 8, values: { week: "09–15 ноя 2026", revenue: 92324.74, profit: -51687.08 } },
+        { id: "w9", created_at: 9, values: { week: "16–22 ноя 2026", revenue: 190936.89, profit: 72556.69 } },
+        { id: "w10", created_at: 10, values: { week: "23–29 ноя 2026", revenue: 73913.47, profit: 28729.23 } },
+        { id: "w11", created_at: 11, values: { week: "30 ноя – 06 дек 2026", revenue: 11200.59, profit: -147037.81 } },
+        { id: "w12", created_at: 12, values: { week: "07–13 дек 2026", revenue: 90362.97, profit: 64331.08 } },
+        { id: "w13", created_at: 13, values: { week: "14–20 дек 2026", revenue: 265088.26, profit: 116473.22 } },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <IntlProvider locale="ru" messages={MESSAGES}>
+        <DocumentViewBlock
+          table={weeklyTable}
+          view={{
+            id: "rev-profit-chart",
+            title: "Выручка и прибыль по неделям",
+            table_id: "financials",
+            kind: "bar",
+            x_column: "week",
+            y_columns: ["revenue", "profit"],
+          }}
+        />
+      </IntlProvider>,
+    );
+    expect(html).toContain('data-zero-line="true"');
+    expect(html).toContain(">0</text>");
+    expect(html).toContain('transform="rotate(-35 ');
+    const negRects = [...html.matchAll(/data-negative="true"/g)];
+    expect(negRects).toHaveLength(5);
   });
 });

@@ -21,11 +21,19 @@ const SERIES_COLORS = [
   "#0891b2",
 ];
 
-function asNumeric(v: DocumentCellValue | undefined): number | null {
+export function asNumeric(v: DocumentCellValue | undefined): number | null {
   if (typeof v === "number" && Number.isFinite(v)) return v;
   if (typeof v === "string" && v.trim() !== "") {
-    const n = Number(v.replace(/\s+/g, "").replace(",", "."));
-    if (Number.isFinite(n)) return n;
+    const normalized = v
+      .trim()
+      .replace(/[\u2212\u2013\u2014]/g, "-")
+      .replace(/[\s\u00a0]+/g, "")
+      .replace(/[$€£₽¥%]/g, "")
+      .replace(",", ".");
+    if (normalized !== "" && normalized !== "-") {
+      const n = Number(normalized);
+      if (Number.isFinite(n)) return n;
+    }
   }
   return null;
 }
@@ -208,6 +216,73 @@ function resolveChartAxes(table: DocumentTable, view: DocumentView) {
   return { xCol, yCols };
 }
 
+export interface NiceScale {
+  low: number;
+  high: number;
+  ticks: number[];
+}
+
+function niceStep(roughStep: number): number {
+  if (!Number.isFinite(roughStep) || roughStep <= 0) return 1;
+  const pow = 10 ** Math.floor(Math.log10(roughStep));
+  const norm = roughStep / pow;
+  if (norm <= 1) return pow;
+  if (norm <= 2) return 2 * pow;
+  if (norm <= 2.5) return 2.5 * pow;
+  if (norm <= 5) return 5 * pow;
+  return 10 * pow;
+}
+
+export function buildNiceScale(minVal: number, maxVal: number, targetSteps = 5): NiceScale {
+  const baseLow = Math.min(0, minVal);
+  const baseHigh = Math.max(0, maxVal);
+  const rawRange = baseHigh - baseLow;
+  if (rawRange <= 0) {
+    return { low: 0, high: 1, ticks: [0, 0.5, 1] };
+  }
+  const step = niceStep(rawRange / Math.max(2, targetSteps));
+  const low = baseLow < 0 ? Math.floor((baseLow - step * 0.05) / step) * step : 0;
+  const high = baseHigh > 0 ? Math.ceil((baseHigh + step * 0.05) / step) * step : 0;
+  const ticks: number[] = [];
+  const count = Math.max(1, Math.round((high - low) / step));
+  for (let i = 0; i <= count; i += 1) {
+    const val = low + i * step;
+    ticks.push(Math.abs(val) < step * 1e-6 ? 0 : Number(val.toPrecision(10)));
+  }
+  return { low, high, ticks };
+}
+
+interface XAxisLayout {
+  rotate: boolean;
+  maxChars: number;
+  labelStep: number;
+  padBottom: number;
+  height: number;
+}
+
+function computeXAxisLayout(labels: readonly string[], plotW: number, basePlotH: number, padTop: number): XAxisLayout {
+  const count = Math.max(1, labels.length);
+  const slotW = plotW / count;
+  const longest = labels.reduce((m, s) => Math.max(m, s.length), 0);
+  const estHorizontalW = Math.min(longest, 14) * 6.6;
+  const rotate = count > 1 && estHorizontalW > slotW - 6;
+  const maxChars = rotate ? 18 : 14;
+  const minSlot = rotate ? 24 : 44;
+  const labelStep = slotW < minSlot ? Math.ceil(minSlot / Math.max(1, slotW)) : 1;
+  const padBottom = rotate ? 74 : 32;
+  return {
+    rotate,
+    maxChars,
+    labelStep,
+    padBottom,
+    height: padTop + basePlotH + padBottom,
+  };
+}
+
+function truncateLabel(raw: string, maxChars: number): string {
+  return raw.length > maxChars ? `${raw.slice(0, Math.max(1, maxChars - 1))}…` : raw;
+}
+
 function BarChartView({
   table,
   view,
@@ -232,29 +307,29 @@ function BarChartView({
       if (n > maxVal) maxVal = n;
     }
   }
-  const rawRange = maxVal - minVal;
-  const pad = rawRange > 0 ? rawRange * 0.12 : 1;
-  const low = minVal < 0 ? minVal - pad : 0;
-  const high = maxVal > 0 ? maxVal + pad : minVal < 0 ? 0 : 1;
+  const { low, high, ticks } = buildNiceScale(minVal, maxVal, 5);
   const span = high - low || 1;
 
-  const width = 640;
-  const height = 230;
-  const padStart = low < 0 ? 64 : 58;
-  const padEnd = 16;
-  const padTop = 14;
-  const padBottom = 34;
+  const width = 760;
+  const padStart = low < 0 ? 68 : 60;
+  const padEnd = 18;
+  const padTop = 16;
+  const basePlotH = 196;
   const plotW = width - padStart - padEnd;
+  const xLabels = rows.map((row, ri) => String(row.values[xCol.key] ?? ri + 1));
+  const xLayout = computeXAxisLayout(xLabels, plotW, basePlotH, padTop);
+  const { height, padBottom, rotate, maxChars, labelStep } = xLayout;
   const plotH = height - padTop - padBottom;
-  const yAt = (v: number) => padTop + plotH - ((v - low) / span) * plotH;
+  const plotBottom = padTop + plotH;
+  const yAt = (v: number) => plotBottom - ((v - low) / span) * plotH;
   const zeroY = yAt(0);
 
-  const ticks = [0, 0.25, 0.5, 0.75, 1];
   const groupW = plotW / rows.length;
   const innerPad = Math.min(18, groupW * 0.16);
   const usableGroupW = Math.max(12, groupW - innerPad * 2);
-  const barGap = 4;
+  const barGap = rows.length > 10 ? 3 : 4;
   const barW = Math.max(6, (usableGroupW - barGap * (yCols.length - 1)) / yCols.length);
+  const hasNegative = minVal < 0;
 
   return (
     <div className="dash-chart-wrap">
@@ -265,12 +340,22 @@ function BarChartView({
         aria-label={view.title}
         preserveAspectRatio="xMidYMid meet"
       >
-        {ticks.map((frac) => {
-          const y = padTop + plotH * (1 - frac);
-          const val = low + span * frac;
+        {ticks.map((val) => {
+          const y = yAt(val);
+          const isZero = val === 0;
           return (
-            <g key={frac}>
-              <line x1={padStart} x2={width - padEnd} y1={y} y2={y} stroke="var(--ln)" strokeDasharray="3 3" />
+            <g key={val}>
+              <line
+                x1={padStart}
+                x2={width - padEnd}
+                y1={y}
+                y2={y}
+                stroke={isZero ? "var(--tx)" : "var(--ln)"}
+                opacity={isZero ? 0.45 : 1}
+                strokeWidth={isZero ? 1.4 : 1}
+                strokeDasharray={isZero ? undefined : "3 3"}
+                {...(isZero ? { "data-zero-line": "true" } : {})}
+              />
               <text x={padStart - 8} y={y + 4} textAnchor="end" className="dash-svg-label">
                 {formatCompactNumber(val)}
               </text>
@@ -278,21 +363,25 @@ function BarChartView({
           );
         })}
 
-        <line
-          x1={padStart}
-          x2={width - padEnd}
-          y1={zeroY}
-          y2={zeroY}
-          stroke="var(--mu)"
-          opacity={0.55}
-          strokeWidth={1.2}
-          data-zero-line="true"
-        />
+        {!ticks.includes(0) && (
+          <line
+            x1={padStart}
+            x2={width - padEnd}
+            y1={zeroY}
+            y2={zeroY}
+            stroke="var(--tx)"
+            opacity={0.45}
+            strokeWidth={1.4}
+            data-zero-line="true"
+          />
+        )}
 
         {rows.map((row, ri) => {
-          const xLabel = String(row.values[xCol.key] ?? ri + 1);
+          const xLabel = xLabels[ri] ?? String(ri + 1);
           const groupX = padStart + ri * groupW + innerPad;
           const labelX = padStart + ri * groupW + groupW / 2;
+          const showLabel = ri % labelStep === 0 || ri === rows.length - 1;
+          const displayLabel = truncateLabel(xLabel, maxChars);
           return (
             <g key={row.id}>
               {yCols.map((col, si) => {
@@ -300,9 +389,10 @@ function BarChartView({
                 if (num === 0) return null;
                 const rawY = yAt(num);
                 const y = num > 0 ? rawY : zeroY;
-                const h = Math.max(1, num > 0 ? zeroY - rawY : rawY - zeroY);
+                const h = Math.max(2, num > 0 ? zeroY - rawY : rawY - zeroY);
                 const x = groupX + si * (barW + barGap);
-                const color = SERIES_COLORS[si % SERIES_COLORS.length];
+                const seriesColor = SERIES_COLORS[si % SERIES_COLORS.length];
+                const color = num < 0 && yCols.length <= 2 ? "var(--one-danger, #dc2626)" : seriesColor;
                 const formatted = formatCellValue(
                   row.values[col.key],
                   col,
@@ -311,14 +401,39 @@ function BarChartView({
                   t("agt.common.none"),
                 );
                 return (
-                  <rect key={col.key} x={x} y={y} width={barW} height={h} rx={3} fill={color} opacity={0.9}>
+                  <rect
+                    key={col.key}
+                    x={x}
+                    y={y}
+                    width={barW}
+                    height={h}
+                    rx={3}
+                    fill={color}
+                    opacity={0.92}
+                    data-negative={num < 0 ? "true" : undefined}
+                  >
                     <title>{`${xLabel} · ${col.label}: ${formatted}`}</title>
                   </rect>
                 );
               })}
-              <text x={labelX} y={height - 10} textAnchor="middle" className="dash-svg-label">
-                {xLabel.length > 14 ? `${xLabel.slice(0, 13)}…` : xLabel}
-              </text>
+              {showLabel &&
+                (rotate ? (
+                  <text
+                    x={labelX}
+                    y={plotBottom + 12}
+                    textAnchor="end"
+                    transform={`rotate(-35 ${labelX.toFixed(1)} ${(plotBottom + 12).toFixed(1)})`}
+                    className="dash-svg-label"
+                  >
+                    <title>{xLabel}</title>
+                    {displayLabel}
+                  </text>
+                ) : (
+                  <text x={labelX} y={plotBottom + 18} textAnchor="middle" className="dash-svg-label">
+                    <title>{xLabel}</title>
+                    {displayLabel}
+                  </text>
+                ))}
             </g>
           );
         })}
@@ -331,6 +446,12 @@ function BarChartView({
             <span>{col.unit ? `${col.label} (${col.unit})` : col.label}</span>
           </span>
         ))}
+        {hasNegative && yCols.length <= 2 && (
+          <span className="dash-legend-item">
+            <span className="dash-legend-dot" style={{ background: "var(--one-danger, #dc2626)" }} />
+            <span>&lt; 0</span>
+          </span>
+        )}
       </div>
     </div>
   );
@@ -366,26 +487,23 @@ function LineChartView({
     minVal = 0;
     maxVal = 1;
   }
-  const baseLow = Math.min(0, minVal);
-  const baseHigh = Math.max(0, maxVal);
-  const rawRange = baseHigh - baseLow;
-  const pad = rawRange > 0 ? rawRange * 0.12 : 1;
-  const low = minVal < 0 ? minVal - pad : 0;
-  const high = maxVal > 0 ? maxVal + pad : minVal < 0 ? 0 : 1;
+  const { low, high, ticks } = buildNiceScale(minVal, maxVal, 5);
   const span = high - low || 1;
 
-  const width = 640;
-  const height = 220;
-  const padStart = low < 0 ? 64 : 54;
+  const width = 760;
+  const padStart = low < 0 ? 68 : 60;
   const padEnd = 20;
   const padTop = 16;
-  const padBottom = 34;
+  const basePlotH = 190;
   const plotW = width - padStart - padEnd;
+  const xLabels = rows.map((row, ri) => String(row.values[xCol.key] ?? ri + 1));
+  const xLayout = computeXAxisLayout(xLabels, plotW, basePlotH, padTop);
+  const { height, padBottom, rotate, maxChars, labelStep } = xLayout;
   const plotH = height - padTop - padBottom;
-  const ticks = [0, 0.25, 0.5, 0.75, 1];
+  const plotBottom = padTop + plotH;
   const xAt = (idx: number) =>
     rows.length === 1 ? padStart + plotW / 2 : padStart + (idx / (rows.length - 1)) * plotW;
-  const yAt = (v: number) => padTop + plotH - ((v - low) / span) * plotH;
+  const yAt = (v: number) => plotBottom - ((v - low) / span) * plotH;
   const zeroY = yAt(0);
 
   return (
@@ -397,18 +515,21 @@ function LineChartView({
         aria-label={view.title}
         preserveAspectRatio="xMidYMid meet"
       >
-        {ticks.map((frac) => {
-          const y = padTop + plotH * (1 - frac);
-          const val = low + span * frac;
+        {ticks.map((val) => {
+          const y = yAt(val);
+          const isZero = val === 0;
           return (
-            <g key={frac}>
+            <g key={val}>
               <line
                 x1={padStart}
                 x2={width - padEnd}
                 y1={y}
                 y2={y}
-                stroke="var(--ln)"
-                strokeDasharray={low < 0 || frac !== 0 ? "3 3" : undefined}
+                stroke={isZero ? "var(--tx)" : "var(--ln)"}
+                opacity={isZero ? 0.45 : 1}
+                strokeWidth={isZero ? 1.4 : 1}
+                strokeDasharray={isZero ? undefined : "3 3"}
+                {...(isZero ? { "data-zero-line": "true" } : {})}
               />
               <text x={padStart - 8} y={y + 4} textAnchor="end" className="dash-svg-label">
                 {formatCompactNumber(val)}
@@ -417,15 +538,15 @@ function LineChartView({
           );
         })}
 
-        {low < 0 && high > 0 && (
+        {low < 0 && high > 0 && !ticks.includes(0) && (
           <line
             x1={padStart}
             x2={width - padEnd}
             y1={zeroY}
             y2={zeroY}
-            stroke="var(--mu)"
-            opacity={0.55}
-            strokeWidth={1.2}
+            stroke="var(--tx)"
+            opacity={0.45}
+            strokeWidth={1.4}
             data-zero-line="true"
           />
         )}
@@ -464,10 +585,27 @@ function LineChartView({
         })}
 
         {rows.map((row, ri) => {
-          const xLabel = String(row.values[xCol.key] ?? ri + 1);
-          return (
-            <text key={row.id} x={xAt(ri)} y={height - 10} textAnchor="middle" className="dash-svg-label">
-              {xLabel.length > 14 ? `${xLabel.slice(0, 13)}…` : xLabel}
+          const showLabel = ri % labelStep === 0 || ri === rows.length - 1;
+          if (!showLabel) return null;
+          const xLabel = xLabels[ri] ?? String(ri + 1);
+          const lx = xAt(ri);
+          const displayLabel = truncateLabel(xLabel, maxChars);
+          return rotate ? (
+            <text
+              key={row.id}
+              x={lx}
+              y={plotBottom + 12}
+              textAnchor="end"
+              transform={`rotate(-35 ${lx.toFixed(1)} ${(plotBottom + 12).toFixed(1)})`}
+              className="dash-svg-label"
+            >
+              <title>{xLabel}</title>
+              {displayLabel}
+            </text>
+          ) : (
+            <text key={row.id} x={lx} y={plotBottom + 18} textAnchor="middle" className="dash-svg-label">
+              <title>{xLabel}</title>
+              {displayLabel}
             </text>
           );
         })}
