@@ -169,13 +169,15 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
 export const optionId = (s: RuleStep) =>
   isControl(s)
     ? s.control === "runWork"
-      ? `w:${s.kind}`
+      ? asExtendedRunWork(s).resumeFromStep
+        ? `r:${asExtendedRunWork(s).resumeFromStep}`
+        : `w:${s.kind}`
       : `c:${s.control}`
     : isUnitStep(s)
       ? `u:${s.action}`
       : `s:${systemKey(s)}`;
 
-/** Другой пункт на том же месте: устройства прежнего остаются, если подходят новому, у задания — срок */
+/** Другой пункт на том же месте: устройства прежнего остаются, если подходят новому, у задания — срок и stepId */
 export const keepTarget = (
   made: RuleStep,
   step: RuleStep,
@@ -185,12 +187,12 @@ export const keepTarget = (
   if (isUnitStep(made) && isUnitStep(step) && words.suits(step.target, kinds)) return { ...made, target: step.target };
   if (isTask(made) && isTask(step)) {
     const prev = asExtendedRunWork(step);
+    const nextExt = asExtendedRunWork(made);
     return {
       ...made,
       ...(step.timeoutSec !== undefined && { timeoutSec: step.timeoutSec }),
       ...(prev.stepId && { stepId: prev.stepId }),
-      ...(prev.aiModel && { aiModel: prev.aiModel }),
-      ...(prev.resumeFromStep && { resumeFromStep: prev.resumeFromStep }),
+      ...(prev.aiModel && !nextExt.resumeFromStep && { aiModel: prev.aiModel }),
     };
   }
   return made;

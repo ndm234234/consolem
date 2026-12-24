@@ -18,7 +18,7 @@ import {
 } from "../../../form/work/launch";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
-import { useGitAccounts, useMailAccounts } from "../agt/api";
+import { buildAiModelOptions, formatAiModelLabel, useAiAccounts, useGitAccounts, useMailAccounts } from "../agt/api";
 import { useDocumentsList } from "../documents/api";
 import { IconButton } from "../parts";
 import { LinesInput } from "./LinesInput";
@@ -136,6 +136,13 @@ function isGitReposField(f: Pick<LaunchField, "code" | "type" | "schema">): bool
   return f.code === "git_repos" && typeOf(f.schema) === "array";
 }
 
+function isAiModelField(f: Pick<LaunchField, "code" | "type" | "schema">): boolean {
+  const src = (f.schema as LiveFieldSchema)["x-ui-source"];
+  if (src === "ai_models") return typeOf(f.schema) !== "array";
+  if (src !== undefined) return false;
+  return f.code === "ai_model" && (f.type === "string" || f.type === "choice");
+}
+
 function fallbackOptionLabel(schema: FieldSchema, id: string): string {
   const fromEnum = schema["x-enum-labels"]?.[id]?.text;
   if (fromEnum) return fromEnum;
@@ -180,12 +187,19 @@ function withLiveDefault(
   return updated;
 }
 
-type ParamTypeValue = LaunchType | "files" | "mail_account" | "document" | "git_repo" | "git_repos";
+type ParamTypeValue = LaunchType | "files" | "mail_account" | "document" | "git_repo" | "git_repos" | "ai_model";
 
 function retypedParam(schema: FieldSchema, target: ParamTypeValue): FieldSchema {
-  if (target === "mail_account" || target === "document" || target === "git_repo") {
+  if (target === "mail_account" || target === "document" || target === "git_repo" || target === "ai_model") {
     const { title, description } = schema;
-    const src = target === "mail_account" ? "mail_accounts" : target === "document" ? "documents" : "git_repos";
+    const src =
+      target === "mail_account"
+        ? "mail_accounts"
+        : target === "document"
+          ? "documents"
+          : target === "git_repo"
+            ? "git_repos"
+            : "ai_models";
     const next: LiveFieldSchema = {
       type: "string",
       "x-ui-source": src,
@@ -283,7 +297,7 @@ export function LaunchEditor({ value, saved, locked = false, error, empty, hint,
     onChange(!next.length && saved === undefined ? undefined : launchSchema(value, next));
 
   const preferredIndex = fields.findIndex(
-    (f) => isMailAccountField(f) || isDocumentField(f) || isGitRepoField(f) || isGitReposField(f),
+    (f) => isMailAccountField(f) || isDocumentField(f) || isGitRepoField(f) || isGitReposField(f) || isAiModelField(f),
   );
   const fallbackIndex = preferredIndex >= 0 ? preferredIndex : fields.length > 0 ? 0 : -1;
   const foundIndex = activeId ? fields.findIndex((f) => idOf(f.code) === activeId) : -1;
@@ -458,9 +472,11 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
         ? "git_repos"
         : isGitRepoField(f)
           ? "git_repo"
-          : (f.type === "lines" || f.type === "string") && isFileParam(f.code, f.schema)
-            ? "files"
-            : (f.type ?? "");
+          : isAiModelField(f)
+            ? "ai_model"
+            : (f.type === "lines" || f.type === "string") && isFileParam(f.code, f.schema)
+              ? "files"
+              : (f.type ?? "");
   return (
     <div id={panelId} role="tabpanel" aria-labelledby={tabId} className="agt-ptab-panel" data-code={f.code}>
       <div className="agt-ptab-top">
@@ -478,7 +494,8 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
                   next === "mail_account" ||
                   next === "document" ||
                   next === "git_repo" ||
-                  next === "git_repos"
+                  next === "git_repos" ||
+                  next === "ai_model"
                 ) {
                   setSchema(retypedParam(f.schema, next));
                   return;
@@ -498,6 +515,7 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
               <option value="document">{t("agt.work.type.document")}</option>
               <option value="git_repo">{t("agt.work.type.gitRepo")}</option>
               <option value="git_repos">{t("agt.work.type.gitRepos")}</option>
+              <option value="ai_model">{t("agt.work.type.aiModel")}</option>
             </select>
           )}
         </Labeled>
@@ -509,9 +527,13 @@ function FieldPanel({ panelId, tabId, field: f, locked, onChange, onRemove }: Pa
           <IconButton icon="x" label={t("work.launch.remove", { name: f.title || f.code })} onClick={onRemove} />
         </div>
       </div>
-      {f.type === "choice" && !isMailAccountField(f) && !isDocumentField(f) && !isGitRepoField(f) && (
-        <Choices value={f.options} onChange={(options) => setSchema(withOptions(f.schema, options))} />
-      )}
+      {f.type === "choice" &&
+        !isMailAccountField(f) &&
+        !isDocumentField(f) &&
+        !isGitRepoField(f) &&
+        !isAiModelField(f) && (
+          <Choices value={f.options} onChange={(options) => setSchema(withOptions(f.schema, options))} />
+        )}
       {(f.type !== null || isGitReposField(f)) && (
         <DefaultCell
           field={f}
@@ -546,6 +568,7 @@ function DefaultCell({
   const isDocument = isDocumentField(f);
   const isGitRepo = isGitRepoField(f);
   const isGitRepos = isGitReposField(f);
+  const isAiModel = isAiModelField(f);
 
   if (isMail && (f.type === "string" || f.type === "choice")) {
     return (
@@ -601,6 +624,21 @@ function DefaultCell({
             id={id}
             value={selected}
             onChange={(next) => onChange(next.length > 0 ? next : undefined)}
+          />
+        )}
+      </Labeled>
+    );
+  }
+
+  if (isAiModel && (f.type === "string" || f.type === "choice")) {
+    return (
+      <Labeled label={t("agt.work.default")} className="wk-panel-full">
+        {(id) => (
+          <AiModelDefaultSelect
+            id={id}
+            schema={f.schema}
+            value={typeof current === "string" ? current : ""}
+            onChange={(next, liveItems) => onSchemaChange(withLiveDefault(f.schema, next, liveItems))}
           />
         )}
       </Labeled>
@@ -935,6 +973,45 @@ function GitReposDefaultSelect({
       )}
       {!isPending && repoOptions.length === 0 && (
         <small className="sub agt-default-hint">{t("agt.work.noGitAccountsHint")}</small>
+      )}
+    </>
+  );
+}
+
+function AiModelDefaultSelect({
+  id,
+  schema,
+  value,
+  onChange,
+}: {
+  id: string;
+  schema: FieldSchema;
+  value: string;
+  onChange: (value: string | undefined, liveItems: readonly { id: string; label: string }[]) => void;
+}) {
+  const t = useT();
+  const { accounts, isPending } = useAiAccounts();
+  const liveItems = buildAiModelOptions(accounts).map((opt) => ({ id: opt.value, label: opt.label }));
+  const hasSelected = value !== "" && liveItems.some((item) => item.id === value);
+  return (
+    <>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value === "" ? undefined : e.target.value, liveItems)}
+      >
+        <option value="">{t("agt.common.none")}</option>
+        {value !== "" && !hasSelected && (
+          <option value={value}>{formatAiModelLabel(value, accounts) || fallbackOptionLabel(schema, value)}</option>
+        )}
+        {liveItems.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.label}
+          </option>
+        ))}
+      </select>
+      {!isPending && liveItems.length === 0 && (
+        <small className="sub agt-default-hint">{t("agt.work.noAiAccountsHint")}</small>
       )}
     </>
   );

@@ -17,7 +17,7 @@ import { IconButton, NumberInput } from "../parts";
 import { useReference } from "../queries";
 import { CallFields } from "./CallFields";
 import {
-  applyResumeSelection,
+  appendResumeStep,
   asExtendedRunWork,
   asParallel,
   asRuleStep,
@@ -33,18 +33,23 @@ import {
   isParallel,
   isTask,
   loopBeside,
+  makeResumeStep,
   newLoop,
   newParallel,
   NOT_CHOSEN,
   OUTCOMES,
   outOfLoop,
-  priorStepsFor,
+  priorStepsAt,
+  replaceStepWithResume,
   ROUNDS_MAX,
   withOutcome,
   worksIn,
   worksUnder,
+  type BranchLetterFn,
   type IndexedRunWork,
+  type PriorStepOption,
 } from "./flow";
+import { isAiModelParam } from "./ParamFields";
 import { usePage } from "../view";
 import { creatable } from "./create";
 import { NewTaskDialog } from "./NewTaskDialog";
@@ -154,12 +159,13 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
   const onRootChange = ctx.onRootChange ?? onChange;
   const { accounts: fetchedAiAccounts } = useAiAccounts(ctx.aiAccounts === undefined);
   const aiAccounts = ctx.aiAccounts ?? fetchedAiAccounts;
+  const branchLetter: BranchLetterFn = (b) => t(`rules.branch.letter.${b}`);
   const computedIndex =
     ctx.runWorkIndex ??
     collectRunWorkIndex(
       rootSteps,
       (s) => tasks?.get(s.kind)?.name ?? words.units.get(s.kind)?.name ?? s.kind,
-      (b) => t(`rules.branch.letter.${b}`),
+      branchLetter,
     );
   const sharedCtx: Context = {
     ...ctx,
@@ -172,8 +178,24 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
   const [creating, setCreating] = useState(false);
   const system = useSystem();
   const canCreate = system.control("runWork") && creatable(system, "task").length > 0;
+  const resumeOptionsOf = (priors: readonly PriorStepOption[]): StepOption[] => {
+    if (!priors.length || !system.control("runWork")) return [];
+    const group = t("agt.work.resumeGroup");
+    return priors.map((p): StepOption => ({
+      id: `r:${p.stepId}`,
+      label: `↩ ${t("agt.work.resumeOption", { target: p.label })}`,
+      group,
+      make: () => makeResumeStep(p),
+    }));
+  };
+  const withResumeGroup = (base: readonly StepOption[], priors: readonly PriorStepOption[]): StepOption[] => {
+    const resumeOpts = resumeOptionsOf(priors);
+    if (!resumeOpts.length) return [...base];
+    const afterTasks = base.findLastIndex((o) => o.id.startsWith("w:") || o.id === NEW_TASK) + 1;
+    return base.toSpliced(afterTasks, 0, ...resumeOpts);
+  };
   const tasksEnd = options.findLastIndex((o) => o.id.startsWith("w:")) + 1;
-  const toAdd = canCreate
+  const baseToAdd = canCreate
     ? options.toSpliced(tasksEnd, 0, {
         id: NEW_TASK,
         label: `${t("work.new.task")}…`,
@@ -181,6 +203,8 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
         make: () => null,
       })
     : options;
+  const addPriorSteps = priorStepsAt(rootSteps, computedIndex, prefix, steps.length, branchLetter);
+  const toAdd = withResumeGroup(baseToAdd, addPriorSteps);
   const { said, say, move, focusOn, taker } = useMoves(steps, prefix, onChange);
   const { question, ask } = useDropQuestion();
   // Исходы открыли: пока в них ничего не выбрали, это не правка
@@ -200,10 +224,37 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
       setCreating(true);
       return;
     }
+    if (id.startsWith("r:")) {
+      const targetStepId = id.slice(2);
+      const chosen = addPriorSteps.find((p) => p.stepId === targetStepId);
+      if (chosen) {
+        const { steps: nextRoot } = appendResumeStep(rootSteps, prefix, chosen, branchLetter);
+        focusOn(steps.length, "kind");
+        onRootChange(nextRoot);
+      }
+      return;
+    }
     const made = options.find((o) => o.id === id)?.make();
     if (made) append(made);
   };
-  const replace = (i: number, step: RuleStep, id: string) => {
+  const replace = (i: number, step: RuleStep, id: string, rowPriorSteps: readonly PriorStepOption[]) => {
+    if (id.startsWith("r:")) {
+      const targetStepId = id.slice(2);
+      const chosen = rowPriorSteps.find((p) => p.stepId === targetStepId);
+      if (!chosen) return;
+      const made = makeResumeStep(chosen, step);
+      const applyReplace = (nextStep: RuleRunWork) => {
+        setOpened((was) => was.map((x) => (x === step ? nextStep : x)));
+        onRootChange(replaceStepWithResume(rootSteps, step, chosen, nextStep));
+      };
+      if (isTask(step)) {
+        const changed = changeTask(step, made, tasks?.get(made.kind)?.outcomes ?? OUTCOMES);
+        ask(changed.lost, () => applyReplace(changed.step));
+      } else {
+        ask(worksUnder(step), () => applyReplace(made));
+      }
+      return;
+    }
     const option = options.find((o) => o.id === id);
     const made = option?.make();
     if (!made) return;
@@ -225,10 +276,16 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
         const task = isTask(step) ? tasks?.get(step.kind) : undefined;
         const parallel = asParallel(step);
         const extTask = isTask(step) ? asExtendedRunWork(step) : undefined;
-        const priorSteps = isTask(step) ? priorStepsFor(computedIndex, step) : [];
+        const rowPriorSteps = priorStepsAt(rootSteps, computedIndex, prefix, i, branchLetter);
+        const rowOptions = withResumeGroup(options, rowPriorSteps);
         const resumedTarget = extTask?.resumeFromStep
           ? (findStepById(computedIndex, extTask.resumeFromStep)?.label ?? extTask.resumeFromStep)
           : undefined;
+        const aiModelParamName = task?.fields.find(([name, schema]) => isAiModelParam(name, schema))?.[0] ?? "ai_model";
+        const rawParamModel = isTask(step) ? step.params?.[aiModelParamName] : undefined;
+        const paramAiModel =
+          typeof rawParamModel === "string" && rawParamModel.trim() ? rawParamModel.trim() : undefined;
+        const stepAiModel = paramAiModel ?? extTask?.aiModel;
         const id = optionId(step);
         const hasOn = isTask(step) && Object.keys(step.on ?? {}).length > 0;
         const outcomes = isTask(step) && (opened.includes(step) || hasOn);
@@ -260,9 +317,15 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
                     ref={taker(i, "kind")}
                     label={t("rules.work.kind", { n: num })}
                     value={id}
-                    unknown={isControl(step) ? words.step(step) : t("rules.absent", { name: words.actionHead(step) })}
-                    options={options}
-                    onChange={(next) => replace(i, step, next)}
+                    unknown={
+                      extTask?.resumeFromStep
+                        ? `↩ ${t("agt.work.resumeOption", { target: resumedTarget ?? extTask.resumeFromStep })}`
+                        : isControl(step)
+                          ? words.step(step)
+                          : t("rules.absent", { name: words.actionHead(step) })
+                    }
+                    options={rowOptions}
+                    onChange={(next) => replace(i, step, next, rowPriorSteps)}
                   />
                   {isTask(step) && step.kind && (
                     // Ссылка, а не кнопка: работает и там, где править нельзя
@@ -281,32 +344,15 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
                   )}
                 </div>
               )}
-              {resumedTarget && (
-                <span className="wk-badge agt-step-badge agt-step-badge-resume" title={t("agt.work.resumeFromStep")}>
-                  ↩ {t("agt.work.resumeBadge", { step: resumedTarget })}
-                </span>
-              )}
-              {!resumedTarget && extTask?.aiModel && (
+              {!extTask?.resumeFromStep && stepAiModel && (
                 <span
                   className="wk-badge agt-step-badge agt-step-badge-model"
-                  title={`${t("agt.work.aiModel")}: ${formatAiModelLabel(extTask.aiModel, aiAccounts)}`}
+                  title={`${t("agt.work.aiModel")}: ${formatAiModelLabel(stepAiModel, aiAccounts)}`}
                 >
-                  {formatAiModelLabel(extTask.aiModel, aiAccounts)}
+                  {formatAiModelLabel(stepAiModel, aiAccounts)}
                 </span>
               )}
-              {isTask(step) && task && (
-                <CallFields
-                  key={id}
-                  step={step}
-                  task={task}
-                  priorSteps={priorSteps}
-                  aiAccounts={aiAccounts}
-                  onSelectResume={(selectedId) =>
-                    onRootChange(applyResumeSelection(rootSteps, step, selectedId, priorSteps))
-                  }
-                  onChange={set}
-                />
-              )}
+              {isTask(step) && task && <CallFields key={id} step={step} task={task} onChange={set} />}
               {!isTask(step) && !isLoop(step) && !isParallel(step) && !isJump(step) && (
                 <StepFields
                   {...sharedCtx}

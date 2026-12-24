@@ -7,7 +7,7 @@ import type {
 } from "../../../core/api/gen/contract.schemas";
 import { allSteps, branchesOf, hasBranches, isControl } from "../model";
 
-// ── Ход сценария (start: work, контракт 0.85.0 + parallel / resumeFromStep / aiModel) ──
+// ── Ход сценария (start: work, контракт 0.85.0 + parallel / resumeFromStep) ──
 
 export type Outcome = keyof RuleRunWorkOn;
 /** Исходы задания в том порядке, в котором их показывают */
@@ -24,10 +24,12 @@ export interface ParallelStep {
 export interface ExtendedRunWork extends RuleRunWork {
   stepId?: string;
   resumeFromStep?: string;
+  /** Устаревшее поле уровня шага; новое значение хранится в params.ai_model */
   aiModel?: string;
 }
 
 export type ScenarioStep = RuleStep | ParallelStep;
+export type BranchLetterFn = (branch: "yes" | "no" | Outcome | "onExhausted") => string;
 
 export const asRuleStep = (s: ParallelStep | ExtendedRunWork): RuleStep => s as unknown as RuleStep;
 export const asExtendedRunWork = (s: RuleRunWork): ExtendedRunWork => s;
@@ -146,14 +148,14 @@ export function withOutcome(s: RuleRunWork, outcome: Outcome, list: RuleStep[] |
 }
 /** Другое задание на том же месте: ветки остаются у исходов, которые у него есть. Параметры у каждого задания свои */
 export function changeTask(s: RuleRunWork, next: RuleRunWork, outcomes: readonly Outcome[] = OUTCOMES) {
-  // Срок и сценарные поля шага от параметров задания не зависят
+  // Срок и stepId от параметров задания не зависят; resumeFromStep задаётся только новым выбором r:...
   const prev = asExtendedRunWork(s);
+  const nextExt = asExtendedRunWork(next);
   const kept: ExtendedRunWork = {
     ...next,
     ...(s.timeoutSec !== undefined && { timeoutSec: s.timeoutSec }),
     ...(prev.stepId && { stepId: prev.stepId }),
-    ...(prev.aiModel && { aiModel: prev.aiModel }),
-    ...(prev.resumeFromStep && { resumeFromStep: prev.resumeFromStep }),
+    ...(prev.aiModel && !nextExt.resumeFromStep && { aiModel: prev.aiModel }),
   };
   if (!s.on) return { step: kept, lost: 0 };
   const on = pickOutcomes(s.on, (list, o) => (outcomes.includes(o) ? list : undefined));
@@ -170,7 +172,7 @@ export interface PriorStepOption {
   hasStepId: boolean;
   /** Ссылка на целевой шаг в дереве сценария */
   targetStep: RuleRunWork;
-  /** Подпись для списка и бейджа: «1. Написание ADR» */
+  /** Подпись для списка: «1. Написание ADR» */
   label: string;
   /** Номер шага: «1», «2.1» */
   num: string;
@@ -199,7 +201,7 @@ function makeUniqueStepId(num: string, used: Set<string>): string {
 export function collectRunWorkIndex(
   rootSteps: readonly RuleStep[],
   nameOf: (step: RuleRunWork) => string,
-  branchLetter: (branch: "yes" | "no" | Outcome | "onExhausted") => string,
+  branchLetter: BranchLetterFn,
 ): IndexedRunWork[] {
   const usedIds = new Set<string>();
   for (const s of allSteps(rootSteps)) {
@@ -264,8 +266,101 @@ export function priorStepsFor(index: readonly IndexedRunWork[], current: RuleRun
     .map(({ stepId, hasStepId, targetStep, label, num }) => ({ stepId, hasStepId, targetStep, label, num }));
 }
 
+/**
+ * Все более ранние шаги runWork перед позицией (targetPrefix, targetIndex) в дереве сценария,
+ * включая позицию вставки в конец списка (targetIndex === list.length).
+ * Исключает параллельных соседей внутри одного и того же parallel-блока.
+ */
+export function priorStepsAt(
+  rootSteps: readonly RuleStep[],
+  index: readonly IndexedRunWork[],
+  targetPrefix: string,
+  targetIndex: number,
+  branchLetter: BranchLetterFn,
+): PriorStepOption[] {
+  const byStep = new Map<RuleStep, IndexedRunWork>();
+  for (const item of index) byStep.set(item.targetStep, item);
+  const seen: IndexedRunWork[] = [];
+
+  const capture = (parallelAncestor: RuleStep | null): PriorStepOption[] =>
+    seen
+      .filter((item) => item.parallelAncestor === null || item.parallelAncestor !== parallelAncestor)
+      .map(({ stepId, hasStepId, targetStep, label, num }) => ({ stepId, hasStepId, targetStep, label, num }));
+
+  const walk = (
+    list: readonly RuleStep[],
+    prefix: string,
+    parallelAncestor: RuleStep | null,
+  ): PriorStepOption[] | null => {
+    const visible = list.filter((s) => !isNotChosen(s));
+    if (prefix === targetPrefix && targetIndex <= 0) return capture(parallelAncestor);
+    let visibleIdx = 0;
+    for (let i = 0; i < list.length; i += 1) {
+      const step = list[i];
+      if (!step) continue;
+      if (!isNotChosen(step)) {
+        if (prefix === targetPrefix && visibleIdx === targetIndex) return capture(parallelAncestor);
+        visibleIdx += 1;
+      }
+      const num = `${prefix}${i + 1}`;
+      if (isTask(step)) {
+        const entry = byStep.get(step);
+        if (entry) seen.push(entry);
+        for (const o of OUTCOMES) {
+          const branch = step.on?.[o];
+          if (branch?.length) {
+            const hit = walk(branch, `${num}${branchLetter(o)}.`, parallelAncestor);
+            if (hit !== null) return hit;
+          }
+        }
+        continue;
+      }
+      const parallel = asParallel(step);
+      if (parallel) {
+        const hit = walk(parallel.steps, `${num}.`, step);
+        if (hit !== null) return hit;
+        continue;
+      }
+      if (isLoop(step)) {
+        const hitSteps = walk(step.steps, `${num}.`, parallelAncestor);
+        if (hitSteps !== null) return hitSteps;
+        if (step.onExhausted?.length) {
+          const hitEx = walk(step.onExhausted, `${num}${branchLetter("onExhausted")}.`, parallelAncestor);
+          if (hitEx !== null) return hitEx;
+        }
+        continue;
+      }
+      if (hasBranches(step)) {
+        const hitYes = walk(step.yes, `${num}${branchLetter("yes")}.`, parallelAncestor);
+        if (hitYes !== null) return hitYes;
+        const hitNo = walk(step.no, `${num}${branchLetter("no")}.`, parallelAncestor);
+        if (hitNo !== null) return hitNo;
+      }
+    }
+    if (prefix === targetPrefix && targetIndex >= visible.length) return capture(parallelAncestor);
+    return null;
+  };
+
+  return walk(rootSteps, "", null) ?? [];
+}
+
 export function findStepById(index: readonly IndexedRunWork[], stepId: string): IndexedRunWork | undefined {
   return index.find((item) => item.stepId === stepId);
+}
+
+/** Создаёт шаг runWork, продолжающий сессию целевого шага (при замене сохраняет params.prompt). */
+export function makeResumeStep(chosen: PriorStepOption, previous?: RuleStep): RuleRunWork {
+  const prevPrompt =
+    previous && isTask(previous) && typeof previous.params?.["prompt"] === "string" && previous.params["prompt"] !== ""
+      ? previous.params["prompt"]
+      : undefined;
+  const step: ExtendedRunWork = {
+    control: "runWork",
+    kind: chosen.targetStep.kind,
+    resumeFromStep: chosen.stepId,
+    ...(prevPrompt !== undefined ? { params: { prompt: prevPrompt } } : {}),
+  };
+  return step;
 }
 
 /** Заменяет указанные ссылки шагов по всему дереву сценария за один иммутабельный проход. */
@@ -309,44 +404,19 @@ export function updateTreeSteps(steps: readonly RuleStep[], replacements: Readon
   return steps.map(visit);
 }
 
-/** Обновляет aiModel на шаге runWork (пустая строка снимает поле). */
-export function applyAiModelSelection(step: RuleRunWork, aiModel: string): RuleRunWork {
-  const ext = asExtendedRunWork(step);
-  const trimmed = aiModel.trim();
-  if (trimmed) {
-    const next: ExtendedRunWork = { ...ext, aiModel: trimmed };
-    return next;
-  }
-  if (ext.aiModel === undefined) return step;
-  const next: ExtendedRunWork = { ...ext };
-  delete next.aiModel;
-  return next;
-}
-
 /**
- * Обновляет resumeFromStep на текущем шаге и при необходимости материализует stepId на выбранном раннем шаге
- * за одно атомарное обновление дерева шагов сценария.
+ * Заменяет существующий шаг на шаг продолжения сессии и при необходимости атомарно
+ * материализует stepId на выбранном раннем шаге.
  */
-export function applyResumeSelection(
+export function replaceStepWithResume(
   rootSteps: readonly RuleStep[],
-  currentStep: RuleRunWork,
-  selectedStepId: string,
-  priorSteps: readonly PriorStepOption[],
+  currentStep: RuleStep,
+  chosen: PriorStepOption,
+  nextStep: RuleRunWork,
 ): RuleStep[] {
   const replacements = new Map<RuleStep, RuleStep>();
-  const trimmed = selectedStepId.trim();
-  const extCurrent = asExtendedRunWork(currentStep);
-  if (!trimmed) {
-    const nextCurrent: ExtendedRunWork = { ...extCurrent };
-    delete nextCurrent.resumeFromStep;
-    replacements.set(currentStep, nextCurrent);
-    return updateTreeSteps(rootSteps, replacements);
-  }
-  const chosen = priorSteps.find((p) => p.stepId === trimmed);
-  const nextCurrent: ExtendedRunWork = { ...extCurrent, resumeFromStep: trimmed };
-  delete nextCurrent.aiModel;
-  replacements.set(currentStep, nextCurrent);
-  if (chosen && !chosen.hasStepId) {
+  replacements.set(currentStep, nextStep);
+  if (!chosen.hasStepId) {
     const nextTarget: ExtendedRunWork = {
       ...asExtendedRunWork(chosen.targetStep),
       stepId: chosen.stepId,
@@ -354,4 +424,67 @@ export function applyResumeSelection(
     replacements.set(chosen.targetStep, nextTarget);
   }
   return updateTreeSteps(rootSteps, replacements);
+}
+
+/**
+ * Добавляет новый шаг продолжения сессии в список с префиксом targetPrefix и при необходимости
+ * атомарно материализует stepId на целевом раннем шаге.
+ */
+export function appendResumeStep(
+  rootSteps: readonly RuleStep[],
+  targetPrefix: string,
+  chosen: PriorStepOption,
+  branchLetter: BranchLetterFn,
+): { steps: RuleStep[]; added: RuleRunWork } {
+  const added = makeResumeStep(chosen);
+  const needStepId = !chosen.hasStepId;
+
+  const walkList = (list: readonly RuleStep[], prefix: string): RuleStep[] => {
+    const mapped = list.map((raw, i) => {
+      const num = `${prefix}${i + 1}`;
+      let step: RuleStep = raw;
+      if (needStepId && step === chosen.targetStep) {
+        step = { ...asExtendedRunWork(chosen.targetStep), stepId: chosen.stepId };
+      }
+      const parallel = asParallel(step);
+      if (parallel) {
+        const inner = walkList(parallel.steps, `${num}.`);
+        if (inner !== parallel.steps) {
+          return asRuleStep({ control: "parallel", steps: inner });
+        }
+        return step;
+      }
+      if (isLoop(step)) {
+        const inner = walkList(step.steps, `${num}.`);
+        const ex = step.onExhausted ? walkList(step.onExhausted, `${num}${branchLetter("onExhausted")}.`) : undefined;
+        if (inner !== step.steps || ex !== step.onExhausted) {
+          return ex !== undefined ? { ...step, steps: inner, onExhausted: ex } : { ...step, steps: inner };
+        }
+        return step;
+      }
+      if (hasBranches(step)) {
+        const yes = walkList(step.yes, `${num}${branchLetter("yes")}.`);
+        const no = walkList(step.no, `${num}${branchLetter("no")}.`);
+        if (yes !== step.yes || no !== step.no) {
+          return { ...step, yes, no };
+        }
+        return step;
+      }
+      if (isTask(step) && step.on) {
+        const nextOn = pickOutcomes(step.on, (branch, o) => walkList(branch, `${num}${branchLetter(o)}.`));
+        if (OUTCOMES.some((o) => nextOn[o] !== step.on?.[o])) {
+          return withOn(step, nextOn);
+        }
+      }
+      return step;
+    });
+
+    if (prefix === targetPrefix) {
+      const clean = mapped.filter((s) => !isNotChosen(s));
+      return [...clean, added];
+    }
+    return mapped.some((x, idx) => x !== list[idx]) ? mapped : (list as RuleStep[]);
+  };
+
+  return { steps: walkList(rootSteps, ""), added };
 }

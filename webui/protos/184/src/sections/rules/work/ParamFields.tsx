@@ -3,9 +3,20 @@ import { useT } from "../../../core/i18n/I18n";
 import { Field } from "../../../form/Field";
 import { typeOf, widgetOf, type FieldSchema } from "../../../form/schema";
 import { useFieldText } from "../../../form/useFieldText";
-import { useGitAccounts, useMailAccounts } from "../agt/api";
+import { Button } from "../../../ui/Button";
+import { Icon } from "../../../ui/Icon";
+import {
+  buildAiModelOptions,
+  formatAiModelLabel,
+  useAiAccounts,
+  useGitAccounts,
+  useMailAccounts,
+  type AiModelOption,
+} from "../agt/api";
+import type { AiAccount } from "../agt/types";
 import { useDocumentsList } from "../documents/api";
 import { without } from "../model";
+import { IconButton } from "../parts";
 import { LinesInput } from "./LinesInput";
 import {
   formatPathList,
@@ -19,6 +30,7 @@ import {
   useKnownSkillPaths,
 } from "./SkillFilesPicker";
 import type { Task } from "./tasks";
+import "../agt/agt.css";
 
 type Params = Readonly<Record<string, unknown>>;
 interface Props {
@@ -30,10 +42,60 @@ interface Props {
   bad?: { name: string; why: string } | undefined;
   /** Компактные поля после скалярных параметров схемы и перед широкими полями (например, срок ожидания шага) */
   afterCompact?: ReactNode;
+  /** Опциональный список учёток ИИ (для тестов без сетевого запроса) */
+  aiAccounts?: readonly AiAccount[];
+}
+
+type LiveFieldSchema = FieldSchema & {
+  "x-ui-source"?: string;
+  "x-ui-enum-labels"?: Record<string, string>;
+};
+
+export function isMailAccountParam(name: string, schema: FieldSchema): boolean {
+  const src = (schema as LiveFieldSchema)["x-ui-source"];
+  if (src === "mail_accounts") return true;
+  if (src !== undefined) return false;
+  return name === "mail_account" && typeOf(schema) === "string";
+}
+
+export function isDocumentParam(name: string, schema: FieldSchema): boolean {
+  const src = (schema as LiveFieldSchema)["x-ui-source"];
+  if (src === "documents") return true;
+  if (src !== undefined) return false;
+  return (name === "document_id" || name === "document") && typeOf(schema) === "string";
+}
+
+export function isGitRepoParam(name: string, schema: FieldSchema): boolean {
+  const src = (schema as LiveFieldSchema)["x-ui-source"];
+  if (src === "git_repos") return typeOf(schema) === "string";
+  if (src !== undefined) return false;
+  return name === "git_repo" && typeOf(schema) === "string";
+}
+
+export function isGitReposParam(name: string, schema: FieldSchema): boolean {
+  const src = (schema as LiveFieldSchema)["x-ui-source"];
+  if (src === "git_repos") return typeOf(schema) === "array";
+  if (src !== undefined) return false;
+  return name === "git_repos" && typeOf(schema) === "array";
+}
+
+export function isAiModelParam(name: string, schema: FieldSchema): boolean {
+  const src = (schema as LiveFieldSchema)["x-ui-source"];
+  if (src === "ai_models") return typeOf(schema) === "string";
+  if (src !== undefined) return false;
+  return name === "ai_model" && typeOf(schema) === "string";
+}
+
+export function isAiModelsParam(name: string, schema: FieldSchema): boolean {
+  const src = (schema as LiveFieldSchema)["x-ui-source"];
+  if (src === "ai_models") return typeOf(schema) === "array";
+  if (src !== undefined) return false;
+  return name === "ai_models" && typeOf(schema) === "array";
 }
 
 /** Широкое поле параметра, которое должно занимать всю ширину сетки и идти после компактных скалярных полей. */
 export function isWideParam(name: string, schema: FieldSchema): boolean {
+  if (isAiModelsParam(name, schema)) return true;
   if (typeOf(schema) === "array" && !schema.items?.enum) return true;
   if (isFileParam(name, schema)) return true;
   const widget = widgetOf(schema);
@@ -68,39 +130,6 @@ function formatDefault(
   return null;
 }
 
-type LiveFieldSchema = FieldSchema & {
-  "x-ui-source"?: string;
-  "x-ui-enum-labels"?: Record<string, string>;
-};
-
-function isMailAccountParam(name: string, schema: FieldSchema): boolean {
-  const src = (schema as LiveFieldSchema)["x-ui-source"];
-  if (src === "mail_accounts") return true;
-  if (src !== undefined) return false;
-  return name === "mail_account" && typeOf(schema) === "string";
-}
-
-function isDocumentParam(name: string, schema: FieldSchema): boolean {
-  const src = (schema as LiveFieldSchema)["x-ui-source"];
-  if (src === "documents") return true;
-  if (src !== undefined) return false;
-  return (name === "document_id" || name === "document") && typeOf(schema) === "string";
-}
-
-function isGitRepoParam(name: string, schema: FieldSchema): boolean {
-  const src = (schema as LiveFieldSchema)["x-ui-source"];
-  if (src === "git_repos") return typeOf(schema) === "string";
-  if (src !== undefined) return false;
-  return name === "git_repo" && typeOf(schema) === "string";
-}
-
-function isGitReposParam(name: string, schema: FieldSchema): boolean {
-  const src = (schema as LiveFieldSchema)["x-ui-source"];
-  if (src === "git_repos") return typeOf(schema) === "array";
-  if (src !== undefined) return false;
-  return name === "git_repos" && typeOf(schema) === "array";
-}
-
 function fallbackEnumLabelsOf(schema: FieldSchema): FieldSchema["x-enum-labels"] {
   if (schema["x-enum-labels"]) return schema["x-enum-labels"];
   const ui = (schema as LiveFieldSchema)["x-ui-enum-labels"];
@@ -109,11 +138,14 @@ function fallbackEnumLabelsOf(schema: FieldSchema): FieldSchema["x-enum-labels"]
 }
 
 /** Поля запуска по схеме. Пустое поле в запуск не идёт. */
-export function ParamFields({ task, params, onChange, bad, afterCompact }: Props) {
+export function ParamFields({ task, params, onChange, bad, afterCompact, aiAccounts: aiAccountsProp }: Props) {
   const t = useT();
   const fieldText = useFieldText();
   const { accounts: mailAccounts, isPending: mailAccountsPending } = useMailAccounts();
   const { repoOptions: gitRepoOptions, isPending: gitAccountsPending } = useGitAccounts();
+  const { accounts: fetchedAiAccounts, isPending: aiAccountsPending } = useAiAccounts(aiAccountsProp === undefined);
+  const aiAccounts = aiAccountsProp ?? fetchedAiAccounts;
+  const aiModelOptions = buildAiModelOptions(aiAccounts);
   const { items: documents } = useDocumentsList();
   const put = (name: string, v: unknown) =>
     onChange(v === undefined || v === null || v === "" ? without(params, name) : { ...params, [name]: v });
@@ -121,7 +153,7 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
   const enrichLiveSchema = (
     name: string,
     raw: FieldSchema,
-  ): { schema: FieldSchema; noMailHint: boolean; noGitHint: boolean } => {
+  ): { schema: FieldSchema; noMailHint: boolean; noGitHint: boolean; noAiHint: boolean } => {
     if (isGitReposParam(name, raw)) {
       const enumLabels: Record<string, { text: string }> = {};
       const ids: string[] = [];
@@ -149,10 +181,57 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
           "x-enum-labels": enumLabels,
         },
       };
-      return { schema: next, noMailHint: false, noGitHint: gitRepoOptions.length === 0 && !gitAccountsPending };
+      return {
+        schema: next,
+        noMailHint: false,
+        noGitHint: gitRepoOptions.length === 0 && !gitAccountsPending,
+        noAiHint: false,
+      };
     }
 
-    if (typeOf(raw) === "array") return { schema: raw, noMailHint: false, noGitHint: false };
+    if (typeOf(raw) === "array") return { schema: raw, noMailHint: false, noGitHint: false, noAiHint: false };
+
+    if (isAiModelParam(name, raw)) {
+      const uiLabels: Record<string, string> = {};
+      const enumLabels: Record<string, { text: string }> = {};
+      const ids: string[] = [];
+      const seen = new Set<string>();
+      for (const opt of aiModelOptions) {
+        ids.push(opt.value);
+        seen.add(opt.value);
+        uiLabels[opt.value] = opt.label;
+        enumLabels[opt.value] = { text: opt.label };
+      }
+      const currentVal = typeof params[name] === "string" ? params[name].trim() : "";
+      const defaultVal = typeof raw.default === "string" ? raw.default.trim() : "";
+      for (const extra of [currentVal, defaultVal]) {
+        if (extra && !seen.has(extra)) {
+          ids.push(extra);
+          seen.add(extra);
+          const lbl = formatAiModelLabel(extra, aiAccounts);
+          uiLabels[extra] = lbl;
+          enumLabels[extra] = { text: lbl };
+        }
+      }
+      const fallbackEnumLabels = ids.length === 0 ? fallbackEnumLabelsOf(raw) : undefined;
+      const next: LiveFieldSchema = {
+        ...raw,
+        ...(!raw["x-label"] && !raw.title ? { "x-label": { text: t("agt.work.aiModel") } } : {}),
+        enum: ids.length > 0 ? ids : (raw.enum ?? []),
+        "x-ui-widget": "select",
+        ...(ids.length > 0
+          ? { "x-ui-enum-labels": uiLabels, "x-enum-labels": enumLabels }
+          : fallbackEnumLabels
+            ? { "x-enum-labels": fallbackEnumLabels }
+            : {}),
+      };
+      return {
+        schema: next,
+        noMailHint: false,
+        noGitHint: false,
+        noAiHint: aiModelOptions.length === 0 && !aiAccountsPending,
+      };
+    }
 
     if (isMailAccountParam(name, raw)) {
       if (mailAccounts.length > 0) {
@@ -172,7 +251,7 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
           "x-ui-enum-labels": uiLabels,
           "x-enum-labels": enumLabels,
         };
-        return { schema: next, noMailHint: false, noGitHint: false };
+        return { schema: next, noMailHint: false, noGitHint: false, noAiHint: false };
       }
       const fallbackEnumLabels = fallbackEnumLabelsOf(raw);
       const next: LiveFieldSchema = {
@@ -181,7 +260,7 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
         "x-ui-widget": "select",
         ...(fallbackEnumLabels ? { "x-enum-labels": fallbackEnumLabels } : {}),
       };
-      return { schema: next, noMailHint: !mailAccountsPending, noGitHint: false };
+      return { schema: next, noMailHint: !mailAccountsPending, noGitHint: false, noAiHint: false };
     }
 
     if (isDocumentParam(name, raw)) {
@@ -202,7 +281,7 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
           "x-ui-enum-labels": uiLabels,
           "x-enum-labels": enumLabels,
         };
-        return { schema: next, noMailHint: false, noGitHint: false };
+        return { schema: next, noMailHint: false, noGitHint: false, noAiHint: false };
       }
       const fallbackEnumLabels = fallbackEnumLabelsOf(raw);
       const next: LiveFieldSchema = {
@@ -211,7 +290,7 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
         "x-ui-widget": "select",
         ...(fallbackEnumLabels ? { "x-enum-labels": fallbackEnumLabels } : {}),
       };
-      return { schema: next, noMailHint: false, noGitHint: false };
+      return { schema: next, noMailHint: false, noGitHint: false, noAiHint: false };
     }
 
     if (isGitRepoParam(name, raw)) {
@@ -231,7 +310,7 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
           "x-ui-enum-labels": uiLabels,
           "x-enum-labels": enumLabels,
         };
-        return { schema: next, noMailHint: false, noGitHint: false };
+        return { schema: next, noMailHint: false, noGitHint: false, noAiHint: false };
       }
       const fallbackEnumLabels = fallbackEnumLabelsOf(raw);
       const next: LiveFieldSchema = {
@@ -240,19 +319,42 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
         "x-ui-widget": "select",
         ...(fallbackEnumLabels ? { "x-enum-labels": fallbackEnumLabels } : {}),
       };
-      return { schema: next, noMailHint: false, noGitHint: !gitAccountsPending };
+      return { schema: next, noMailHint: false, noGitHint: !gitAccountsPending, noAiHint: false };
     }
 
-    return { schema: raw, noMailHint: false, noGitHint: false };
+    return { schema: raw, noMailHint: false, noGitHint: false, noAiHint: false };
   };
 
   const compactFields = task.fields.filter(([name, schema]) => !isWideParam(name, schema));
   const wideFields = task.fields.filter(([name, schema]) => isWideParam(name, schema));
 
   const renderField = ([name, rawSchema]: Task["fields"][number]) => {
-    const { schema, noMailHint, noGitHint } = enrichLiveSchema(name, rawSchema);
     const required = task.required.includes(name);
     const error = bad?.name === name ? bad.why : undefined;
+
+    if (isAiModelsParam(name, rawSchema)) {
+      const defaultList = Array.isArray(rawSchema.default)
+        ? rawSchema.default.map((x) => formatAiModelLabel(String(x).trim(), aiAccounts)).filter(Boolean)
+        : [];
+      const defaultHint = defaultList.length ? t("agt.work.defaultHint", { value: defaultList.join(", ") }) : undefined;
+      return (
+        <AiModelsList
+          key={name}
+          name={name}
+          schema={rawSchema}
+          value={params[name]}
+          required={required}
+          error={error}
+          defaultHint={defaultHint}
+          accounts={aiAccounts}
+          modelOptions={aiModelOptions}
+          noAiHint={aiModelOptions.length === 0 && !aiAccountsPending}
+          onChange={(v) => put(name, v)}
+        />
+      );
+    }
+
+    const { schema, noMailHint, noGitHint, noAiHint } = enrichLiveSchema(name, rawSchema);
     const defaultVal = formatDefault(schema, t, fieldText.value);
     const defaultHint = defaultVal !== null ? t("agt.work.defaultHint", { value: defaultVal }) : undefined;
     const files = isFileParam(name, schema);
@@ -297,6 +399,10 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
     if (multiline && widget !== "textarea") {
       effectiveSchema = { ...effectiveSchema, "x-ui-widget": "textarea" };
     }
+    const emptyLabel =
+      widget === "select"
+        ? (defaultHint ?? (isAiModelParam(name, rawSchema) ? t("agt.work.aiModelDefault") : undefined))
+        : undefined;
 
     const field = (
       <Field
@@ -306,13 +412,14 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
         value={params[name]}
         required={required}
         error={error}
-        emptyLabel={widget === "select" ? defaultHint : undefined}
+        emptyLabel={emptyLabel}
         inherited={widget === "switch" ? defaultHint : undefined}
         hint={(() => {
           const hints: string[] = [];
           if (defaultHint && widget !== "switch") hints.push(defaultHint);
           if (noMailHint) hints.push(t("agt.work.noMailAccountsHint"));
           if (noGitHint) hints.push(t("agt.work.noGitAccountsHint"));
+          if (noAiHint) hints.push(t("agt.work.noAiAccountsHint"));
           if (hints.length === 0) return undefined;
           return (
             <>
@@ -345,6 +452,99 @@ export function ParamFields({ task, params, onChange, bad, afterCompact }: Props
       {afterCompact}
       {wideFields.map(renderField)}
     </>
+  );
+}
+
+interface AiModelsListProps {
+  name: string;
+  schema: FieldSchema;
+  value: unknown;
+  required: boolean;
+  error: string | undefined;
+  defaultHint: string | undefined;
+  accounts: readonly AiAccount[];
+  modelOptions: readonly AiModelOption[];
+  noAiHint: boolean;
+  onChange: (value: string[] | undefined) => void;
+}
+
+/** Список моделей ИИ (array с x-ui-source: "ai_models"): строки <select> и кнопка «+ Добавить». */
+function AiModelsList({
+  name,
+  schema,
+  value,
+  required,
+  error,
+  defaultHint,
+  accounts,
+  modelOptions,
+  noAiHint,
+  onChange,
+}: AiModelsListProps) {
+  const id = useId();
+  const t = useT();
+  const { label } = useFieldText();
+  const fieldLabel = label(name, schema);
+  const list = Array.isArray(value) ? value.map(String) : [];
+
+  const updateAt = (index: number, nextVal: string) => {
+    const next = list.with(index, nextVal);
+    onChange(next.length ? next : undefined);
+  };
+  const removeAt = (index: number) => {
+    const next = list.toSpliced(index, 1);
+    onChange(next.length ? next : undefined);
+  };
+  const addRow = () => {
+    const nextVal = modelOptions.find((o) => !list.includes(o.value))?.value ?? modelOptions[0]?.value ?? "";
+    onChange([...list, nextVal]);
+  };
+
+  return (
+    <div className="agt-param-wide">
+      <label htmlFor={list.length > 0 ? `${id}-0` : id}>
+        {fieldLabel}
+        {required && " *"}
+      </label>
+      <div className="agt-ai-models-list" id={id}>
+        {list.map((val, idx) => {
+          const known = val === "" || modelOptions.some((o) => o.value === val);
+          return (
+            <div key={idx} className="agt-ai-models-row">
+              <select
+                id={`${id}-${idx}`}
+                aria-label={`${fieldLabel} #${idx + 1}`}
+                className={error ? "bad sf-bad" : undefined}
+                aria-invalid={!!error || undefined}
+                value={val}
+                onChange={(e) => updateAt(idx, e.target.value)}
+              >
+                <option value="">{t("agt.common.none")}</option>
+                {!known && <option value={val}>{formatAiModelLabel(val, accounts)}</option>}
+                {modelOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <IconButton icon="x" label={t("rules.remove")} onClick={() => removeAt(idx)} />
+            </div>
+          );
+        })}
+        <div>
+          <Button small onClick={addRow}>
+            <Icon name="plus" /> {t("agt.ai.addModelBtn")}
+          </Button>
+        </div>
+      </div>
+      {defaultHint && <small className="sub agt-default-hint">{defaultHint}</small>}
+      {noAiHint && <small className="sub agt-default-hint">{t("agt.work.noAiAccountsHint")}</small>}
+      {error && (
+        <small className="sub">
+          <span className="bk-bad">{error}</span>
+        </small>
+      )}
+    </div>
   );
 }
 

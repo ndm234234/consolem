@@ -677,7 +677,7 @@
   "rules.bad.loopInParallel": "Repeat loop cannot be placed inside a parallel block",
   "agt.work.parallelBranches": "{n, plural, one {# branch} other {# branches}}",
   "agt.work.aiModel": "AI model",
-  "agt.work.aiModelDefault": "Use task setting",
+  "agt.work.aiModelDefault": "Use task default",
   "agt.work.aiModelFromResumed": "Uses the resumed step's model",
   "agt.work.resumeFromStep": "Resume step session",
   "agt.work.resumeNewSession": "New session",
@@ -689,5 +689,9 @@
   "agt.doc.planTableLabel": "Table “{name}”",
   "agt.doc.planTableSummary": "{name} ({n} cols)",
   "agt.doc.planViewLabel": "View “{title}”",
-  "agt.doc.planMdLines": "{lines} lines · {chars} chars"
+  "agt.doc.planMdLines": "{lines} lines · {chars} chars",
+  "agt.work.type.aiModel": "AI model",
+  "agt.work.noAiAccountsHint": "Add an AI account with allowed models in Settings → AI Agent Accounts first",
+  "agt.work.resumeGroup": "Resume session",
+  "agt.work.resumeOption": "Resume: {target}"
 }

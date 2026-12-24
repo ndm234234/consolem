@@ -689,5 +689,9 @@
   "agt.doc.planTableLabel": "Таблица «{name}»",
   "agt.doc.planTableSummary": "{name} ({n} кол.)",
   "agt.doc.planViewLabel": "Представление «{title}»",
-  "agt.doc.planMdLines": "{lines} стр. · {chars} симв."
+  "agt.doc.planMdLines": "{lines} стр. · {chars} симв.",
+  "agt.work.type.aiModel": "Модель ИИ",
+  "agt.work.noAiAccountsHint": "Сначала добавьте учётку ИИ с разрешёнными моделями в Настройки → Учётки ИИ-агентов",
+  "agt.work.resumeGroup": "Продолжить сессию",
+  "agt.work.resumeOption": "Продолжить: {target}"
 }
