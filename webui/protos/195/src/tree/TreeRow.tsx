@@ -20,6 +20,7 @@ import { useCut } from "./cutPaste";
 import { isRuleOff, nodeStatus, nodeTitle, shortOf, type Fault } from "./nodeStatus";
 import type { Mark } from "./marks";
 import type { MoreRow, NodeRow, Row } from "./rows";
+import { SkeletonRow } from "./SkeletonRow";
 import { useKnown } from "./useKnown";
 
 export type Part = "toggle" | "check" | "row" | "menu" | "star";
@@ -80,13 +81,7 @@ export const TreeRow = memo(function TreeRow({
         <span className="nm sub">{t("tree.domainOffline")}</span>
       </div>
     );
-  return (
-    <div className="n n-skel" style={indent(row.level)}>
-      <span className="tw" />
-      <span className="sk sk-ic" />
-      <span className="sk" style={{ width: "40%" }} />
-    </div>
-  );
+  return <SkeletonRow level={row.level} />;
 });
 
 const STRONG = { font: "var(--one-type-label-strong)" };
@@ -460,14 +455,7 @@ function More({ row, held, onMore }: Pick<Props, "held" | "onMore"> & { row: Mor
   useEffect(() => {
     if (state === "ready" && !held) onMore(row);
   }, [state, held, row, onMore]);
-  if (state === "ready" || state === "busy")
-    return (
-      <div className="n n-skel" style={indent(row.level)}>
-        <span className="tw" />
-        <span className="sk sk-ic" />
-        <span className="sk" style={{ width: "40%" }} />
-      </div>
-    );
+  if (state === "ready" || state === "busy") return <SkeletonRow level={row.level} />;
   return (
     <div
       className="n n-more n-more-go"
