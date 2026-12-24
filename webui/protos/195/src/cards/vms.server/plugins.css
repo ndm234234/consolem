@@ -19,3 +19,7 @@ table.ips-ch.plg-tbl td.plg-st .st-dot {
 table.ips-ch.plg-tbl td.plg-st small {
   margin-inline-start: 18px;
 }
+/* «В плане» и «Отменить» — справа, рядом с «Добавить плагин»: кнопка с места не уходит */
+.ch > .blk-acts:not(:empty) + .cs-acts {
+  margin-inline-start: 6px;
+}
