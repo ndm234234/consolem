@@ -21,5 +21,8 @@ export function textLines(was: unknown, now: unknown, t: T): PlanLine[] {
     return [...part.slice(0, SHOW), ...(more > 0 ? [t("script.plan.more", { n: more })] : [])].join("\n");
   };
   const at = n > 1 ? `${start + 1}–${start + n}` : String(start + 1);
-  return [{ label: t("script.plan.line", { n, at }), from: say(cut), to: say(put) }];
+  // Строку вставили в текст или убрали из него: «пусто» читалось бы как пустая строка
+  const from = !cut.length && a.length ? t("script.plan.none", { n }) : say(cut);
+  const to = !put.length && b.length ? t("script.plan.cut", { n }) : say(put);
+  return [{ label: t("script.plan.line", { n, at }), from, to }];
 }
