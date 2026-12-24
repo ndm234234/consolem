@@ -40,6 +40,27 @@ export function hasAiModelInParams(paramsSchema: unknown): boolean {
   return false;
 }
 
+export function defaultTaskParamsSchema(t: ReturnType<typeof useT>) {
+  return {
+    type: "object",
+    additionalProperties: true,
+    properties: {
+      ai_model: {
+        type: "string",
+        title: t("agt.work.aiModel"),
+        "x-ui-source": "ai_models",
+      },
+      timeout_sec: {
+        type: "integer",
+        title: t("agt.work.paramTimeoutSec"),
+        minimum: 1,
+        maximum: 86400,
+        default: 180,
+      },
+    },
+  };
+}
+
 export const OWN = ["code", "scenarioId", "paramsSchema", "timeoutSec", "outcomes", "aiModels"];
 const isBlank = (v: unknown) =>
   v === undefined || v === null || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && !v.length);
@@ -116,19 +137,7 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
       const next: Partial<WorkDraft> = {
         properties: {
           ...properties,
-          paramsSchema: {
-            type: "object",
-            additionalProperties: true,
-            properties: {
-              timeout_sec: {
-                type: "integer",
-                title: t("agt.work.paramTimeoutSec"),
-                minimum: 1,
-                maximum: 86400,
-                default: 180,
-              },
-            },
-          },
+          paramsSchema: defaultTaskParamsSchema(t),
         },
       };
       onEdit(next as Partial<T>);

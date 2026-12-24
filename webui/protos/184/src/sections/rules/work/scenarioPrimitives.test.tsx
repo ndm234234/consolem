@@ -20,7 +20,7 @@ import { Scheme } from "../scheme/Scheme";
 import { FlowList } from "./FlowList";
 import { LaunchEditor } from "./LaunchFields";
 import { ParamFields } from "./ParamFields";
-import { hasAiModelInParams, OWN } from "./useWorkForm";
+import { defaultTaskParamsSchema, hasAiModelInParams, OWN } from "./useWorkForm";
 import {
   appendResumeStep,
   asExtendedRunWork,
@@ -616,5 +616,26 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
         },
       }),
     ).toBe(true);
+  });
+
+  test("defaultTaskParamsSchema ставит параметр «Модель ИИ» (ai_model) первым перед timeout_sec", () => {
+    const tFn = ((id: string) => MESSAGES[id] ?? id) as unknown as Parameters<typeof defaultTaskParamsSchema>[0];
+    const schema = defaultTaskParamsSchema(tFn);
+    expect(Object.keys(schema.properties)).toEqual(["ai_model", "timeout_sec"]);
+    expect(schema.properties.ai_model).toEqual({
+      type: "string",
+      title: "Модель ИИ",
+      "x-ui-source": "ai_models",
+    });
+    expect(hasAiModelInParams(schema)).toBe(true);
+
+    const html = renderWithProviders(
+      <LaunchEditor value={schema} empty="Пусто" hint="Подсказка" onChange={() => undefined} />,
+    );
+    const aiIdx = html.indexOf('data-code="ai_model"');
+    const timeoutIdx = html.indexOf('data-code="timeout_sec"');
+    expect(aiIdx).toBeGreaterThan(-1);
+    expect(timeoutIdx).toBeGreaterThan(aiIdx);
+    expect(html).toContain('<option value="ai_model" selected="">Модель ИИ</option>');
   });
 });

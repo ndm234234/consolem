@@ -28,7 +28,7 @@ import { InstallButton } from "./InstallButton";
 import { useScenarios } from "./objects";
 import { takesPack } from "./packages";
 import { useFlowSection } from "./useFlowSection";
-import { useWorkForm, useWorkStart } from "./useWorkForm";
+import { defaultTaskParamsSchema, useWorkForm, useWorkStart } from "./useWorkForm";
 import "./flow.css";
 
 // Новый сценарий и копия создаются включёнными: у сценариев нет автозапуска по событиям
@@ -84,6 +84,9 @@ export function NewWorkPage({ what, from, gone }: { what: NewWorkKind; from: str
       ...defaults(schema),
       ...Object.fromEntries(copied),
       ...(what === "scenario" && !source && !flow ? { paramsSchema: defaultScenarioLaunchSchema } : {}),
+      ...(what === "task" && !source && schema.properties?.["paramsSchema"]
+        ? { paramsSchema: defaultTaskParamsSchema(t) }
+        : {}),
       code: "",
       scenarioId: undefined,
     },
