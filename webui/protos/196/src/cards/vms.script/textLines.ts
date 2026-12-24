@@ -4,7 +4,7 @@ import type { PlanLine } from "../../core/kinds/card";
 type T = ReturnType<typeof useT>;
 /** Больше строк план не показывает: текст целиком — на странице скрипта */
 const SHOW = 5;
-const linesOf = (v: unknown) => (typeof v === "string" && v !== "" ? v.split("\n") : []);
+const linesOf = (v: unknown) => (typeof v === "string" && v !== "" ? v.split(/\r\n?|\n/) : []);
 
 /** Правка текста скрипта в плане: только строки, которые изменились. */
 export function textLines(was: unknown, now: unknown, t: T): PlanLine[] {

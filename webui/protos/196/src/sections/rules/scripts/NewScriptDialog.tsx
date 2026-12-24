@@ -14,7 +14,7 @@ import { Segment, SwitchLine } from "../parts";
 import { usePage } from "../view";
 import { useCreateWork } from "../work/useCreateWork";
 import { LoadText } from "./LoadText";
-import { lacksAdmin, scriptKind, useServers, type Source } from "./scripts";
+import { lacksAdmin, scriptKind, sourceOf, useScripts, useServers, type Source } from "./scripts";
 import "./scripts.css";
 
 const SOURCES: readonly Source[] = ["body", "file"];
@@ -31,6 +31,7 @@ export function NewScriptDialog({ server: first = "", onClose }: Props) {
   const errorText = useFieldError();
   const { open } = usePage();
   const servers = useServers();
+  const { units: known } = useScripts();
   const [enabled, setEnabled] = useState(false);
   const [name, setName] = useState("");
   const [picked, setPicked] = useState(first);
@@ -39,7 +40,8 @@ export function NewScriptDialog({ server: first = "", onClose }: Props) {
   const [path, setPath] = useState("");
   const [busy, setBusy] = useState(false);
   const only = servers?.length === 1 ? servers[0]?.uid : undefined;
-  const server = picked || (only ?? "");
+  // Сервера с карточки или из отбора в списке может не быть: он удалён из домена, а его скрипты остались
+  const server = servers?.some((s) => s.uid === picked) ? picked : (only ?? "");
   const labels: Record<string, string> = {
     name: t("card.name"),
     path: t("script.path"),
@@ -78,7 +80,17 @@ export function NewScriptDialog({ server: first = "", onClose }: Props) {
       properties: { enabled, sourceType: source, ...(source === "file" ? { path: path.trim() } : { body }) },
     };
     try {
-      const made = await run(item, null);
+      // Ответ потерялся: второй такой скрипт выполнял бы тот же код ещё раз
+      const made = await run(
+        item,
+        null,
+        (u) =>
+          !known?.some((x) => x.uid === u.uid) &&
+          u.parentId === server &&
+          u.name === item.name &&
+          sourceOf(u) === source &&
+          u.properties[source === "file" ? "path" : "body"] === (source === "file" ? path.trim() : body),
+      );
       if (!made) return;
       toast(t("script.created", { name: name.trim() }));
       onClose();
@@ -202,9 +214,17 @@ export function NewScriptDialog({ server: first = "", onClose }: Props) {
                 value={path}
                 className={pathError === undefined ? undefined : "bad sf-bad"}
                 aria-invalid={pathError !== undefined || undefined}
+                aria-describedby={`${id}ph`}
                 onChange={edit(setPath)}
               />
-              <small className="sub">{pathError ?? t("script.path.hint")}</small>
+              {pathError !== undefined && (
+                <div className="fld-err" role="alert">
+                  {pathError}
+                </div>
+              )}
+              <small className="sub" id={`${id}ph`}>
+                {t("script.path.hint")}
+              </small>
             </div>
           )}
         </div>

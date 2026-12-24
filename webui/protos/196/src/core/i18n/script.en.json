@@ -4,7 +4,7 @@
   "script.create.more": "Script and more",
   "script.created": "Script “{name}” created",
   "script.delete.file": "The file {path} stays on the server",
-  "script.delete.rules": "{n, plural, one {This rule runs the file} other {These rules run the file}}: {names}",
+  "script.delete.rules": "{n, plural, one {This rule runs the file} other {These rules run the file}}: {names}{more, plural, =0 {} other {, and # more}}",
   "script.delete.stop": "Server “{server}” will stop the script",
   "script.editor.hint": "Tab adds an indent. To leave the field, press Esc, then Tab.",
   "script.find": "Script or server name",
@@ -32,7 +32,6 @@
   "script.one": "Script",
   "script.path": "File path",
   "script.path.hint": "A .py file on this server",
-  "script.path.type": "Python scripts",
   "script.plan.empty": "empty",
   "script.plan.line": "{n, plural, one {Text, line {at}} other {Text, lines {at}}}",
   "script.plan.more": "… and {n, plural, one {# more line} other {# more lines}}",
@@ -57,5 +56,5 @@
   "script.sub": "A script is Python code. The server runs it all the time while the script is on.",
   "script.text": "Script text",
   "script.title": "Scripts",
-  "script.unread": "The console could not read the scripts"
+  "script.unread": "The console could not read the scripts. To try again, reload the page."
 }

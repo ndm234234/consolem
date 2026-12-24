@@ -123,7 +123,15 @@ function TaskObject({ id, gone }: ObjectProps) {
   return unit ? <TaskPage unit={unit} /> : unit === null ? gone : <Reading />;
 }
 function ScriptObject({ id, gone }: ObjectProps) {
-  const unit = useObject(id, useScripts().units);
+  const t = useT();
+  const { units, failed } = useScripts();
+  const unit = useObject(id, units);
+  if (unit === undefined && failed)
+    return (
+      <div className="sc">
+        <p className="sub">{t("script.unread")}</p>
+      </div>
+    );
   return unit ? <ScriptPage unit={unit} /> : unit === null ? gone : <Reading />;
 }
 function ScenarioObject({ id, gone }: ObjectProps) {

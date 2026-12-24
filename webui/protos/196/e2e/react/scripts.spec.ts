@@ -165,11 +165,54 @@ test.describe("новый скрипт", () => {
     await path.fill("C:\\Scripts\\report.py");
     await box.getByRole("button", { name: "Создать", exact: true }).click();
     await expect(path).toHaveAttribute("aria-invalid", "true");
+    await expect(box.getByRole("alert")).toBeVisible();
     await expect(path).toHaveValue("C:\\Scripts\\report.py");
     expect((await scripts(stand.url)).some((x) => x.name === "Плохой путь")).toBe(false);
     // Поле поправили — отметка снята
     await path.fill("C:\\Scripts\\report2.py");
     await expect(path).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  test("ответ о создании потерялся: открыт созданный скрипт, второго нет", async ({ page, openApp, stand }) => {
+    await openApp();
+    await openScripts(page);
+    await main(page).getByRole("button", { name: "Скрипт", exact: true }).click();
+    const box = dialog(page, "Новый скрипт");
+    // Имя такое же, как у скрипта, который уже есть: открыть надо не его
+    await box.getByLabel("Имя").fill("Опрос метеостанции");
+    await box.getByRole("combobox", { name: "Сервер" }).selectOption(OFFICE);
+    await box.getByRole("textbox", { name: "Текст скрипта" }).fill("print('один раз')");
+    await page.route(/\/units$/, async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      await route.fetch();
+      return route.abort();
+    });
+    await box.getByRole("button", { name: "Создать", exact: true }).click();
+    await expect(box).toHaveCount(0);
+    await expect(main(page).getByRole("textbox", { name: "Текст скрипта" })).toHaveValue("print('один раз')");
+    const made = (await scripts(stand.url)).filter((x) => x.name === "Опрос метеостанции");
+    expect(made).toHaveLength(2);
+  });
+
+  test("сервер из отбора удалён из домена: его не подставляют, сервер выбирают", async ({ page, openApp }) => {
+    await page.route(/\/units(\?|\/)/, async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const got = await route.fetch();
+      const body = (await got.json()) as { items?: { uid: string; properties: Record<string, unknown> }[] };
+      for (const u of body.items ?? []) if (u.uid === OFFICE) u.properties["allocated"] = false;
+      return route.fulfill({ response: got, json: body });
+    });
+    await openApp();
+    await openScripts(page);
+    await page.getByRole("button", { name: "Фильтр списка" }).click();
+    await page.getByRole("button", { name: /^(Центр\/)?Сервер — Офис/ }).click();
+    await page.keyboard.press("Escape");
+    await main(page).getByRole("button", { name: "Скрипт", exact: true }).click();
+    const box = dialog(page, "Новый скрипт");
+    await box.getByLabel("Имя").fill("Куда?");
+    await expect(box.getByRole("combobox", { name: "Сервер" })).toHaveValue("");
+    await expect(box).toContainText("Чтобы создать скрипт, выбрать сервер.");
+    await expect(box.getByRole("button", { name: "Создать", exact: true })).toBeDisabled();
   });
 });
 

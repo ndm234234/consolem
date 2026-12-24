@@ -12,7 +12,8 @@
   direction: ltr;
 }
 .code:focus-within {
-  border-color: var(--one-focus-ring);
+  border-color: var(--one-editor-border-focus);
+  box-shadow: 0 0 0 2px var(--one-focus-halo);
 }
 .code.bad {
   border-color: var(--one-danger);

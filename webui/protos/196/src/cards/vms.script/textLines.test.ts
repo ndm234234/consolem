@@ -35,3 +35,7 @@ test("длинная правка: пять строк и сколько ост�
     to: `x0\nx1\nx2\nx3\nx4\nscript.plan.more${JSON.stringify({ n: 3 })}`,
   });
 });
+
+test("концы строк Windows: названа только изменённая строка", () => {
+  expect(only("a\r\nb\r\nc", "a\nB\nc")).toEqual({ label: at(1, "2"), from: "b", to: "B" });
+});
