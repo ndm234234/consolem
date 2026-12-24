@@ -378,6 +378,23 @@ test.describe("удаление", () => {
     await expect(main(page).getByRole("heading", { name: "Скрипты", level: 1 })).toBeVisible();
     await expect(row(page, "Выгрузка номеров в 1С")).toHaveCount(0);
   });
+
+  test("правил у файла нет или консоль их не прочитала — окно говорит об этом", async ({ page, openApp, stand }) => {
+    const { uid } = await script(stand.url, "Выгрузка номеров в 1С");
+    const ask = page.getByRole("dialog").or(page.getByRole("alertdialog"));
+    const open = async () => {
+      await main(page).getByRole("button", { name: "Ещё" }).click();
+      await page.getByRole("menuitem", { name: /^Удалить/ }).click();
+    };
+    await openApp(`#script=${uid}`);
+    await open();
+    await expect(ask).toContainText("Правила этот файл не запускают");
+    await page.route(/\/rules(\?|$)/, (route) => route.fulfill({ status: 500, json: {} }));
+    await page.reload();
+    await open();
+    await expect(ask).toContainText("Консоль не прочитала правила: запускают ли они этот файл, неизвестно");
+    await expect(ask).not.toContainText("Правила этот файл не запускают");
+  });
 });
 
 test.describe("действие «Запустить скрипт»", () => {

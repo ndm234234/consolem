@@ -96,7 +96,8 @@ export function DeleteLines({ units, lost, skipped, kept }: Props) {
   const { all, withKids } = useGoneDetectors(units);
   const detRules = useGoneDetRules(units);
   const dropped = new Set([...detRules.own, ...detRules.cascade].map((r) => r.id));
-  const { data: rules = [] } = useNamedRules();
+  const { data: read, error: unread } = useNamedRules();
+  const rules = read ?? [];
   // Письмо и SMS без notifier уходят через первый оповещатель: правило ломается, только когда уходят все этого вида
   // (контракт, RuleAction.notifier)
   const sending = NOTIFIERS.filter((kind) => units.some((u) => u.kind === kind));
@@ -129,7 +130,7 @@ export function DeleteLines({ units, lost, skipped, kept }: Props) {
   // Скрипт из файла: файл остаётся, и правило «Запустить программу на сервере» запускает его дальше
   const script = one && isOf(system, one.kind, "vms.script/1") ? one : undefined;
   const file = script?.properties["path"];
-  const running = typeof file === "string" && file ? rules.filter((r) => runsFile(r, script, file)) : [];
+  const running = typeof file === "string" && file ? rules.filter((r) => runsFile(r, script, file)) : undefined;
   const home = useNames(script?.parentId ? [script.parentId] : []).get(script?.parentId ?? "");
   const folders = new Set(units.flatMap((u) => u.folders ?? [])).size;
   const count = {
@@ -162,7 +163,11 @@ export function DeleteLines({ units, lost, skipped, kept }: Props) {
       }),
     script?.properties["enabled"] === true && home !== undefined && t("script.delete.stop", { server: home }),
     typeof file === "string" && file !== "" && t("script.delete.file", { path: file }),
-    running.length > 0 &&
+    // Молчание не отличить от «консоль не проверяла»
+    running?.length === 0 && read !== undefined && t("script.delete.noRules"),
+    running !== undefined && read === undefined && unread !== null && t("script.delete.unread"),
+    running !== undefined &&
+      running.length > 0 &&
       t("script.delete.rules", {
         n: running.length,
         names: running
