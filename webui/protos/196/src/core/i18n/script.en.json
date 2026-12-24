@@ -1,4 +1,6 @@
 {
+  "access.level.server.admin": "Administration",
+  "rights.why.level.server": "You cannot change this object. You need the server access level “{level}”.",
   "script.create.more": "Script and more",
   "script.created": "Script “{name}” created",
   "script.delete.file": "The file {path} stays on the server",
@@ -36,6 +38,7 @@
   "script.plan.more": "… and {n, plural, one {# more line} other {# more lines}}",
   "script.server": "Server",
   "script.server.choose": "Choose a server",
+  "script.server.denied": "You cannot create a script here: you need the server access level “Administration”.",
   "script.source": "Source",
   "script.source.body": "Text",
   "script.source.file": "File on the server",

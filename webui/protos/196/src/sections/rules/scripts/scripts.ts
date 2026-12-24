@@ -23,6 +23,10 @@ export const isOn = ({ properties }: Unit) => properties["enabled"] === true;
 export const sourceOf = ({ properties }: Unit): Source => (properties["sourceType"] === "file" ? "file" : "body");
 export const textOf = (v: unknown) => (typeof v === "string" ? v : "");
 
+/** Нет уровня «Администрирование» на этот сервер. Скрипт исполняет код на сервере, поэтому без него скрипт не создать. */
+export const lacksAdmin = ({ denied }: Pick<Unit, "denied">) =>
+  denied?.some(({ right }) => right?.class === "server" && right.level === "admin") === true;
+
 /** Серверы домена: у каждого свои скрипты. undefined — ещё не прочитаны. */
 export function useServers(): readonly Unit[] | undefined {
   const { can } = useSystem();

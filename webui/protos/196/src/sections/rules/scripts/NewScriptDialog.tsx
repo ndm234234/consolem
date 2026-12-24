@@ -14,7 +14,7 @@ import { Segment, SwitchLine } from "../parts";
 import { usePage } from "../view";
 import { useCreateWork } from "../work/useCreateWork";
 import { LoadText } from "./LoadText";
-import { scriptKind, useServers, type Source } from "./scripts";
+import { lacksAdmin, scriptKind, useServers, type Source } from "./scripts";
 import "./scripts.css";
 
 const SOURCES: readonly Source[] = ["body", "file"];
@@ -45,6 +45,8 @@ export function NewScriptDialog({ server: first = "", onClose }: Props) {
     path: t("script.path"),
     body: t("script.text"),
     enabled: t("script.on"),
+    // Нет права на сервер — отказ о самом объекте
+    kind: t("script.server"),
   };
   const { errors, clear, run } = useCreateWork((at: Path) => labels[at.at(-1) ?? ""] ?? at.join("/"));
   const errorAt = (field: string) => {
@@ -53,6 +55,8 @@ export function NewScriptDialog({ server: first = "", onClose }: Props) {
   };
   if (!kind) return null;
   const max = asFields(kind.schema).properties?.["body"]?.maxLength ?? Infinity;
+  const chosen = servers?.find((s) => s.uid === server);
+  const denied = chosen !== undefined && lacksAdmin(chosen);
   const needs = [
     !name.trim() && t("script.need.name"),
     !server && t("script.need.server"),
@@ -65,7 +69,7 @@ export function NewScriptDialog({ server: first = "", onClose }: Props) {
       set(v);
     };
   const submit = async () => {
-    if (busy || needs.length) return;
+    if (busy || denied || needs.length) return;
     setBusy(true);
     const item: UnitCreate = {
       kind: kind.kind,
@@ -96,7 +100,7 @@ export function NewScriptDialog({ server: first = "", onClose }: Props) {
       foot={
         <>
           <Button onClick={onClose}>{t("common.cancel")}</Button>
-          <Button primary busy={busy} disabled={needs.length > 0} onClick={() => void submit()}>
+          <Button primary busy={busy} disabled={denied || needs.length > 0} onClick={() => void submit()}>
             {t("card.create")}
           </Button>
         </>
@@ -129,7 +133,13 @@ export function NewScriptDialog({ server: first = "", onClose }: Props) {
           </div>
           <div>
             <label htmlFor={`${id}s`}>{t("script.server")} *</label>
-            <select id={`${id}s`} value={server} onChange={(e) => edit(setPicked)(e.target.value)}>
+            <select
+              id={`${id}s`}
+              value={server}
+              className={denied ? "bad sf-bad" : undefined}
+              aria-invalid={denied || undefined}
+              onChange={(e) => edit(setPicked)(e.target.value)}
+            >
               {!server && <option value="">{t("script.server.choose")}</option>}
               {servers?.map((s) => (
                 <option key={s.uid} value={s.uid}>
@@ -137,6 +147,11 @@ export function NewScriptDialog({ server: first = "", onClose }: Props) {
                 </option>
               ))}
             </select>
+            {denied && (
+              <div className="fld-err" role="alert">
+                {t("script.server.denied")}
+              </div>
+            )}
           </div>
         </div>
         <div className="scr-code">

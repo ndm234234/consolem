@@ -1,4 +1,6 @@
 {
+  "access.level.server.admin": "Администрирование",
+  "rights.why.level.server": "Вы не можете изменить этот объект. Для этого нужен уровень доступа к серверу «{level}».",
   "script.create.more": "Скрипт и другое",
   "script.created": "Скрипт «{name}» создан",
   "script.delete.file": "Файл {path} останется на сервере",
@@ -36,6 +38,7 @@
   "script.plan.more": "… и ещё {n, plural, one {# строка} few {# строки} many {# строк} other {# строки}}",
   "script.server": "Сервер",
   "script.server.choose": "Выбрать сервер",
+  "script.server.denied": "Создать здесь скрипт нельзя: для этого нужен уровень доступа к серверу «Администрирование».",
   "script.source": "Источник",
   "script.source.body": "Текст",
   "script.source.file": "Файл на сервере",
