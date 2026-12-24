@@ -4319,6 +4319,8 @@
   }
   const script = {
     setupNeed: (u, feature, ctx) => (feature === "PROGRAMMING_SETUP" ? { cls: ctx.kinds.accessClass("server"), level: "admin", at: u.parentId } : null),
+    // Сервер без связи скрипт не остановит и новый код не возьмёт: правка и удаление — SERVER_OFFLINE, как у хранилища
+    executor: (u) => u.parentId || null,
     beforeCreate(u, parent, ctx) {
       const p = props(u);
       if (!("enabled" in p)) p.enabled = false;

@@ -3347,7 +3347,26 @@
     await as(env, admin);
     assert.status(await env.call("POST", `/operations/${op.id}/retry-failed`), 403, "PERMISSION_DENIED", "администратор чужой код не повторяет");
     assert.ok(!(await env.pages("/units?kind=script&limit=1000")).some((x) => x.name === "Чужой"), "скрипта нет");
+    // Операция идёт, а вошёл уже другой: шаг со скриптом судят правом автора
+    const step = (name) => ({ idempotencyKey: ApiTest.key(), items: [{ uid: server1.id, createUnit: { kind: "script", name, properties: { enabled: true, body: "import os" } } }], expectedVersions: {} });
+    for (const [r, state, code] of [[role(["DEVICES_SETUP"]), "fail", "PERMISSION_DENIED"], [role(["PROGRAMMING_SETUP"], "admin"), "ok", null]]) {
+      const run = await start(r), begun = await run.ok("POST", "/operations", step("По праву автора"));
+      assert.eq(begun.items[0].state, "wait", "шаг ещё не выполнен");
+      await as(run, admin);
+      assert.eq((await run.finished(begun.id)).items.map((x) => [x.state, x.code]), [[state, code]], `автор ${state === "ok" ? "с правом" : "без права"}, вошёл администратор`);
+      assert.eq((await run.pages("/units?kind=script&limit=1000")).some((x) => x.name === "По праву автора"), state === "ok", "скрипт на сервере");
+      assert.eq((await run.ok("GET", "/me")).login, admin, "вошедший остался прежним");
+    }
   }, { needs: scriptNeeds.concat("deleteUnit", "createOperation", "revertOperation", "retryFailedOperation", "applyAccess"), layer: scriptLayer });
+
+  test("Скрипт сервера: сервер без связи — правка и удаление SERVER_OFFLINE, скрипт прежний", async () => {
+    const env = await makeEnv(), off = new Set((await env.list("/units?kind=server&limit=1000")).filter((x) => x.status && x.status.link === "offline").map((x) => x.uid));
+    const s = (await env.pages("/units?kind=script&limit=1000")).find((x) => off.has(x.parentId));
+    if (!s) ApiTest.skip("нет скрипта на сервере без связи");
+    assert.status(await props(env, s, { enabled: !s.properties.enabled }), 409, "SERVER_OFFLINE", "правка");
+    assert.status(await env.call("DELETE", U(s.uid), undefined, v(s)), 409, "SERVER_OFFLINE", "удаление: скрипт на сервере ещё идёт");
+    assert.eq((await get(env, s.uid)).properties, s.properties, "скрипт прежний");
+  }, { needs: ["listUnits", "patchUnit", "deleteUnit", "kind:script"], layer: scriptLayer });
 
   // Пробел F281: действие правила «Запустить скрипт» берёт файл из папки UserScripts сервера (vms.server/1 1.14)
   test("Сервер: scripts.list (1.14) — файлы папки UserScripts по системе сервера, без вложенных папок и чужих окончаний; шаг правила script — только имя файла", async () => {
@@ -3367,9 +3386,10 @@
       assert.eq(await names("20000002-0000-4000-8000-000000000000"), [], "папки нет — пустой список");
     }
     const uid = online[0].uid;
-    const rule = (params) => env.call("POST", "/rules", { name: "Запуск скрипта", enabled: true, logOnly: false, logOnlySince: null, start: "manual", runMode: "manual", operatorMenu: false, ratePerMinute: 6, windowSec: 0,
+    const rule = (params, enabled = true) => env.call("POST", "/rules", { name: "Запуск скрипта", enabled, logOnly: false, logOnlySince: null, start: "manual", runMode: "manual", operatorMenu: false, ratePerMinute: 6, windowSec: 0,
       runAt: null, repeat: "skip", triggers: [], conditions: [], owner: "admin", purpose: "", serverId: null, runAsRoleId: null, allowChain: true, steps: [{ type: "unitAction", action: "script", params, target: { include: [{ uid }], exclude: [], gone: [], fromEvent: false } }] });
     for (const script of ["../../bin/sh", "a\\b", "", undefined]) assert.status(await rule({ script }), 422, undefined, `имя ${script}: только имя файла`);
+    assert.status(await rule({ script: "../../bin/sh" }, false), 422, "VALIDATION_FAILED", "путь не хранит и выключенное правило");
     const rec = await rule({ script: "backup-config", args: "--full" });
     assert.status(rec, 201, undefined, "правило с именем файла и параметрами запуска");
     const fire = await env.ok("POST", `/rules/${rec.body.id}/run`, { idempotencyKey: ApiTest.key() });

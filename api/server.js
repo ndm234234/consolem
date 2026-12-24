@@ -4182,7 +4182,7 @@
     function runItem(op, item) {
       if (item.req.undoable === false) return Object.assign(item, { state: "fail", code: "NOT_SUPPORTED" }, item.req.why ? { params: { reason: item.req.why } } : {});
       if (item.req.kindAction !== undefined) return runKindItem(item);
-      return runUnitItem(op, item);
+      return asAuthor(op, item, () => runUnitItem(op, item));
     }
     // Шаг долгой команды вида (с 0.72.0, POST /kinds/{kind}/actions/{action} с execution longRunning): объекта нет, итог — в
     // OperationItem.result. Вид или команду за время ожидания сняли — NOT_FOUND; отказ хука — его код, field — /params/…
@@ -5201,10 +5201,31 @@
       Object.keys(patch.properties || {}).forEach((k) => (!sameJson(patch.properties[k], props(u)[k]) || unseen(u, k)) && out.push(k));
       return out;
     }
-    // Свойство записано, но в ответе этому пользователю его нет: профиль снял (view), секрет сюда не входит
-    const unseen = (u, name) => props(u)[name] !== undefined && !(kinds.get(u.kind) ? kinds.secretNames(u.kind) : []).includes(name) && !(name in unitView(u).properties);
     // Скрипт исполняет код: откат и повтор судят право на него так же, как прямой запрос
     const isScript = (kind) => !!kinds.profileOf(kind, "vms.script/1");
+    // Код скрипта записан, но в ответе этому пользователю его нет (view профиля). Только скрипт: у других видов профиль снимает
+    // поля и по другим причинам, их правка — как раньше
+    const unseen = (u, name) => isScript(u.kind) && props(u)[name] !== undefined && !(name in unitView(u).properties);
+    // Шаг заводит, меняет, возвращает или снимает скрипт
+    const withScript = (spec) => !!spec && (isScript(spec.kind) || (spec.children || []).some(withScript));
+    const scriptStep = ({ targetId, req }) =>
+      withScript(req.createUnit) || (req.restore || []).some((s) => isScript(s.unit.kind)) ||
+      (store.has(targetId) && isScript(store.get(targetId).kind)) || (store.has(req.unitRemove) && unitSubtree(store.get(req.unitRemove)).some((x) => isScript(x.kind)));
+    // Операция идёт и после смены пользователя сессии, а мог бы шаг исполнить код с правом вошедшего. Шаг со скриптом судят
+    // правом автора операции; автора больше нет — отказ
+    function asAuthor(op, item, run) {
+      if (op.actor === myLogin() || !scriptStep(item)) return run();
+      const author = db.access.users.find((u) => u.login === op.actor), was = me;
+      if (!author) return Object.assign(item, { state: "fail", code: "PERMISSION_DENIED" });
+      me = author.id;
+      mineNow = null;
+      try {
+        return run();
+      } finally {
+        me = was;
+        mineNow = null;
+      }
+    }
     // С 0.109.0: запрет из Unit.denied — отказ. ability — edit, delete, move, folders; у edit судится только то, что правка меняет
     function denialErr(u, ability, patch) {
       if (!kinds.get(u.kind) || mine().admin) return null;
@@ -8936,8 +8957,6 @@
           const deniedRetry = foreignOpProblem(op);
           if (deniedRetry) return deniedRetry;
           // Код скрипта в операции не виден, а повтор исполнил бы его с правом повторившего: чужой шаг со скриптом не повторяют
-          const withScript = (spec) => !!spec && (isScript(spec.kind) || (spec.children || []).some(withScript));
-          const scriptStep = (x) => withScript(x.req.createUnit) || (store.has(x.targetId) && isScript(store.get(x.targetId).kind));
           if (op.actor !== myLogin() && failed.some(scriptStep)) return problem(403, "PERMISSION_DENIED", "В чужой операции есть шаг со скриптом: такой шаг повторяет только её автор");
           // Повтор и откат — новые операции: занятый другой операцией объект они тоже не трогают
           const lockedRetry = lockedProblem(failed.map((x) => x.targetId));
