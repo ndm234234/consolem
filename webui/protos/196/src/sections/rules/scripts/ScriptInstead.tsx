@@ -4,6 +4,7 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Button } from "../../../ui/Button";
 import type { UnitStep } from "../model";
 import { scriptOfPath } from "./scriptOfPath";
+import "./scripts.css";
 
 /** «Запустить программу»: готовый файл из UserScripts выбирают в «Запустить скрипт», путь к нему искать не нужно. */
 export function ScriptInstead({ step, onChange }: { step: UnitStep; onChange: (step: UnitStep) => void }) {
