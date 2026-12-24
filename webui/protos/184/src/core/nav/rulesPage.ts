@@ -11,11 +11,20 @@ export type NewWorkKind = "scenario" | "task";
 export type Page =
   | {
       type:
-        "overview" | "settings" | "modes" | "days" | "between" | "newSchedule" | "tasks" | "documents" | "newDocument";
+        | "overview"
+        | "settings"
+        | "modes"
+        | "days"
+        | "between"
+        | "newSchedule"
+        | "tasks"
+        | "scripts"
+        | "documents"
+        | "newDocument";
     }
   | { type: "rule" | "schedule" | "document"; id: string }
   /** id — uid объекта: задание; сценарий, у которого нет хода (с ходом он — страница своего правила) */
-  | { type: "task" | "scenario"; id: string }
+  | { type: "task" | "script" | "scenario"; id: string }
   /**
    * from — шаблон или копируемое правило, unit — объект, который сразу встаёт в правило,
    * seed — его событие или действие (motion, io.input, output, record, unit), когда выбран шаблон
@@ -31,10 +40,11 @@ const SIMPLE = [
   "between",
   "newSchedule",
   "tasks",
+  "scripts",
   "documents",
   "newDocument",
 ] as const;
-const WITH_ID = ["rule", "schedule", "task", "scenario", "document"] as const;
+const WITH_ID = ["rule", "schedule", "task", "script", "scenario", "document"] as const;
 
 /** Страница — в поле option места: история «Назад» и «Вперёд» ходит по страницам раздела. */
 export function parsePage(option: string | undefined): Page {
@@ -53,6 +63,7 @@ export function pageOption(p: Page): string {
     case "rule":
     case "schedule":
     case "task":
+    case "script":
     case "scenario":
     case "document":
       return `${p.type}|${p.id}`;
@@ -69,6 +80,9 @@ export const pagePlace = (p: Page, tab?: string): Place => ({
   option: pageOption(p),
   ...(tab !== undefined && { tab }),
 });
+
+/** Список скриптов: его поиск и фильтр помнят по этому имени. Карточка сервера ставит фильтр сама. */
+export const SCRIPTS_LIST = "rules:scripts";
 
 /** Событие объекта строкой страницы: «other:detectorKind=fire». */
 export const seedOf = ({ from = "", match = {} }: { from?: string; match?: Record<string, string> }) => {
