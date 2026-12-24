@@ -10,6 +10,8 @@ try {
 if (new URLSearchParams(location.search).has("login")) document.documentElement.dataset.page = "login";
 addEventListener("load", () => {
   if (window.appReady || document.getElementById("learnRefused")) return;
+  // Событие уже послала сама консоль (webui/src/main.tsx): Firefox успевает и до своего load. Сообщение одно
+  if (document.getElementById("loadFailed")) return;
   document.querySelector(".boot")?.remove();
   const box = document.createElement("div"), text = document.createElement("p"), btn = document.createElement("button");
   box.id = "loadFailed";

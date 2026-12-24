@@ -85,7 +85,10 @@ export function Dialog(props: Props) {
               if (!e.currentTarget.contains(e.target as Node)) return;
               const at =
                 e.target instanceof HTMLElement && e.target.closest("button, a, textarea, select, input[type=file]");
-              if (e.key === "Enter" && !e.repeat && !at) onEnter?.();
+              if (!onEnter || e.key !== "Enter" || e.repeat || at) return;
+              // Действие может поставить фокус на кнопку: без этого то же нажатие сработало бы и на ней
+              e.preventDefault();
+              onEnter();
             }}
             {...(focus && { initialFocus: () => focusNow(focus.current) })}
             {...(back && { finalFocus: back })}

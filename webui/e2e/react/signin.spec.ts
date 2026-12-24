@@ -491,9 +491,15 @@ test("Запуск не удался: окно входа говорит поч�
   await openLogin(page, stand.url, "start");
   await expect(page.getByText("Файл настроек", { exact: false })).toBeVisible();
   await expect(card(page)).toHaveCount(0);
+});
+
+// Своя страница: WebKit берёт файл, который эта страница уже грузила, из памяти, и запроса нет
+test("Код окна входа не загрузился: одно сообщение и кнопка вместо окна", async ({ page, stand }) => {
   await page.route(/\/LoginApp-[^/]*\.js$/, (route) => route.abort());
   await openLogin(page, stand.url, "start");
   await expect(page.getByRole("alert")).toContainText("Консоль не загрузилась");
+  await expect(card(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Обновить страницу" })).toBeVisible();
 });
 
 test("Домен не ответил: «Начать вход заново» возвращает правку адреса, логин и пароль остаются", async ({
