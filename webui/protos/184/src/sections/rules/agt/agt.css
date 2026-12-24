@@ -566,9 +566,11 @@ html[data-theme] .sf-multi > label.chk:has(> input:disabled) {
 
 .wk-default-textarea {
   width: 100%;
+  max-width: none;
+  min-height: 176px;
   box-sizing: border-box;
   font: inherit;
-  padding: 6px 8px;
+  padding: 8px 10px;
   line-height: 20px;
   resize: vertical;
   border: 1px solid var(--ln);
@@ -959,10 +961,18 @@ html[data-theme] .agt-ptab input.agt-ptab-input[type="text"]:focus,
 }
 
 .agt-param-wide .wk-lines,
-.agt-param-wide textarea {
+.agt-param-wide textarea,
+.wk-panel-full .wk-lines,
+.wk-panel-full textarea,
+.agt-prompt-textarea {
   width: 100%;
   max-width: none;
   box-sizing: border-box;
+}
+
+.agt-prompt-textarea,
+.agt-param-wide textarea {
+  min-height: 176px;
 }
 
 .agt-skill-head {

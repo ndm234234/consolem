@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import type { FieldSchema } from "../../../form/schema";
-import { Button } from "../../../ui/Button";
-import { fetchSkillFiles, uploadSkillFile, useSkillFilesCache, type SkillFileItem } from "../agt/api";
+import { fetchSkillFiles, useSkillFilesCache, type SkillFileItem } from "../agt/api";
 import "../agt/agt.css";
 
 /** Поле хранит пути к файлам и текстовые строки (x-ui-files: true). */
@@ -134,11 +133,11 @@ export function SkillTextLinesInput({
     <>
       <textarea
         id={id}
-        className={bad ? "wk-lines bad sf-bad" : "wk-lines"}
+        className={bad ? "wk-lines agt-prompt-textarea bad sf-bad" : "wk-lines agt-prompt-textarea"}
         aria-invalid={bad || undefined}
         readOnly={whole}
         disabled={disabled}
-        rows={Math.min(8, Math.max(2, text.split("\n").length))}
+        rows={Math.min(16, Math.max(8, text.split("\n").length + 2))}
         placeholder={placeholder ?? t("agt.work.skillsTextPlaceholder")}
         value={text}
         onBlur={() => setTyped(null)}
@@ -161,7 +160,7 @@ interface SkillFilesPickerProps {
   header?: ReactNode;
 }
 
-/** Выбор файлов навыков: выбранные файлы плашками с крестиком ×, загрузка и добавление с сервера. */
+/** Выбор навыков: единая сетка чекбоксов-чипов .sf-multi (как у Git-репозиториев). */
 export function SkillFilesPicker({
   selected,
   onChange,
@@ -169,10 +168,7 @@ export function SkillFilesPicker({
   schemaExamples,
   header,
 }: SkillFilesPickerProps) {
-  const t = useT();
-  const inputRef = useRef<HTMLInputElement>(null);
   const cache = useSkillFilesCache();
-  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     if (!cache.loaded) {
@@ -180,7 +176,7 @@ export function SkillFilesPicker({
     }
   }, [cache.loaded]);
 
-  const allServerChips = useMemo<SkillFileItem[]>(() => {
+  const baseItems = useMemo<SkillFileItem[]>(() => {
     const byPath = new Map<string, SkillFileItem>();
     for (const ex of schemaExamples ?? []) {
       const p = ex.trim();
@@ -193,125 +189,43 @@ export function SkillFilesPicker({
     return [...byPath.values()];
   }, [schemaExamples, cache.items]);
 
-  const knownPaths = useMemo(() => new Set(allServerChips.map((x) => x.path)), [allServerChips]);
+  const knownPaths = useMemo(() => new Set(baseItems.map((x) => x.path)), [baseItems]);
   const { files: selectedFiles, texts } = useMemo(
     () => splitSkillEntries(selected, knownPaths),
     [selected, knownPaths],
   );
   const selectedFileSet = useMemo(() => new Set(selectedFiles), [selectedFiles]);
-  const availableChips = useMemo(
-    () => allServerChips.filter((item) => !selectedFileSet.has(item.path)),
-    [allServerChips, selectedFileSet],
-  );
 
-  const addFile = (filePath: string) => {
-    if (disabled || selectedFileSet.has(filePath)) return;
-    onChange([...selectedFiles, filePath, ...texts]);
-  };
+  const options = useMemo<SkillFileItem[]>(() => {
+    const extra = selectedFiles
+      .filter((p) => !knownPaths.has(p))
+      .map((p): SkillFileItem => ({ path: p, name: skillDisplayName(p) }));
+    return [...baseItems, ...extra];
+  }, [baseItems, knownPaths, selectedFiles]);
 
-  const removeFile = (filePath: string) => {
+  const toggle = (filePath: string) => {
     if (disabled) return;
-    onChange([...selectedFiles.filter((x) => x !== filePath), ...texts]);
+    const nextFiles = selectedFileSet.has(filePath)
+      ? selectedFiles.filter((x) => x !== filePath)
+      : [...selectedFiles, filePath];
+    onChange([...nextFiles, ...texts]);
   };
-
-  const handleFiles = async (files: FileList | null) => {
-    if (!files || files.length === 0 || disabled) return;
-    setUploading(true);
-    try {
-      const added: string[] = [];
-      for (const file of Array.from(files)) {
-        const uploaded = await uploadSkillFile(file);
-        if (uploaded.path) added.push(uploaded.path);
-      }
-      if (added.length > 0) {
-        const nextFiles = [...new Set([...selectedFiles, ...added])];
-        onChange([...nextFiles, ...texts]);
-      }
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = "";
-    }
-  };
-
-  const tags =
-    selectedFiles.length > 0 ? (
-      <div className="agt-skill-tags">
-        {selectedFiles.map((filePath) => {
-          const label = skillDisplayName(filePath);
-          return (
-            <span key={filePath} className="agt-skill-tag" title={filePath}>
-              <span className="agt-skill-tag-name">{label}</span>
-              <button
-                type="button"
-                className="agt-skill-tag-x"
-                disabled={disabled}
-                aria-label={t("agt.work.removeSkillFile", { name: label })}
-                onClick={() => removeFile(filePath)}
-              >
-                ×
-              </button>
-            </span>
-          );
-        })}
-      </div>
-    ) : null;
-
-  const actions = (
-    <div className="agt-skill-actions">
-      <Button
-        small
-        busy={uploading}
-        disabled={disabled}
-        onClick={() => {
-          inputRef.current?.click();
-        }}
-      >
-        {uploading ? t("agt.work.uploadingFiles") : t("agt.work.chooseFiles")}
-      </Button>
-    </div>
-  );
 
   return (
     <div className={header ? "agt-skill-picker agt-skill-picker-compact" : "agt-skill-picker"}>
-      <input
-        ref={inputRef}
-        type="file"
-        multiple
-        accept=".md,.txt,.mdc"
-        className="agt-file-input"
-        disabled={disabled}
-        onChange={(e) => {
-          void handleFiles(e.target.files);
-        }}
-      />
-      {header ? (
-        <>
-          <div className="agt-skill-head">
-            {header}
-            {actions}
-          </div>
-          {tags}
-        </>
-      ) : (
-        <>
-          {tags}
-          {actions}
-        </>
-      )}
-
-      {availableChips.length > 0 && (
-        <div className="agt-skill-chips">
-          {availableChips.map((item) => (
-            <button
-              key={item.path}
-              type="button"
-              className="agt-chip"
-              title={item.path}
-              disabled={disabled}
-              onClick={() => addFile(item.path)}
-            >
-              + {item.name}
-            </button>
+      {header && <div className="agt-skill-head">{header}</div>}
+      {options.length > 0 && (
+        <div className="sf-multi">
+          {options.map((item) => (
+            <label key={item.path} className="chk" title={item.path}>
+              <input
+                type="checkbox"
+                disabled={disabled}
+                checked={selectedFileSet.has(item.path)}
+                onChange={() => toggle(item.path)}
+              />{" "}
+              {item.name}
+            </label>
           ))}
         </div>
       )}

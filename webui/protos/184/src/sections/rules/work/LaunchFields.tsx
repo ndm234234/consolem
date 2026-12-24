@@ -679,7 +679,7 @@ function DefaultCell({
               return (
                 <textarea
                   id={id}
-                  rows={4}
+                  rows={8}
                   className="wk-default-textarea"
                   value={text}
                   placeholder={t("agt.work.defaultNone")}

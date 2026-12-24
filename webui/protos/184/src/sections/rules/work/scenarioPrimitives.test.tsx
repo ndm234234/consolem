@@ -638,4 +638,36 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
     expect(timeoutIdx).toBeGreaterThan(aiIdx);
     expect(html).toContain('<option value="ai_model" selected="">Модель ИИ</option>');
   });
+
+  test("тип «Промпт и навыки» без кнопки «Выбрать файлы…» и с увеличенным окном промпта", () => {
+    const html = renderWithProviders(
+      <LaunchEditor
+        value={{
+          type: "object",
+          properties: {
+            prompt: {
+              type: "array",
+              items: { type: "string" },
+              title: "Промпт и правила",
+              "x-ui-files": true,
+              default: ["skill://adr-format.mdc", "Напиши ADR"],
+            },
+          },
+        }}
+        empty="Пусто"
+        hint="Подсказка"
+        onChange={() => undefined}
+      />,
+    );
+    expect(html).toContain('<option value="files" selected="">Промпт и навыки</option>');
+    expect(html).not.toContain("файлы и строки");
+    expect(html).not.toContain("Выбрать файлы");
+    expect(html).not.toContain('type="file"');
+    expect(html).toContain("sf-multi");
+    expect(html).toContain('class="chk"');
+    expect(html).toContain('type="checkbox" checked=""');
+    expect(html).toContain("adr-format.mdc");
+    expect(html).toContain("agt-prompt-textarea");
+    expect(html).toContain('rows="8"');
+  });
 });
