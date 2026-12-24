@@ -461,6 +461,27 @@ test.describe("действие «Запустить скрипт»", () => {
     await expect(field(step)).toHaveValue("night-mode");
   });
 
+  test("«Запустить программу на сервере»: подсказка меняет действие на «Запустить скрипт»", async ({
+    page,
+    openApp,
+  }) => {
+    await openApp();
+    const step = await start(page, "Запустить программу на сервере");
+    await choose(page, step, ["Центр/Сервер — Цех"]);
+    await expect(step).toContainText(
+      "Файлы .bat и .sh из папки UserScripts запускает действие «Запустить скрипт». Путь к файлу для него не нужен.",
+    );
+    await step.getByLabel(/^Путь к программе/).fill("/opt/AxxonSoft/AxxonOne/UserScripts/siren-test.sh");
+    await step.getByLabel("Аргументы").fill("--loud");
+    await step.getByRole("button", { name: "Заменить действие" }).click();
+    // Окно открыто, сервер прежний, файл взят из пути, аргументы целы
+    await expect(field(step)).toHaveValue("siren-test");
+    await expect(field(step)).toBeFocused();
+    await expect(step.getByLabel("Параметры запуска")).toHaveValue("--loud");
+    await expect(step.getByRole("button", { name: /Сервер — Цех/ })).toBeVisible();
+    await expect(step.getByRole("button", { name: "Заменить действие" })).toHaveCount(0);
+  });
+
   test("«Запустить программу на сервере»: «Обзор…» открывает сервер действия", async ({ page, openApp }) => {
     await openApp();
     const step = await start(page, "Запустить программу на сервере");

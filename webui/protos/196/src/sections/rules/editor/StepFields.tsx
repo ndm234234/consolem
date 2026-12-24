@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
@@ -8,6 +9,7 @@ import { acsRelayNames, withCommand } from "../acsRelay";
 import { actionFields, systemKey } from "../catalog";
 import { isControl, isUnitStep, sourceFits, type SystemStep, type UnitStep } from "../model";
 import { useReference } from "../queries";
+import { ScriptInstead } from "../scripts/ScriptInstead";
 import { STEPS } from "../stepTable";
 import { AlarmNote } from "./AlarmNote";
 import { AlarmWho } from "./AlarmWho";
@@ -89,6 +91,11 @@ function UnitFields({ step, onChange, onSwap, ...ctx }: UnitProps) {
   const cameraText = eventCameraText(t, cameras);
   const set = (params: Record<string, unknown>) => onChange({ ...step, params });
   const { fields, required } = actionFields(kinds, step.action, words.targetKind(step.target), step.params);
+  const [swapped, setSwapped] = useState(false);
+  const swap = (next: UnitStep) => {
+    setSwapped(true);
+    onChange(next);
+  };
   const acsRelays = acsRelayNames(step, words.units, kinds);
   // В шаге уже есть обычные реле: сменить его действие нельзя, реле СКУД нужно своё
   const others = step.action === "output" && withCommand(step, words.units, kinds).length > 1;
@@ -136,9 +143,11 @@ function UnitFields({ step, onChange, onSwap, ...ctx }: UnitProps) {
           action={step.action}
           target={step.target}
           onChange={set}
+          focused={swapped}
           {...ctx}
         />
       )}
+      {step.action === "program" && <ScriptInstead step={step} onChange={swap} />}
       {step.action === "alarm" && <AlarmNote content={content} words={words} target={step.target} />}
       {step.action === "alarm" && <AlarmWho target={step.target} />}
     </>

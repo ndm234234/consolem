@@ -40,9 +40,11 @@ interface Props {
   schema: FieldSchema;
   value: string;
   onChange: (value: string | undefined) => void;
+  /** Шаг только что заменили на этот: кнопки, где стоял фокус, уже нет */
+  focused: boolean;
 }
 /** Скрипт действия «Запустить скрипт»: файл из папки UserScripts выбранного сервера. */
-export function ScriptField({ servers, schema, value, onChange }: Props) {
+export function ScriptField({ servers, schema, value, onChange, focused }: Props) {
   const t = useT();
   const text = useText();
   const id = useId();
@@ -59,6 +61,7 @@ export function ScriptField({ servers, schema, value, onChange }: Props) {
         <input
           id={id}
           type="text"
+          autoFocus={focused}
           maxLength={schema.maxLength}
           value={value}
           onChange={(e) => onChange(e.target.value || undefined)}
@@ -88,6 +91,7 @@ export function ScriptField({ servers, schema, value, onChange }: Props) {
       {label}
       <select
         id={id}
+        autoFocus={focused}
         value={value}
         disabled={!servers.length}
         className={gone ? "bad sf-bad" : undefined}

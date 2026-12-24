@@ -26,6 +26,8 @@ interface GridProps extends Omit<StepContext, "selfId"> {
   /** Цель действия: «Обзор…» и список скриптов берут сервер из неё */
   target?: RuleTarget | null;
   onChange: (values: Record<string, unknown>) => void;
+  /** Действие только что заменили подсказкой: фокус — в поле скрипта */
+  focused?: boolean;
 }
 /** Поле экспорта, которое нужно только при своём значении «До какого момента» */
 const EXPORT_UNTIL: Readonly<Record<string, string>> = {
@@ -37,7 +39,16 @@ const EXPORT_UNTIL: Readonly<Record<string, string>> = {
 const isShown = (action: string, name: string, values: Readonly<Record<string, unknown>>) =>
   action !== "export" || !EXPORT_UNTIL[name] || EXPORT_UNTIL[name] === (values["until"] ?? "time");
 /** Параметры команды, которую консоль не знает: форма по её описанию. */
-export function ParamGrid({ fields, required, values, action, target = null, onChange, ...ctx }: GridProps) {
+export function ParamGrid({
+  fields,
+  required,
+  values,
+  action,
+  target = null,
+  onChange,
+  focused = false,
+  ...ctx
+}: GridProps) {
   const { words } = ctx;
   const id = useId();
   const word = useWord();
@@ -83,6 +94,7 @@ export function ParamGrid({ fields, required, values, action, target = null, onC
                 schema={schema}
                 value={text(values[name])}
                 onChange={(v) => set(name, v)}
+                focused={focused}
               />
             );
           if (schema.format === "server-file" || schema.format === "server-folder")
