@@ -1,6 +1,7 @@
 import { isOf } from "../../core/kinds/abilities";
 import type { MessageKey } from "../../core/i18n/languages";
 import type { ProfileCard } from "../../core/kinds/card";
+import { pluginKinds } from "../../core/kinds/plugin";
 import { lazyPart } from "../../ui/lazyPart";
 import { isAllocated } from "../../tree/servers/useServerMove";
 import { hasNetwork } from "./ports";
@@ -32,6 +33,7 @@ export const serverCard: ProfileCard = {
       gen,
       { id: "cams", label: "server.tab.cams" },
       { id: "svc", label: "server.tab.svc" },
+      ...(pluginKinds(system).length ? [{ id: "plugins", label: "plugins.title" } as const] : []),
       { id: "disk", label: "server.tab.disk" },
       ...(net ? [{ id: "net", label: "server.tab.net" } as const] : []),
       ...(isOf(system, unit.kind, "vms.webserver/1") ? [{ id: "web", label: "web.title" } as const] : []),

@@ -4,6 +4,7 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import { shown } from "../../core/draft/draft";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
+import { pluginKinds } from "../../core/kinds/plugin";
 import { isOf } from "../../core/kinds/abilities";
 import { hasProfile } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
@@ -24,6 +25,8 @@ import { integrityOf } from "./integrityState";
 import { hasLogs, Logs } from "./Logs";
 import { Prop, useLocked } from "./Prop";
 import { hasTime, ServerTime } from "./ServerTime";
+import { pluginHealth } from "../../form/plugin/health";
+import { usePlugins } from "./usePlugins";
 import { useServices } from "./useServices";
 import { useStateText, Versions } from "./Versions";
 import { useWebText } from "./web/useWebText";
@@ -185,6 +188,8 @@ function Places({ unit }: { unit: Unit }) {
   const go = useNav((s) => s.go);
   const web = useWebText(unit);
   const services = useServices(unit);
+  const plugins = usePlugins(unit);
+  const idle = plugins?.filter((u) => ["failed", "license"].includes(pluginHealth(u).state)).length ?? 0;
   const cameras = useQuery({
     ...unitsQuery({ implements: "vms.camera/1", serverId: unit.uid }),
     enabled: hasProfile(system.kinds, "vms.camera/1"),
@@ -205,6 +210,16 @@ function Places({ unit }: { unit: Unit }) {
   const records = ({ properties: { archiveId } }: Unit) => !!archiveId;
   const tiles: Tile[] = [
     { id: "svc", label: t("server.services"), value: services?.length ?? "…", onOpen: tab("svc") },
+    ...(pluginKinds(system).length
+      ? [
+          {
+            id: "plugins",
+            label: t("plugins.title"),
+            value: idle ? t("plugins.tile", { n: plugins?.length ?? 0, bad: idle }) : (plugins?.length ?? "…"),
+            onOpen: tab("plugins"),
+          },
+        ]
+      : []),
     { id: "rec", label: t("server.recording"), value: cameras?.filter(records).length ?? "…", onOpen: tab("disk") },
     { id: "gpu", label: t("server.gpu"), value: gpu?.model ?? t("common.no"), ...(gpu && { onOpen: openGpu }) },
   ];

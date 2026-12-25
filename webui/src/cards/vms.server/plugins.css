@@ -1,0 +1,25 @@
+/* «Плагины» сервера: имена плагинов часто различаются концом, а причина нужна целиком — текст идёт в несколько строк */
+table.ips-ch.plg-tbl {
+  min-width: 640px;
+}
+table.ips-ch.plg-tbl td {
+  vertical-align: top;
+}
+table.ips-ch.plg-tbl td.plg-wrap {
+  white-space: normal;
+}
+table.ips-ch.plg-tbl small {
+  display: block;
+  color: var(--mu);
+  font: var(--one-type-caption);
+}
+table.ips-ch.plg-tbl td.plg-st .st-dot {
+  margin-inline: 0 7px;
+}
+table.ips-ch.plg-tbl td.plg-st small {
+  margin-inline-start: 18px;
+}
+/* «В плане» и «Отменить» — справа, рядом с «Добавить плагин»: кнопка с места не уходит */
+.ch > .blk-acts:not(:empty) + .cs-acts {
+  margin-inline-start: 6px;
+}

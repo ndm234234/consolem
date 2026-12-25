@@ -63,6 +63,9 @@
 | Сервер и домен, «Устройства»: столбцы, группировка, ширина, отбор, CSV                       | `tree/contents/DeviceTable.tsx`                                         | `e2e/react/tables.spec.ts`                          |
 | Сервер, «Службы»: самодиагностика, список служб                                              | `cards/vms.server/ServicesTab.tsx`                                      | `e2e/react/server.spec.ts`                          |
 | Сервер, «Службы»: мастер «Добавить службу»                                                   | `form/service/AddService.tsx`                                           | `e2e/react/{add,object-wizard}.spec.ts`             |
+| Сервер, «Плагины»: список, причина, включение, «Добавить плагин»                             | `cards/vms.server/PluginsTab.tsx`, `usePlugins.ts`                      | `e2e/react/plugins.spec.ts`                         |
+| Плагин: причина, ссылка на поле, что остановится; объект под плагином                        | `form/plugin/`, `cards/plugin/`                                         | `health.test.ts`, `e2e/react/plugins.spec.ts`       |
+| Дерево: метка плагина, который не работает                                                   | `tree/TreeRow.tsx`                                                      | `e2e/react/plugins.spec.ts`                         |
 | Сервер, «Хранилище и запись»: список хранилищ                                                | `cards/vms.server/StorageTab.tsx`                                       | `e2e/goals/camera-storages.spec.ts`                 |
 | Сервер, «Хранилище и запись»: «Запись камер сервера», «Создать хранилище»                    | `cards/vms.server/StorageTab.tsx`, `form/storage/`                      | `e2e/react/storage.spec.ts`                         |
 | Сервер, «Сеть»                                                                               | `cards/vms.server/NetworkTab.tsx`                                       | `e2e/react/server.spec.ts`                          |
@@ -286,6 +289,7 @@
 | ЦП-39, ЦП-40               | `tree-drag`           |
 | ЦП-41                      | `give-back`           |
 | ЦП-42, ЦП-43               | `script`              |
+| ЦП-44                      | `plugin-switch`       |
 | ЦП-22                      | `rename-enable`       |
 | ЦП-23                      | `create-delete`       |
 | ЦП-24                      | `fields`              |

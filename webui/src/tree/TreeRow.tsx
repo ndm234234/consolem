@@ -5,6 +5,7 @@ import { useFavorites } from "../core/favorites";
 import { useT } from "../core/i18n/I18n";
 import { isOf } from "../core/kinds/abilities";
 import { archiveIcon } from "../core/kinds/archiveIcon";
+import { isPlugin } from "../core/kinds/plugin";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { busyOf, useQueue } from "../core/ops/queue";
 import { Chevron } from "../ui/Chevron";
@@ -121,6 +122,12 @@ function Node({
   const cut = useCut().includes(node.id);
   const look = useRowLook(row.key);
   const status = nodeStatus(node);
+  // Плагин сам назвал вход или связь — слова те же, что у других объектов
+  const { fault } = node.unit?.status?.observed ?? {};
+  const pluginMark =
+    status.mark !== null &&
+    (status.mark === "license" || !["auth", "conn"].includes(fault ?? "")) &&
+    isPlugin(system, node.kind);
   // Выключатель виден сразу, до применения
   const off = useDrafts((s) => {
     const edit = s.drafts[node.id]?.edits.find((e) => e.path.join(".") === "properties.enabled");
@@ -177,7 +184,11 @@ function Node({
         <Check row={row} mark={mark} onPart={onPart} />
       )}
       {node.kind !== "detkind" && <KindMark row={row} lost={status.lost} ruleOff={ruleOff} />}
-      <span className="nm" style={strong ? STRONG : undefined} title={label || onRename ? undefined : rowTip(row, t)}>
+      <span
+        className="nm"
+        style={strong ? STRONG : undefined}
+        title={label || onRename ? undefined : rowTip(row, t, pluginMark)}
+      >
         {onRename ? (
           <RenameField
             name={renaming === "short" ? short : named.name}
@@ -223,6 +234,8 @@ function Node({
       <span className="n-meta">
         {ruleOff ? (
           <span className="n-tail" />
+        ) : pluginMark ? (
+          <PluginMark license={status.mark === "license"} />
         ) : status.mark && status.mark !== "license" ? (
           <FaultMark fault={status.mark} />
         ) : (
@@ -297,13 +310,17 @@ function RowButtons({
 }
 
 /** Подсказка имени: чего в строке не видно. */
-function rowTip({ node, count }: NodeRow, t: ReturnType<typeof useT>): string {
+function rowTip({ node, count }: NodeRow, t: ReturnType<typeof useT>, plugin: boolean): string {
   const ip = node.unit?.brief?.["ip"];
   const { mark } = nodeStatus(node);
   return [
     nodeTitle(node),
     typeof ip === "string" && ip ? `IP ${ip}` : "",
-    mark ? t(mark === "license" ? "tree.license" : `tree.tip.${mark}`) : "",
+    mark
+      ? plugin
+        ? t(mark === "license" ? "tree.plugin.license" : "tree.plugin.failed")
+        : t(mark === "license" ? "tree.license" : `tree.tip.${mark}`)
+      : "",
     count ? t("tree.tip.inside", { n: count }) : "",
   ]
     .filter(Boolean)
@@ -393,6 +410,34 @@ function FaultMark({ fault }: { fault: Fault }) {
       title={t(`tree.fault.${fault}`)}
       what={t(`tree.why.${fault}`)}
       fix={t(`note.fix.${fault}`)}
+    />
+  );
+}
+/** Плагин включён и не работает: у него нет ни сигнала, ни драйвера. */
+function PluginMark({ license }: { license: boolean }) {
+  const t = useT();
+  const key = license ? "tree.plugin.license" : "tree.plugin.failed";
+  const icon = (
+    <span className="n-err e-drv">
+      <Icon name="cpu" size={12} />
+    </span>
+  );
+  const mark = license ? (
+    <span className="n-tail">
+      <i className="d warn" role="img" aria-label={t(key)} />
+    </span>
+  ) : (
+    <span className="n-tail n-err e-drv" role="img" aria-label={t(key)}>
+      <Icon name="cpu" size={12} />
+    </span>
+  );
+  return (
+    <StatusTip
+      mark={mark}
+      icon={license ? undefined : icon}
+      title={t(key)}
+      what={t(`${key}.why`)}
+      fix={t(`${key}.fix`)}
     />
   );
 }
