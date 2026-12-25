@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import type { RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
-import { hasBranches, isControl, nestedCount } from "../model";
+import { hasBranches, isControl, nestedCount, yesNo } from "../model";
 import { IconButton } from "../parts";
 import { Row } from "../scheme/Row";
 import type { StepContext } from "./context";
@@ -98,15 +98,15 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
               </div>
             </Row>
             {hasBranches(step) &&
-              (["yes", "no"] as const).map((b) => (
+              yesNo(step).map(([b, inner]) => (
                 <div className="rl-br" key={b} role="group" aria-label={t(`rules.branch.${step.control}.${b}`)}>
                   <div className="rl-brh">{t(`rules.branch.${step.control}.${b}`)}</div>
-                  {!step[b].length && <p className="sub rl-nothing">{t("rules.doNothing")}</p>}
+                  {!inner.length && <p className="sub rl-nothing">{t("rules.doNothing")}</p>}
                   {depth < deepest && (
                     <StepList
                       {...ctx}
                       checks={checks}
-                      steps={step[b]}
+                      steps={inner}
                       prefix={`${num}${t(`rules.branch.letter.${b}`)}.`}
                       depth={depth + 1}
                       onChange={(next) => set({ ...step, [b]: next })}

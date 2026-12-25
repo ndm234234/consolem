@@ -9,6 +9,7 @@ import type {
   RuleStep,
   RuleTarget,
   RuleTrigger,
+  RuleWaitEvent,
   Schedule,
   Unit,
 } from "../../core/api/gen/contract.schemas";
@@ -17,6 +18,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useOtherEvent } from "../../form/detectors/useOtherEvent";
+import { intervalSec, isAllDay, useSpan } from "../../form/rules/interval";
 import { asFields, type FieldSchema } from "../../form/schema";
 import type { Slot } from "./areas";
 import { actionOptions, eventName, eventOf, eventOptions, kindsWith } from "./catalog";
@@ -29,10 +31,13 @@ import {
   hasBranches,
   isControl,
   isEmptyTarget,
+  isNoLimit,
   isScenario,
   isUnitStep,
   plain,
+  stepEvents,
   unitIds,
+  yesNo,
   type ControlStep,
 } from "./model";
 import { useLists, useReference, useRoles } from "./queries";
@@ -59,6 +64,20 @@ export function useNamed() {
     },
     [word],
   );
+}
+
+/** Дни недели словами: «каждый день», «пн–пт», «сб, вс». */
+export function useDays() {
+  const t = useT();
+  const word = useWord();
+  return (list: readonly number[]) => {
+    const sorted = [...list].sort((a, b) => a - b);
+    if (!sorted.length) return "—";
+    if (sorted.length === 7) return t("rules.sum.daily");
+    return sorted.join() === "1,2,3,4,5"
+      ? t("rules.sum.workdays")
+      : sorted.map((d) => word(`rules.dow.${d}`, "")).join(", ");
+  };
 }
 
 /** Ошибка правила словами. */
@@ -150,6 +169,8 @@ export function useRuleWords(
   const t = useT();
   const text = useText();
   const word = useWord();
+  const span = useSpan();
+  const days = useDays();
   const named = useNamed();
   const otherEvent = useOtherEvent();
   const { kinds } = useSystem();
@@ -175,7 +196,7 @@ export function useRuleWords(
     ...allSteps(c.steps).flatMap((s): Slot[] => {
       if (isUnitStep(s)) return [{ target: s.target, kinds: actionKinds(s.action) }];
       if (!isControl(s)) return [];
-      if (s.control === "waitEvent") return [{ target: s.event.target, kinds: eventKinds(s.event) }];
+      if (s.control === "waitEvent") return stepEvents(s).map((x) => ({ target: x.target, kinds: eventKinds(x) }));
       return s.control === "check" ? [{ target: s.target, kinds: checkKinds(s.what) }] : [];
     }),
   ]);
@@ -284,16 +305,27 @@ export function useRuleWords(
   /** Действие без устройства */
   const stepBare = (s: RuleStep, fill?: (text: string) => string, content?: RuleContent): string =>
     isControl(s) ? control(s, fill ? { fill } : {}) : joined([steps.head(s), ...steps.rest(s, content, fill)]);
+  /** Чего ждёт шаг: «Движение» или «Вход замкнут» */
+  const waited = (s: RuleWaitEvent) =>
+    stepEvents(s)
+      .map((x) => (x.event ? t("rules.ctl.quoted", { name: trigger(x) }) : t("rules.sum.noEvent")))
+      .join(` ${t("rules.sum.or")} `);
   const control = (s: ControlStep, o: Said): string => {
     switch (s.control) {
       case "wait":
-        return t("rules.ctl.waitText", { n: s.sec });
+        return t("rules.ctl.waitFor", { time: span(s.sec) });
       case "waitEvent":
-        return t("rules.ctl.waitEventText", { name: trigger(s.event), n: s.sec });
+        return isNoLimit(s)
+          ? t("rules.ctl.waitEventNoLimit", { names: waited(s) })
+          : t("rules.ctl.waitEventFor", { names: waited(s), time: span(s.sec) });
       case "ask":
         return o.full === false
-          ? t("rules.ctl.askShort", { role: role(s.roleId), n: s.sec })
-          : t("rules.ctl.askText", { text: o.fill ? o.fill(s.text) : s.text, role: role(s.roleId), n: s.sec });
+          ? t("rules.ctl.askRole", { role: role(s.roleId), time: span(s.sec) })
+          : t("rules.ctl.askFor", {
+              text: o.fill ? o.fill(s.text) : s.text,
+              role: role(s.roleId),
+              time: span(s.sec),
+            });
       case "escalate":
         return t("rules.ctl.escalateText", { roles: s.levels.map((l) => role(l.roleId)).join(" → ") || "—" });
       case "check": {
@@ -311,7 +343,7 @@ export function useRuleWords(
         ]);
       }
       case "after":
-        return t("rules.ctl.afterText", { n: s.sec });
+        return isNoLimit(s) ? t("rules.ctl.afterNoLimit") : t("rules.ctl.afterFor", { time: span(s.sec) });
       case "runWork":
         return s.kind ? t("rules.ctl.runWorkText", { name: unit(s.kind) }) : t("rules.work.notChosen");
       case "loop":
@@ -332,29 +364,22 @@ export function useRuleWords(
       });
       return inside.length ? `${step(s, o)} (${inside.join("; ")})` : step(s, o);
     }
-    const branch = (b: "yes" | "no") => {
-      const inside = s[b].map((x) => stepWithBranches(x, o)).join(", ") || t("rules.sum.acts", { n: 0 });
+    const branches = yesNo(s).map(([b, list]) => {
+      const inside = list.map((x) => stepWithBranches(x, o)).join(", ") || t("rules.sum.acts", { n: 0 });
       return o.full
         ? `${t(`rules.branch.${s.control}.${b}`)}: ${inside}`
-        : `${t(`rules.br.${s.control}.${b}`)} — ${t("rules.sum.acts", { n: allSteps(s[b]).length })}`;
-    };
-    return `${step(s, o)} (${branch("yes")}${o.full ? ";" : ","} ${branch("no")})`;
+        : `${t(`rules.br.${s.control}.${b}`)} — ${t("rules.sum.acts", { n: allSteps(list).length })}`;
+    });
+    return `${step(s, o)} (${branches.join(o.full ? "; " : ", ")})`;
   };
 
-  const days = (list: readonly number[]) => {
-    const sorted = [...list].sort((a, b) => a - b);
-    if (!sorted.length) return "—";
-    if (sorted.length === 7) return t("rules.sum.daily");
-    return sorted.join() === "1,2,3,4,5"
-      ? t("rules.sum.workdays")
-      : sorted.map((d) => word(`rules.dow.${d}`, "")).join(", ");
-  };
   const runAt = ({ runAt: at }: RuleContent): string => {
     if (!at) return "—";
     const values = { days: days(at.days), time: at.time || "—" };
-    return at.everyMin
-      ? t("rules.sum.atEvery", { ...values, n: at.everyMin, rnd: at.randomShift ? "yes" : "no" })
-      : t("rules.sum.at", values);
+    const sec = intervalSec(at);
+    if (!sec) return t("rules.sum.at", values);
+    const repeat = { every: span(sec), rnd: at.randomShift ? "yes" : "no" };
+    return isAllDay(at) ? t("rules.sum.every", repeat) : t("rules.sum.atEveryFor", { ...values, ...repeat });
   };
   const summary = (c: RuleContent, full = false): string => {
     const events = c.triggers.map(trigger).join(` ${t(c.whenLogic === "any" ? "rules.sum.or" : "rules.sum.and")} `);

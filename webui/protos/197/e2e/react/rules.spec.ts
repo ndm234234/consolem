@@ -503,7 +503,7 @@ test("действие: сменить вид — устройства оста�
   await page.getByLabel("Вид пункта 2").selectOption("Ждать");
   const seconds = page.getByRole("group", { name: "Действие 2", exact: true }).getByRole("spinbutton");
   await seconds.fill("9999");
-  await expect(page.getByText("«Ждать»: от 1 до 3600 секунд").first()).toBeVisible();
+  await expect(page.getByText("«Ждать»: укажите время от 00:00:01 до 01:00:00.").first()).toBeVisible();
   await seconds.fill("5");
   await page.getByRole("button", { name: /^Показать план/ }).click();
   await page

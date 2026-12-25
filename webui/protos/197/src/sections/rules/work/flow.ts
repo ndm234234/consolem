@@ -69,7 +69,7 @@ export const isEndless = (s: RuleStep): boolean =>
 /** Вне повтора раундов нет. Ветка из одного перехода пропадает: у исхода снова то, что без ветки */
 export function withoutRounds(s: RuleStep): RuleStep {
   const clean = (list: readonly RuleStep[]) => list.filter((x) => !isJump(x)).map(withoutRounds);
-  if (hasBranches(s)) return { ...s, yes: clean(s.yes), no: clean(s.no) };
+  if (hasBranches(s)) return { ...s, yes: clean(s.yes ?? []), no: clean(s.no ?? []) };
   if (!isTask(s) || !s.on) return s;
   const { on: was, ...rest } = s;
   const on = pickOutcomes(was, (list) => (list.length && !clean(list).length ? undefined : clean(list)));

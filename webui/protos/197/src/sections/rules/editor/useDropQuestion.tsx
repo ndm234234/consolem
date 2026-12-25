@@ -3,7 +3,7 @@ import { useT } from "../../../core/i18n/I18n";
 import { Confirm } from "../../../ui/Confirm";
 
 interface Asking {
-  what: "dropBranches" | "dropStep" | "work.drop";
+  what: "dropBranches" | "dropLate" | "dropStep" | "work.drop";
   /** Сколько вложенных пунктов пропадёт */
   n: number;
   run: () => void;

@@ -1,15 +1,28 @@
-import type { RuleRunWork, RuleStep } from "../../../core/api/gen/contract.schemas";
+import type { ReactNode } from "react";
+import type { RuleAfter, RuleRunWork, RuleStep, RuleWaitEvent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
-import type { ControlStep } from "../model";
-import { NumberInput } from "../parts";
+import { Button } from "../../../ui/Button";
+import {
+  allSteps,
+  DEPTH_MAX,
+  depthOfStep,
+  isNoLimit,
+  nestedCount,
+  WAIT_MAX,
+  withNoLimit,
+  type ControlStep,
+} from "../model";
+import { useReference } from "../queries";
 import { CallFields } from "../work/CallFields";
 import { useTasks } from "../work/tasks";
 import { CheckFields } from "./CheckFields";
 import type { StepContext } from "./context";
+import { DurationInput } from "./DurationInput";
 import { EscalateFields } from "./EscalateFields";
 import { RoleSelect } from "./RoleSelect";
 import { TemplateField } from "./TemplateField";
-import { TriggerFields } from "./TriggerFields";
+import { useDropQuestion } from "./useDropQuestion";
+import { WaitEvents } from "./WaitEvents";
 
 /** Параметры задания в обычном правиле. Исходов у него нет: правило задание не ждёт. */
 function TaskFields({ step, onChange }: { step: RuleRunWork; onChange: (step: RuleStep) => void }) {
@@ -17,36 +30,126 @@ function TaskFields({ step, onChange }: { step: RuleRunWork; onChange: (step: Ru
   return task ? <CallFields key={step.kind} alone step={step} task={task} onChange={onChange} /> : null;
 }
 
+interface LimitProps<T> {
+  step: T;
+  onChange: (step: T) => void;
+}
+/** Сколько ждать: «не дольше ЧЧ:ММ:СС» или без ограничения — одной строкой под выбором шага. */
+function WaitLimit<T extends RuleWaitEvent | RuleAfter>({
+  step,
+  children,
+  onChange,
+}: LimitProps<T> & { children?: ReactNode }) {
+  const t = useT();
+  const { ask, question } = useDropQuestion();
+  const free = isNoLimit(step);
+  const canFree = (useReference()?.ruleFeatures?.includes("waitNoLimit") ?? false) || free;
+  return (
+    <div className="wt-line wt-limit">
+      <DurationInput
+        shown
+        label={t("rules.notLonger")}
+        min={1}
+        max={WAIT_MAX}
+        disabled={free}
+        value={step.sec}
+        onChange={(sec) => onChange({ ...step, sec })}
+      />
+      {canFree && (
+        <label className="rl-flag">
+          <input
+            type="checkbox"
+            checked={free}
+            onChange={() => {
+              const set = () => onChange(withNoLimit(step, !free));
+              ask("dropLate", free ? 0 : allSteps(step.no ?? []).length, set);
+            }}
+          />{" "}
+          {t("rules.noLimit")}
+        </label>
+      )}
+      {children}
+      {question}
+    </div>
+  );
+}
+/** «Дождаться конца предыдущего шага». Ветки — по желанию: у шага, который создала прежняя система, их нет. */
+function AfterFields({ step, content, onChange }: Pick<StepContext, "content"> & LimitProps<RuleAfter>) {
+  const t = useT();
+  const { ask, question } = useDropQuestion();
+  const reference = useReference();
+  const forked = "yes" in step || "no" in step;
+  const depth = depthOfStep(content.steps, step) ?? 0;
+  const canFork =
+    reference?.ruleFeatures?.includes("afterBranches") === true && depth < (reference.limits.ruleDepth ?? DEPTH_MAX);
+  const turn = () => {
+    const { control, sec, noLimit } = step;
+    const bare: RuleAfter = { control, sec, ...(noLimit && { noLimit }) };
+    if (forked) ask("dropBranches", nestedCount(step), () => onChange(bare));
+    else onChange({ ...bare, yes: [], no: [] });
+  };
+  return (
+    <WaitLimit step={step} onChange={onChange}>
+      {(canFork || forked) && (
+        <label className="rl-flag">
+          <input type="checkbox" checked={forked} onChange={turn} /> {t("rules.after.fork")}
+        </label>
+      )}
+      {question}
+    </WaitLimit>
+  );
+}
+/** «Ждать событие»: события, срок. Событий нет — ждут только время: для этого есть свой шаг, а почему, говорит ошибка. */
+function WaitEventFields(props: Pick<StepContext, "words"> & LimitProps<RuleWaitEvent> & { onWait: () => void }) {
+  const { step, words, onChange, onWait } = props;
+  const t = useT();
+  return (
+    <>
+      <WaitEvents step={step} words={words} onChange={onChange} />
+      {step.event.event === "" && (
+        <div className="wt-line wt-add">
+          <Button small onClick={onWait}>
+            {t("rules.wait.instead")}
+          </Button>
+        </div>
+      )}
+      <WaitLimit step={step} onChange={onChange} />
+    </>
+  );
+}
+
 type Props = StepContext & { step: ControlStep; onChange: (step: RuleStep) => void };
 
 /** Поля шага хода выполнения: ждать, спросить, проверить… */
 export function ControlFields({ step, onChange, ...ctx }: Props) {
   const t = useT();
-  const sec = (value: number, set: (n: number) => void) => (
-    <div className="rl-f rl-sec">
-      <NumberInput label={t("rules.seconds")} min={1} max={3600} free value={value} onChange={set} /> {t("rules.sec")}
-    </div>
-  );
+  const { ask, question } = useDropQuestion();
   switch (step.control) {
     case "wait":
-      return sec(step.sec, (n) => onChange({ ...step, sec: n }));
-    case "after":
       return (
-        <>
-          <div className="rl-f rl-dflt">{t("rules.notLonger")}</div>
-          {sec(step.sec, (n) => onChange({ ...step, sec: n }))}
-        </>
+        <DurationInput
+          label={t("rules.wait.time")}
+          min={1}
+          max={WAIT_MAX}
+          value={step.sec}
+          onChange={(sec) => onChange({ ...step, sec })}
+        />
       );
+    case "after":
+      return <AfterFields step={step} content={ctx.content} onChange={onChange} />;
     case "waitEvent":
       return (
         <>
-          <TriggerFields
-            label={t("rules.waitedEvent")}
-            trigger={step.event}
+          <WaitEventFields
+            step={step}
             words={ctx.words}
-            onChange={(event) => onChange({ ...step, event })}
+            onChange={onChange}
+            onWait={() => {
+              const { sec } = step;
+              ask("dropBranches", nestedCount(step), () => onChange({ control: "wait", sec }));
+            }}
           />
-          {sec(step.sec, (n) => onChange({ ...step, sec: n }))}
+          {question}
         </>
       );
     case "ask":
@@ -66,7 +169,14 @@ export function ControlFields({ step, onChange, ...ctx }: Props) {
             value={step.roleId}
             onChange={(roleId) => onChange({ ...step, roleId })}
           />
-          {sec(step.sec, (n) => onChange({ ...step, sec: n }))}
+          <DurationInput
+            shown
+            label={t("rules.ask.wait")}
+            min={1}
+            max={WAIT_MAX}
+            value={step.sec}
+            onChange={(sec) => onChange({ ...step, sec })}
+          />
           <div className="rl-f rl-dflt">
             {t("rules.ask.else")}{" "}
             <select

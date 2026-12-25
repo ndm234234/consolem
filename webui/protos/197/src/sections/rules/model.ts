@@ -34,22 +34,48 @@ export type ControlStep =
   | RuleRunWork
   | RuleLoop
   | RuleLoopJump;
-type BranchStep = RuleWaitEvent | RuleAsk | RuleCheck;
+type BranchStep = RuleWaitEvent | RuleAsk | RuleCheck | RuleAfter;
 
 export const isControl = (s: RuleStep): s is ControlStep => "control" in s;
 export const isUnitStep = (s: RuleStep): s is UnitStep => "type" in s && s.type === "unitAction";
 export const isSystemStep = (s: RuleStep): s is SystemStep => !isControl(s) && !isUnitStep(s);
-export const hasBranches = (s: RuleStep): s is BranchStep => isControl(s) && "yes" in s;
+/** Ветки «да» и «нет». У «Дождаться конца предыдущего шага» они бывают не всегда */
+export const hasBranches = (s: RuleStep): s is BranchStep => isControl(s) && ("yes" in s || "no" in s);
+/** События, которых ждёт шаг: любое из них кончает ожидание */
+export const stepEvents = (s: RuleWaitEvent): RuleTrigger[] => [s.event, ...(s.moreEvents ?? [])];
+/** Сколько событий ждёт один шаг, вместе с первым */
+export const WAIT_EVENTS_MAX = 8;
+/** Событие ещё не выбрали */
+export const NO_EVENT: RuleTrigger = { source: "unit", event: "", target: null, match: {} };
+export function withEvents(s: RuleWaitEvent, [event = NO_EVENT, ...more]: readonly RuleTrigger[]): RuleWaitEvent {
+  const next = { ...s, event };
+  delete next.moreEvents;
+  return more.length ? { ...next, moreEvents: more } : next;
+}
+/** Ждать без ограничения времени */
+export const isNoLimit = (s: RuleStep): boolean => "noLimit" in s && s.noLimit === true;
+/** Срока нет — ветки «не дождались» тоже нет: её шаги уходят */
+export function withNoLimit<T extends RuleWaitEvent | RuleAfter>(s: T, on: boolean): T {
+  const next = { ...s };
+  delete next.noLimit;
+  return on ? { ...next, noLimit: true, ...(s.no?.length && { no: [] }) } : next;
+}
 
 /** Ветка шага: ответ, исход работы, тело цикла */
 export type BranchKey = "yes" | "no" | keyof RuleRunWorkOn | "steps" | "onExhausted";
+/** Ветки «да» и «нет». Срока нет — ветки «не дождались» тоже нет; шаги в ней показываем: их убирает человек */
+export function yesNo(s: BranchStep): ["yes" | "no", RuleStep[]][] {
+  const { yes = [], no = [] } = s;
+  return isNoLimit(s) && !no.length
+    ? [["yes", yes]]
+    : [
+        ["yes", yes],
+        ["no", no],
+      ];
+}
 /** Ветки шага по порядку, со вложенными шагами. */
 export function branchesOf(s: RuleStep): [key: BranchKey, steps: RuleStep[]][] {
-  if (hasBranches(s))
-    return [
-      ["yes", s.yes],
-      ["no", s.no],
-    ];
+  if (hasBranches(s)) return yesNo(s);
   if (!isControl(s)) return [];
   if (s.control === "runWork") return Object.entries(s.on ?? {}) as [keyof RuleRunWorkOn, RuleStep[]][];
   if (s.control !== "loop") return [];
@@ -60,6 +86,8 @@ export const isScenario = (r: Pick<RuleContent, "start">) => r.start === "work";
 
 /** Вложенность веток, когда система её не назвала (reference.limits.ruleDepth) */
 export const DEPTH_MAX = 2;
+/** Предел ожидания шага: час. Дольше — «без ограничения» */
+export const WAIT_MAX = 3600;
 /** Действие над большим числом устройств — с предупреждением */
 export const WIDE = 20;
 export const NO_TARGET: RuleTarget = { include: [], exclude: [], gone: [], fromEvent: false };
@@ -103,6 +131,16 @@ export function withMatch(match: RuleTrigger["match"], name: string, value: unkn
 export function allSteps(steps: readonly RuleStep[]): RuleStep[] {
   return steps.flatMap((s) => [s, ...branchesOf(s).flatMap(([, inner]) => allSteps(inner))]);
 }
+/** Сколько веток над шагом; шага в списке нет — null */
+export function depthOfStep(steps: readonly RuleStep[], step: RuleStep, depth = 0): number | null {
+  if (steps.includes(step)) return depth;
+  for (const s of steps)
+    for (const [, inner] of branchesOf(s)) {
+      const at = depthOfStep(inner, step, depth + 1);
+      if (at !== null) return at;
+    }
+  return null;
+}
 /** Сколько шагов пропадёт вместе с этим. */
 export const nestedCount = (s: RuleStep) => allSteps([s]).length - 1;
 
@@ -124,17 +162,12 @@ export function targetsOf(c: RuleContent): (RuleTarget | null | undefined)[] {
   return [
     ...c.triggers.map((t) => t.target),
     ...c.conditions.map((x) => x.target),
-    ...allSteps(c.steps).map((s) =>
-      isUnitStep(s)
-        ? s.target
-        : isControl(s)
-          ? "event" in s
-            ? s.event.target
-            : "target" in s
-              ? s.target
-              : null
-          : null,
-    ),
+    ...allSteps(c.steps).flatMap((s) => {
+      if (isUnitStep(s)) return [s.target];
+      if (!isControl(s)) return [];
+      if (s.control === "waitEvent") return stepEvents(s).map((x) => x.target);
+      return "target" in s ? [s.target] : [];
+    }),
   ];
 }
 /** Имена удалённых устройств, на которые ссылается правило. */
@@ -170,7 +203,7 @@ function fieldUnits(values: Readonly<Record<string, unknown>>): string[] {
   return [...named, ...ends].filter((v): v is string => typeof v === "string" && v !== "");
 }
 function controlUnits(s: ControlStep): string[] {
-  if (s.control === "waitEvent") return fieldUnits(s.event.match);
+  if (s.control === "waitEvent") return stepEvents(s).flatMap((x) => fieldUnits(x.match));
   if (s.control === "runWork") return s.kind ? [s.kind] : [];
   return s.control === "check" ? fieldUnits(s.params ?? {}) : [];
 }

@@ -1,11 +1,16 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import type { RuleContent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
+import { INTERVAL_MAX, intervalSec, isAllDay, restartsDaily, withInterval } from "../../../form/rules/interval";
+import { Button } from "../../../ui/Button";
 import { isScenario } from "../model";
-import { Card, NumberInput } from "../parts";
+import { Card, Segment } from "../parts";
 import { useReference } from "../queries";
 import { Row } from "../scheme/Row";
 import { DAYS } from "../schedule/days";
+import { useDays } from "../words";
+import { DurationInput } from "./DurationInput";
+import "./waits.css";
 
 interface Props {
   content: RuleContent;
@@ -27,77 +32,138 @@ export function RunAtCard({ content: c, error, onChange }: Props) {
     </Card>
   );
 }
-/** Запуск по времени: дни, час, повтор. */
+type RunAt = NonNullable<RuleContent["runAt"]>;
+const HOUR = 3600;
+/** Сколько запусков с этим интервалом бывает за минуту. Случайный момент сближает два соседних */
+const perMinute = (sec: number, random: boolean) => Math.ceil(60 / sec) + (random ? 1 : 0);
+
+/** Запуск по времени: в заданное время выбранных дней или через интервал. */
 export function RunAtFields({ content: c, onChange }: Omit<Props, "error">) {
   const t = useT();
-  const id = useId();
-  const canRepeat = useReference()?.ruleFeatures?.includes("every") ?? false;
+  const features = useReference()?.ruleFeatures;
+  // Выбор переключили и сразу вернули — прежние дни и время на месте
+  const [turned, setTurned] = useState<{ from: RunAt; to: RunAt } | null>(null);
   const at = c.runAt;
   if (!at) return null;
-  const set = (next: Partial<typeof at>) => onChange({ ...c, runAt: { ...at, ...next } });
-  const setEvery = (everyMin: number | null) => {
-    const { days, time, randomShift } = at;
-    onChange({
-      ...c,
-      runAt: { days, time, ...(everyMin !== null && { everyMin, ...(randomShift && { randomShift }) }) },
-    });
+  const set = (runAt: RunAt) => onChange({ ...c, runAt });
+  const sec = intervalSec(at);
+  const turn = (how: "time" | "interval") => {
+    if (how === (sec === undefined ? "time" : "interval")) return;
+    const fresh =
+      how === "time" ? withInterval(at, null, true) : withInterval({ days: [...DAYS], time: "00:00" }, HOUR, true);
+    const to = turned?.to === at ? turned.from : fresh;
+    setTurned({ from: at, to });
+    set(to);
   };
-  const repeats = at.everyMin !== undefined;
   return (
     <>
+      {(features?.includes("every") || sec !== undefined) && (
+        <Segment
+          label={t("rules.start.how")}
+          options={[
+            { id: "time", label: t("rules.start.byTime") },
+            { id: "interval", label: t("rules.start.byInterval") },
+          ]}
+          value={sec === undefined ? "time" : "interval"}
+          onChange={turn}
+        />
+      )}
+      {sec === undefined ? (
+        <>
+          <DaysAndTime at={at} label={t("rules.start.time")} onChange={set} />
+          <p className="sub">{t("rules.start.hint")}</p>
+        </>
+      ) : (
+        <IntervalFields content={c} at={at} sec={sec} onChange={onChange} />
+      )}
+    </>
+  );
+}
+
+interface DaysProps {
+  at: RunAt;
+  label: string;
+  onChange: (at: RunAt) => void;
+}
+function DaysAndTime({ at, label, onChange }: DaysProps) {
+  const t = useT();
+  const id = useId();
+  const turn = (d: number) =>
+    at.days.includes(d) ? at.days.filter((x) => x !== d) : [...at.days, d].sort((a, b) => a - b);
+  return (
+    <div className="wt-line">
       <div className="rl-chips" role="group" aria-label={t("rules.start.days")}>
-        {DAYS.map((d) => {
-          const on = at.days.includes(d);
-          return (
-            <button
-              key={d}
-              type="button"
-              aria-pressed={on}
-              className={on ? "stchip on" : "stchip"}
-              onClick={() => set({ days: on ? at.days.filter((x) => x !== d) : [...at.days, d].sort((a, b) => a - b) })}
-            >
-              <span className="stchip-lab">{t(`rules.dow.${d}`)}</span>
-            </button>
-          );
-        })}
+        {DAYS.map((d) => (
+          <button
+            key={d}
+            type="button"
+            aria-pressed={at.days.includes(d)}
+            className={at.days.includes(d) ? "stchip on" : "stchip"}
+            onClick={() => onChange({ ...at, days: turn(d) })}
+          >
+            <span className="stchip-lab">{t(`rules.dow.${d}`)}</span>
+          </button>
+        ))}
       </div>
-      <div className="g" style={{ marginBlockStart: 8 }}>
-        <div>
-          <label htmlFor={id}>{t("rules.start.time")}</label>
-          <input id={id} type="time" value={at.time} onChange={(e) => set({ time: e.target.value })} />
-        </div>
-      </div>
-      {(canRepeat || repeats) && (
+      <span className="wt-time">
+        <label htmlFor={id}>{label}</label>
+        <input id={id} type="time" value={at.time} onChange={(e) => onChange({ ...at, time: e.target.value })} />
+      </span>
+    </div>
+  );
+}
+
+interface IntervalProps extends Omit<Props, "error"> {
+  at: RunAt;
+  sec: number;
+}
+/** «Через интервал»: сам интервал. Дни и начало нужны редко — они свёрнуты в одну строку. */
+function IntervalFields({ content: c, at, sec, onChange }: IntervalProps) {
+  const t = useT();
+  const days = useDays();
+  const inSeconds = useReference()?.ruleFeatures?.includes("everySec") ?? false;
+  const [opened, setOpened] = useState(false);
+  const set = (runAt: RunAt) => onChange({ ...c, runAt });
+  const random = at.randomShift === true;
+  // Дней нет — правило не запустится: поля видны, пока их не заполнят
+  const open = opened || !at.days.length || !at.time;
+  const need = sec > 0 ? perMinute(sec, random) : 0;
+  return (
+    <>
+      <div className="wt-line">
+        <DurationInput
+          shown
+          label={t("rules.start.interval")}
+          min={inSeconds ? 1 : 60}
+          max={INTERVAL_MAX}
+          value={sec}
+          onChange={(next) => set(withInterval(at, next, inSeconds))}
+        />
         <label className="rl-flag">
-          <input type="checkbox" checked={repeats} onChange={() => setEvery(repeats ? null : 60)} />{" "}
-          {t("rules.start.repeat")}
+          <input type="checkbox" checked={random} onChange={() => set({ ...at, randomShift: !random })} />{" "}
+          {t("rules.start.random")}
         </label>
-      )}
-      {at.everyMin !== undefined && (
-        <div className="rl-foot">
-          <span className="rl-win">
-            {t("rules.start.each")}{" "}
-            <NumberInput
-              label={t("rules.param.minutes")}
-              min={1}
-              max={10080}
-              clamp
-              value={at.everyMin}
-              onChange={(everyMin) => set({ everyMin })}
-            />{" "}
-            {t("rules.min")}
-          </span>
-          <label className="rl-flag">
-            <input
-              type="checkbox"
-              checked={at.randomShift ?? false}
-              onChange={() => set({ randomShift: !at.randomShift })}
-            />{" "}
-            {t("rules.start.random")}
-          </label>
+      </div>
+      {need > c.ratePerMinute && (
+        <div className="wt-line" role="status">
+          <span className="wt-warn">{t("rules.start.rate", { n: c.ratePerMinute })}</span>
+          <Button small onClick={() => onChange({ ...c, ratePerMinute: need })}>
+            {t("rules.start.rateUp", { n: need })}
+          </Button>
         </div>
       )}
-      <p className="sub">{t(repeats ? "rules.start.everyHint" : "rules.start.hint")}</p>
+      <div className="wt-line">
+        <span>
+          {isAllDay(at)
+            ? t("rules.start.always")
+            : t("rules.start.from", { days: days(at.days), time: at.time || "—" })}
+        </span>
+        <Button small aria-expanded={open} onClick={() => setOpened(!open)}>
+          {t(open ? "rules.start.less" : "rules.start.edit")}
+        </Button>
+      </div>
+      {open && <DaysAndTime at={at} label={t("rules.start.begin")} onChange={set} />}
+      <p className="sub">{t(restartsDaily(at) ? "rules.start.daily" : "rules.start.long", { time: at.time || "—" })}</p>
     </>
   );
 }

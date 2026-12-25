@@ -162,6 +162,8 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
             event ? newTrigger(event) : { source: "unit", event: "", target: null, match: {} },
             reference?.ruleChecks ?? [],
             ask,
+            reference?.ruleFeatures?.includes("afterBranches") === true &&
+              depth < (reference.limits.ruleDepth ?? DEPTH_MAX),
           ),
       }));
     const runs =
@@ -218,7 +220,7 @@ export function StepKind({ label, step, words, options, ref, onChange }: Props) 
         if (!made) return;
         const next = keepTarget(made, step, words, option?.kinds);
         const keeps = hasBranches(next) && hasBranches(step);
-        onChange(keeps ? { ...next, yes: step.yes, no: step.no } : next, keeps);
+        onChange(keeps ? { ...next, yes: step.yes ?? [], no: step.no ?? [] } : next, keeps);
       }}
     />
   );

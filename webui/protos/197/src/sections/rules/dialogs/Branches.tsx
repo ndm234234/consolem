@@ -1,7 +1,7 @@
 import { useId } from "react";
 import type { RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
-import { hasBranches, isControl, type ControlStep } from "../model";
+import { hasBranches, isControl, yesNo, type ControlStep } from "../model";
 import type { RuleWords } from "../words";
 
 interface Fork {
@@ -19,8 +19,10 @@ function forks(steps: readonly RuleStep[], letter: (b: "yes" | "no") => string, 
     if (!isControl(s)) return [];
     if (s.control === "escalate") return [{ path, num, step: s }];
     if (!hasBranches(s)) return [];
-    const inner = (["yes", "no"] as const).flatMap((b) => forks(s[b], letter, `${path}.${b}.`, `${num}${letter(b)}.`));
-    return [{ path, num, step: s }, ...inner];
+    const branches = yesNo(s);
+    const inner = branches.flatMap(([b, list]) => forks(list, letter, `${path}.${b}.`, `${num}${letter(b)}.`));
+    // Без ограничения времени исход один: выбирать нечего
+    return branches.length > 1 ? [{ path, num, step: s }, ...inner] : inner;
   });
 }
 
@@ -40,6 +42,7 @@ export function Branches({ steps, words, fill, value, onChange }: Props) {
   const outs = (s: ControlStep): [string, string][] => {
     switch (s.control) {
       case "waitEvent":
+      case "after":
       case "check":
       case "ask":
         return [

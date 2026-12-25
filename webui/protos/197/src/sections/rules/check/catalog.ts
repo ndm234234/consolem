@@ -3,7 +3,16 @@ import { isRecord } from "../../../core/draft/draft";
 import { containsOf } from "../../../form/rules/contains";
 import { asFields, solve, type FieldSchema } from "../../../form/schema";
 import { eventOf, strayKind, systemKey } from "../catalog";
-import { allSteps, isControl, isUnitStep, type SystemStep, type UnitStep } from "../model";
+import {
+  allSteps,
+  hasBranches,
+  isControl,
+  isNoLimit,
+  isUnitStep,
+  stepEvents,
+  type SystemStep,
+  type UnitStep,
+} from "../model";
 import { STEPS } from "../stepTable";
 import { isBlank, type Tools } from "./tools";
 
@@ -27,13 +36,15 @@ export function catalogProblem(c: RuleContent, tools: Tools): string {
     if (!ref.ruleStarts.includes(c.start)) return off(t(`rules.start.${c.start}`));
     if (c.whenLogic === "any" && c.triggers.length > 1 && !has("whenAny")) return off(t("rules.bad.whenAny"));
     if (c.condLogic === "any" && c.conditions.length > 1 && !has("condAny")) return off(t("rules.bad.condAny"));
-    const repeats = c.start === "schedule" && (c.runAt?.everyMin || c.runAt?.randomShift);
+    const at = c.start === "schedule" ? c.runAt : null;
+    if (at?.everySec && !has("everySec")) return off(t("rules.start.inSeconds"));
+    const repeats = at && (at.everyMin || (at.randomShift && !at.everySec));
     return repeats && !has("every") ? off(t("rules.start.repeat")) : "";
   };
   const ranges = () => {
     const all = [
       ...c.triggers,
-      ...allSteps(c.steps).flatMap((s) => (isControl(s) && s.control === "waitEvent" ? [s.event] : [])),
+      ...allSteps(c.steps).flatMap((s) => (isControl(s) && s.control === "waitEvent" ? stepEvents(s) : [])),
     ];
     const values = all.flatMap((x) => Object.values<unknown>(x.match)).filter((v) => isRecord(v));
     if (!has("matchRange") && values.some((v) => "min" in v || "max" in v)) return t("rules.mf.noRange");
@@ -78,7 +89,17 @@ export function catalogProblem(c: RuleContent, tools: Tools): string {
     if (!isControl(s)) return action(s);
     const name = t(`rules.ctl.${s.control}`);
     if (!ref.ruleControls.some((k) => k.control === s.control)) return off(name);
-    if (s.control === "waitEvent") return event(s.event);
+    const part = (label: string) => off(`${name} · ${label}`);
+    if (isNoLimit(s) && !has("waitNoLimit")) return part(t("rules.noLimit"));
+    if (s.control === "after") return hasBranches(s) && !has("afterBranches") ? part(t("rules.after.branches")) : "";
+    if (s.control === "waitEvent") {
+      if (s.moreEvents?.length && !has("waitAny")) return part(t("rules.wait.many"));
+      // Событие ещё не выбрали: об этом скажет проверка шага
+      return first(
+        stepEvents(s).filter((x) => x.event !== ""),
+        event,
+      );
+    }
     if (s.control !== "check") return "";
     const check = ref.ruleChecks.find((k) => k.what === s.what);
     if (!check) return off(`${name} · ${word(`rules.check.${s.what}`, s.what)}`);

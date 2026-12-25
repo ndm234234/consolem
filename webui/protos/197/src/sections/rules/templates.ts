@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { referenceQuery } from "../../core/kinds/queries";
 import { actionOptions, eventOf, eventOptions, kindsWith, newTrigger, recordWhile } from "./catalog";
 import { paramsFit } from "../../form/rules/fit";
-import { FROM_EVENT, NO_TARGET, allSteps, isControl, isUnitStep, type UnitStep } from "./model";
+import { FROM_EVENT, NO_TARGET, allSteps, isControl, isUnitStep, stepEvents, type UnitStep } from "./model";
 import { useLists } from "./queries";
 
 const IDS = [
@@ -276,7 +276,7 @@ function declared(c: Partial<RuleContent>, kinds: ReadonlyMap<string, UnitKind>,
       return paramsFit(kinds, s.action, s.params) && (!s.target?.fromEvent || ref.ruleTargets.fromEvent);
     if (!isControl(s)) return ref.ruleActions.some((a) => a.source === s.source && a.action === s.action);
     if (!ref.ruleControls.some((x) => x.control === s.control)) return false;
-    if (s.control === "waitEvent") return hasEvent(s.event);
+    if (s.control === "waitEvent") return stepEvents(s).every(hasEvent);
     if (s.control === "check")
       return ref.ruleChecks.some((x) => x.what === s.what && kindsWith(kinds, x.implements)?.length !== 0);
     return true;
@@ -285,7 +285,8 @@ function declared(c: Partial<RuleContent>, kinds: ReadonlyMap<string, UnitKind>,
     (c.triggers ?? []).every(hasEvent) &&
     allSteps(c.steps ?? []).every(hasStep) &&
     (c.conditions ?? []).every((x) => ref.ruleConditions.some((y) => y.kind === x.kind)) &&
-    (!c.runAt?.everyMin || ref.ruleFeatures?.includes("every") === true)
+    (!c.runAt?.everyMin || ref.ruleFeatures?.includes("every") === true) &&
+    (!c.runAt?.everySec || ref.ruleFeatures?.includes("everySec") === true)
   );
 }
 

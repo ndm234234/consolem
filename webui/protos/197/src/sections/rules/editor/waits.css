@@ -1,0 +1,84 @@
+/* Поле времени «ЧЧ:ММ:СС» и строки вокруг него: интервал запуска, сроки ожидания */
+.wt-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.wt-time > input {
+  width: 88px;
+  font-variant-numeric: tabular-nums;
+}
+.wt-time > input[type="time"] {
+  width: 112px;
+}
+.wt-time > label {
+  margin: 0;
+}
+.wt-time > .sub {
+  margin: 0;
+}
+.wt-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: var(--ctrl-h);
+  margin-block-start: 8px;
+}
+.wt-line > .rl-flag,
+.wt-line > .rl-chips,
+.wt-line > p,
+.wt-add > .sub {
+  margin: 0;
+}
+/* Срок ожидания — на одной линии с выбором шага */
+.wt-limit {
+  flex: 1 1 100%;
+  margin-block-start: 0;
+  padding-inline-start: 40px;
+}
+/* В окне шага номера слева нет, и отступ не нужен. Под списком событий он остаётся: там слева «или» */
+.st-dlg .wt-limit:not(.wt-events ~ .wt-limit) {
+  padding-inline-start: 0;
+}
+/* События, любое из которых кончает ожидание: строка на событие, на всю ширину шага */
+.wt-events {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.wt-event {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px;
+}
+.wt-event > .wt-or {
+  color: var(--mu);
+  font-size: 12px;
+  line-height: var(--ctrl-h);
+}
+.wt-event > .wt-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.wt-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-inline-start: 40px;
+}
+.wt-add > .rl-addev {
+  flex: 0 1 260px;
+}
+.wt-warn {
+  color: var(--one-warning-text);
+}

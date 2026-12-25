@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { RuleContent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useSystem } from "../../../core/kinds/SystemProvider";
+import { fitsInterval } from "../../../form/rules/interval";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
 import { Icon } from "../../../ui/Icon";
@@ -46,9 +47,10 @@ export function PlanDialog(props: Props) {
   const toWork = mode === "work" && (!was || modeOf(was) !== "work");
   const error = problems.join("; ");
   // Правило с ошибкой применяют выключенным. Незаконченную ветку сценария — нет: на сервере ей не место.
-  // Реле СКУД в «Управлять реле» сервер тоже не примет
+  // Реле СКУД в «Управлять реле» и интервал вне предела сервер тоже не примет
   const unfinished = hasNotChosen(content.steps);
-  const refused = isRefused(content, words.units, kinds);
+  const refused =
+    isRefused(content, words.units, kinds) || (content.start === "schedule" && !fitsInterval(content.runAt));
   const mustFix = content.enabled || unfinished || refused;
   const block = (error !== "" && mustFix) || blocks.length > 0;
   // Галочка — за новое или изменённое широкое действие и за переход в «Работает»

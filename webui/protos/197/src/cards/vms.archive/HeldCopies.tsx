@@ -2,6 +2,7 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { nav, useNav } from "../../core/nav/nav";
+import { intervalSec, useSpan } from "../../form/rules/interval";
 import { archiveSpec } from "../../form/storage/archive";
 import { pullRule, rulePlace } from "../../form/storage/rulePlace";
 import { heldCopy } from "../../form/storage/rules";
@@ -16,6 +17,7 @@ export function HeldCopies({ unit }: { unit: Unit }) {
   const t = useT();
   const system = useSystem();
   const duration = useDuration();
+  const span = useSpan();
   const go = useNav((s) => s.go);
   const spec = archiveSpec(system, unit.kind);
   const rules = useRules().flatMap((rule) => {
@@ -32,7 +34,7 @@ export function HeldCopies({ unit }: { unit: Unit }) {
         {rules.length ? (
           <div className="hc-list">
             {rules.map(({ rule, to, depthSec }) => {
-              const every = rule.start === "schedule" ? rule.runAt?.everyMin : undefined;
+              const every = rule.start === "schedule" ? intervalSec(rule.runAt) : undefined;
               const open = () => go(rulePlace(rule.id), { link: true });
               return (
                 <div
@@ -53,7 +55,7 @@ export function HeldCopies({ unit }: { unit: Unit }) {
                     <small>
                       {[
                         t("arc.held.to", { name: to ? (names.get(to) ?? "—") : t("arc.held.noTarget") }),
-                        every ? t("arc.held.every", { n: every }) : t("arc.held.notScheduled"),
+                        every ? t("arc.held.everySpan", { every: span(every) }) : t("arc.held.notScheduled"),
                         depthSec ? t("arc.held.depth", { time: duration(depthSec) }) : t("arc.held.depthPeriod"),
                       ].join(" · ")}
                     </small>

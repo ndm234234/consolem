@@ -11,7 +11,7 @@ import { StepFields } from "../editor/StepFields";
 import { keepTarget, optionId } from "../editor/StepKind";
 import { useDropQuestion } from "../editor/useDropQuestion";
 import { useMoves } from "../editor/useMoves";
-import { DEPTH_MAX, hasBranches, isControl } from "../model";
+import { DEPTH_MAX, hasBranches, isControl, yesNo } from "../model";
 import { IconButton, NumberInput } from "../parts";
 import { useReference } from "../queries";
 import { CallFields } from "./CallFields";
@@ -82,7 +82,7 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
     if (isTask(step) && isTask(next)) {
       const changed = changeTask(step, next, tasks?.get(next.kind)?.outcomes ?? OUTCOMES);
       ask("work.drop", changed.lost, () => put(i, changed.step));
-    } else if (hasBranches(step) && hasBranches(next)) put(i, { ...next, yes: step.yes, no: step.no });
+    } else if (hasBranches(step) && hasBranches(next)) put(i, { ...next, yes: step.yes ?? [], no: step.no ?? [] });
     else ask("work.drop", worksUnder(step), () => put(i, next));
   };
   return (
@@ -304,16 +304,16 @@ function Inner({ step, num, outcomes, onChange, onOut, ...ctx }: InnerProps) {
   }
   if (!hasBranches(step)) return null;
   const above = step.control === "check" ? [...checks, step.what] : checks;
-  return (["yes", "no"] as const).map((b) => {
+  return yesNo(step).map(([b, inner]) => {
     const title = t(`rules.branch.${step.control}.${b}`);
     return (
       <div className="rl-br" key={b} role="group" aria-label={title}>
         <div className="rl-brh">{title}</div>
-        {!step[b].length && <p className="sub rl-nothing">{t("rules.work.go")}</p>}
+        {!inner.length && <p className="sub rl-nothing">{t("rules.work.go")}</p>}
         <FlowList
           {...ctx}
           checks={above}
-          steps={step[b]}
+          steps={inner}
           prefix={`${num}${t(`rules.branch.letter.${b}`)}.`}
           depth={depth + 1}
           onChange={(list) => onChange({ ...step, [b]: list })}

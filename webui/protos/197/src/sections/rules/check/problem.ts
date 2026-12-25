@@ -1,4 +1,5 @@
 import type { RuleContent, RuleStep, Schedule, DayGroup } from "../../../core/api/gen/contract.schemas";
+import { fitsInterval } from "../../../form/rules/interval";
 import { addDays, daySpans } from "../schedule/math";
 import { catalogProblem, first } from "./catalog";
 import { domainProblem } from "./domains";
@@ -27,7 +28,7 @@ function launchProblem(c: RuleContent, { t }: Tools): string {
   }
   if (c.start !== "schedule") return "";
   if (!c.runAt?.days.length || !/^\d\d:\d\d$/.test(c.runAt.time)) return t("rules.bad.runAt");
-  return c.runAt.everyMin && !within(c.runAt.everyMin, 1, 10_080) ? t("rules.bad.every") : "";
+  return fitsInterval(c.runAt) ? "" : t("rules.bad.interval");
 }
 const startProblem = (c: RuleContent, tools: Tools): string =>
   launchProblem(c, tools) || (c.start === "event" ? first(c.triggers, (x) => triggerProblem(x, tools)) : "");
