@@ -1,6 +1,6 @@
 {
  "id": "vms.talk/1",
- "version": "1.3",
+ "version": "1.4",
  "label": "Разговор",
  "owner": "mockup",
  "reviewers": [
@@ -121,6 +121,10 @@
   "talk"
  ],
  "changes": [
+  {
+   "version": "1.4",
+   "what": "Пробел DX2. Команда вида `spk` `play`: новое значение `until: timeOrEvent` — что наступит раньше, `seconds` секунд или событие из `endEvents` (нет одного из полей — `action.field`); новое поле `afterSec` — сколько секунд звук идёт ещё после события при `until: endEvent`. Прежние значения и поля работают как раньше"
+  },
   {
    "version": "1.3",
    "what": "Пробелы D14, DX2 (контракт 0.45.0). Команда вида `spk` `play`: `until` (`file` — как раньше, `time`, `endEvent`), `seconds`, `endEvents`; новая команда `stop` — остановить звук, который запустило правило. `until: time` без `seconds` и `until: endEvent` без `endEvents` — правило с ошибкой (`action.field`). Прежние поля работают как раньше"

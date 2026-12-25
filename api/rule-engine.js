@@ -57,7 +57,7 @@
     { control: "ask", branches: ["yes", "no"] },
     { control: "escalate", branches: [] },
     { control: "check", branches: ["yes", "no"] },
-    { control: "after", branches: [] },
+    { control: "after", branches: ["yes", "no"] },
     { control: "abort", branches: [] },
     { control: "runWork", branches: WORK_OUTCOMES },
     { control: "loop", branches: ["steps", "onExhausted"] },
@@ -73,6 +73,8 @@
   const branchesOf = (c) => (CONTROLS.find((k) => k.control === c.control) || CONTROLS[0]).branches;
   // Ветка шага: у runWork — в on, у остальных — поле шага
   const branchOf = (a, b) => (a.control === "runWork" ? (a.on || {})[b] : a[b]) || [];
+  // События, которые ждёт шаг: event и moreEvents (waitEvent, с 0.111.0); у прочих шагов — пусто
+  const stepEvents = (a) => (a && a.event ? [a.event, ...(a.moreEvents || [])] : []);
   // Все вложенные шаги одним списком — для обходов правила на сервере
   const subSteps = (a) => (!a ? [] : [a.yes, a.no, a.steps, a.onExhausted].concat(Object.values(a.on || {})).filter(Array.isArray).flat());
   const msg = (code, params) => ({ code, params: params || {} });
@@ -541,7 +543,7 @@
         if (isUnitAction(it)) add(it.target, actionRights(it));
         if (isUnitAction(it) && it.target && it.target.fromEvent && it.target.eventRef)
           fromEventNodes(it.target, eventSources(r), actKinds(it)).forEach((n) => out.push({ x: { uid: n.id }, rights: actionRights(it) }));
-        if (it.event) add(it.event.target, eventRights(it.event));
+        stepEvents(it).forEach((e) => add(e.target, eventRights(e)));
       });
       return out;
     }
@@ -575,7 +577,7 @@
       r.conditions.forEach((c) => add(c.target));
       items(r).forEach(({ it }) => {
         add(it.target);
-        if (it.event) add(it.event.target);
+        stepEvents(it).forEach((e) => add(e.target));
       });
       return [...out];
     }
@@ -685,7 +687,7 @@
         }
       } else if (r.start === "schedule") {
         if (!r.runAt || !r.runAt.days.length || !/^\d\d:\d\d$/.test(r.runAt.time || "")) return msg("rule.noRunAt");
-        if (r.runAt.randomShift && !r.runAt.everyMin) return msg("rule.noEvery");
+        if (r.runAt.randomShift && !r.runAt.everyMin && !r.runAt.everySec) return msg("rule.noEvery");
       }
       for (const c of r.conditions) {
         const k = condKind(c);
@@ -721,10 +723,11 @@
         if (a.action === "record" && !["event", "endEvent"].includes(p.duration) && !(p.minutes > 0)) return msg("action.field", { action: a.action, field: "minutes" });
         if (a.action === "record" && p.duration === "endEvent" && !(p.endEvents || []).length) return msg("action.field", { action: a.action, field: "endEvents" });
         // Экспорт (пункт D10): until schedule — нужно существующее расписание scheduleId, endEvent — события конца endEvents, как у записи.
-        // Звук на устройстве (пункты D14, DX2): until time — нужны seconds, endEvent — endEvents. Без until — как раньше
+        // Звук на устройстве (пункты D14, DX2): until time — нужны seconds, endEvent — endEvents, timeOrEvent (vms.talk/1 1.4) — оба
+        // поля. Без until — как раньше
         if (unit && a.action === "export" && p.until === "schedule" && !schById(p.scheduleId)) return msg("action.field", { action: a.action, field: "scheduleId" });
-        if (unit && ["export", "play"].includes(a.action) && p.until === "endEvent" && !(p.endEvents || []).length) return msg("action.field", { action: a.action, field: "endEvents" });
-        if (unit && a.action === "play" && p.until === "time" && !(p.seconds > 0)) return msg("action.field", { action: a.action, field: "seconds" });
+        if (unit && ["export", "play"].includes(a.action) && ["endEvent", "timeOrEvent"].includes(p.until) && !(p.endEvents || []).length) return msg("action.field", { action: a.action, field: "endEvents" });
+        if (unit && a.action === "play" && ["time", "timeOrEvent"].includes(p.until) && !(p.seconds > 0)) return msg("action.field", { action: a.action, field: "seconds" });
         if (a.action === "scan" && (p.beforeSec ?? 60) === 0 && (p.afterSec ?? 60) === 0) return msg("action.scanWindow");
         if (unit) {
           const why = paramIssue(a, d);
@@ -752,7 +755,7 @@
         }
       }
       if (r.ratePerMinute < 1 || r.ratePerMinute > 600) return msg("rule.rate");
-      const gone = [r.triggers, r.conditions, all.map((x) => x.it), all.map((x) => x.it.event).filter(Boolean)].flat().some((x) => x && x.target && broken(x.target));
+      const gone = [r.triggers, r.conditions, all.map((x) => x.it), all.flatMap((x) => stepEvents(x.it))].flat().some((x) => x && x.target && broken(x.target));
       return gone ? msg("rule.targetGone") : null;
     }
     // Значение параметра по schema поля каталога (подмножество): type, enum, format uuid, x-ref — объект есть и его вид подходит
@@ -806,7 +809,8 @@
         Object.keys(pr).find((k) => !empty(v[k]) && (!list(pr[k], v[k]) || v[k] < pr[k].minimum || v[k] > pr[k].maximum)) || null;
     }
     function controlIssue(c, r, chk) {
-      const sec = (x) => x.sec >= 1 && x.sec <= 3600;
+      // Без ограничения времени (noLimit, с 0.111.0) срок не действует, и судить его незачем
+      const sec = (x) => x.noLimit === true || (x.sec >= 1 && x.sec <= 3600);
       if (c.control === "wait" || c.control === "after") return sec(c) ? null : msg("control.sec", { control: c.control });
       if (c.control === "abort") return null;
       if (c.control === "check") {
@@ -826,8 +830,10 @@
         return null;
       }
       if (c.control === "waitEvent") {
-        if (!c.event.target) return msg("control.noTarget", { control: c.control });
-        if (isGroup(c.event.target) && !broken(c.event.target) && !nodes(c.event.target, trigKinds(c.event), c.event.event, c.event.kinds).length) return msg("control.areaEmpty", { control: c.control });
+        for (const e of stepEvents(c)) {
+          if (!e.target) return msg("control.noTarget", { control: c.control });
+          if (isGroup(e.target) && !broken(e.target) && !nodes(e.target, trigKinds(e), e.event, e.kinds).length) return msg("control.areaEmpty", { control: c.control });
+        }
         return sec(c) ? null : msg("control.sec", { control: c.control });
       }
       if (c.control === "ask") {
@@ -896,7 +902,15 @@
             const field = Object.keys(pv).find((f) => pv[f] != null && pv[f] !== "" && !(k.fields || []).some((x) => x.id === f));
             if (field) return bad("steps", "control.paramNotDeclared", { what: a.what, field });
           }
-          return a.event ? eventBad(a.event, "steps") : a.control === "check" ? targetBad(a.target, "steps") : null;
+          // Ветки after, ещё события waitEvent, ожидание без срока (с 0.111.0) — по признакам в reference.ruleFeatures
+          const off = [["afterBranches", a.control === "after" && (a.yes || a.no)], ["waitAny", (a.moreEvents || []).length > 0], ["waitNoLimit", a.noLimit === true]]
+            .find(([name, on]) => on && !(ref.ruleFeatures || []).includes(name));
+          if (off) return bad("steps", "rule.featureNotDeclared", { feature: off[0] });
+          for (const e of stepEvents(a)) {
+            const why = eventBad(e, "steps");
+            if (why) return why;
+          }
+          return a.control === "check" ? targetBad(a.target, "steps") : null;
         }
         if (isUnitAction(a)) {
           const kinds = actKinds(a);
@@ -928,6 +942,7 @@
       if (r.whenLogic === "any" && !feat("whenAny")) return bad("triggers", "rule.featureNotDeclared", { feature: "whenAny" });
       if (r.condLogic === "any" && !feat("condAny")) return bad("conditions", "rule.featureNotDeclared", { feature: "condAny" });
       if (r.runAt && (r.runAt.everyMin || r.runAt.randomShift) && !feat("every")) return bad("start", "rule.featureNotDeclared", { feature: "every" });
+      if (r.runAt && r.runAt.everySec && !feat("everySec")) return bad("start", "rule.featureNotDeclared", { feature: "everySec" });
       for (const t of r.triggers) {
         const p = eventBad(t, "triggers");
         if (p) return p;
@@ -1043,7 +1058,14 @@
     function controlRun(c, o) {
       const i = o.i || 0;
       if (c.control === "wait") return { label: msg("ctl.wait", { sec: c.sec }) };
-      if (c.control === "after") return { label: msg("ctl.after", { sec: c.sec }), note: msg("after.ended") };
+      if (c.control === "after") {
+        // Ветки yes и no (с 0.111.0): без них шаг — одна строка, как раньше. Шаги на стенде идут сразу, поэтому предыдущий всегда
+        // закончился; другой исход даёт пробный запуск (br). Без ограничения времени ветки no нет
+        const label = msg("ctl.after", Object.assign({ sec: c.sec }, c.noLimit ? { noLimit: true } : {}));
+        if (!c.yes && !c.no) return { label, named: [], note: msg("after.ended") };
+        const pick = !c.noLimit && o.br && o.br[o.key] === "no" ? "no" : "yes";
+        return { label, pick, named: c.noLimit ? ["yes"] : ["yes", "no"], note: pick === "yes" ? msg("after.ended") : msg("after.timeout", { sec: c.sec }) };
+      }
       if (c.control === "abort") return { label: msg("ctl.abort"), abort: true, note: msg("abort.stop") };
       if (c.control === "continue" || c.control === "break") return { label: msg("ctl." + c.control), jump: c.control };
       // Обычное правило: работа создана — шаг сделан, её конца правило не ждёт. Создаёт сервер (workMake), один раз на ключ
@@ -1082,9 +1104,13 @@
           note: msg(pick === "yes" ? "check.yes" : ns.length ? "check.no" : "check.none", { what: c.what, items: bad.slice(0, 2).map((n) => n.id), more: Math.max(0, bad.length - 2) }) };
       }
       if (c.control === "waitEvent") {
-        const pick = (o.br && o.br[o.key]) || (!o.test && i % 3 === 2 ? "no" : "yes");
-        const n = eventDevices(c.event, i)[0], s = Math.max(1, Math.min((c.sec || 1) - 1, 5 + ((i * 7) % 20)));
-        return { label: msg("ctl.waitEvent", { event: { source: c.event.source, event: c.event.event, match: c.event.match || {} }, target: c.event.target }), deviceId: n ? n.id : null, pick,
+        // Без ограничения времени (noLimit, с 0.111.0) событие приходит всегда: ветки no нет
+        const pick = c.noLimit ? "yes" : (o.br && o.br[o.key]) || (!o.test && i % 3 === 2 ? "no" : "yes");
+        // Событий несколько (moreEvents, с 0.111.0) — пришло одно из них, по номеру запуска
+        const all = stepEvents(c), said = (e) => ({ event: { source: e.source, event: e.event, match: e.match || {} }, target: e.target });
+        const n = eventDevices(all[i % all.length], i)[0], s = Math.max(1, Math.min(c.noLimit ? 3600 : (c.sec || 1) - 1, 5 + ((i * 7) % 20)));
+        const label = msg("ctl.waitEvent", Object.assign(said(c.event), all.length > 1 ? { more: all.slice(1).map(said) } : {}, c.noLimit ? { noLimit: true } : {}));
+        return { label, deviceId: n ? n.id : null, pick, named: c.noLimit ? ["yes"] : undefined,
           note: pick === "yes" ? msg("waitEvent.came", { sec: s }) : msg("waitEvent.timeout", { sec: c.sec }) };
       }
       const who = o.who && o.who[o.key];
@@ -1402,7 +1428,7 @@
       reference: () => db().reference, hooks, ruleActions: () => (P ? P.RULE_ACTIONS : []),
     });
   }
-  const api = { create, forDb, TRIGGERS, CONDITIONS, ACTIONS, CONTROLS, CHECKS, subSteps, WORK_OUTCOMES };
+  const api = { create, forDb, TRIGGERS, CONDITIONS, ACTIONS, CONTROLS, CHECKS, subSteps, stepEvents, WORK_OUTCOMES };
   if (typeof window !== "undefined") window.ConsolemRuleEngine = api;
   if (typeof module !== "undefined") module.exports = api;
 })();

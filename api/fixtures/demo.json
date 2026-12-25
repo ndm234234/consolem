@@ -17421,7 +17421,8 @@
         "enum": [
          "file",
          "time",
-         "endEvent"
+         "endEvent",
+         "timeOrEvent"
         ],
         "default": "file",
         "x-label": {
@@ -17444,9 +17445,14 @@
           "key": "field.spk.play.until.endEvent",
           "text": "после события",
           "lang": "ru"
+         },
+         "timeOrEvent": {
+          "key": "field.spk.play.until.timeOrEvent",
+          "text": "через заданное время или после события",
+          "lang": "ru"
          }
         },
-        "description": "Пункты D14, DX2 (профиль vms.talk/1 1.3): file — как раньше, до конца файла; time — звук идёт seconds секунд (файл повторяется); endEvent — до первого события из endEvents. time без seconds и endEvent без endEvents — правило не годится (action.field)"
+        "description": "Пункты D14, DX2 (профиль vms.talk/1 1.3): file — как раньше, до конца файла; time — звук идёт seconds секунд (файл повторяется); endEvent — до первого события из endEvents. time без seconds и endEvent без endEvents — правило не годится (action.field). С 1.4: timeOrEvent — что наступит раньше, seconds секунд или событие из endEvents: нужны оба поля"
        },
        "seconds": {
         "type": "integer",
@@ -17457,7 +17463,7 @@
          "text": "Секунд",
          "lang": "ru"
         },
-        "description": "Пункт D14: сколько секунд идёт звук при until time"
+        "description": "Пункт D14: сколько секунд идёт звук при until time и timeOrEvent (с 1.4)"
        },
        "endEvents": {
         "type": "array",
@@ -17484,7 +17490,18 @@
           }
          }
         },
-        "description": "Пункт DX2: фильтр событий конца звука при until endEvent, как endEvents у record камеры. Нет поля deviceId у события — событие самого динамика"
+        "description": "Пункт DX2: фильтр событий конца звука при until endEvent и timeOrEvent (с 1.4), как endEvents у record камеры. Нет поля deviceId у события — событие самого динамика"
+       },
+       "afterSec": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 86400,
+        "x-label": {
+         "key": "field.spk.play.afterSec",
+         "text": "Ещё после события, с",
+         "lang": "ru"
+        },
+        "description": "Пункт DX2 (профиль vms.talk/1 1.4): сколько секунд звук идёт ещё после события при until endEvent. Нет поля или 0 — звук кончается сразу"
        }
       },
       "required": [
@@ -42581,7 +42598,7 @@
     "text": "Разговор",
     "lang": "ru"
    },
-   "version": "1.3",
+   "version": "1.4",
    "properties": [
     "channel",
     "enabled",
@@ -91463,7 +91480,11 @@
    "every",
    "matchRange",
    "matchOutside",
-   "matchText"
+   "matchText",
+   "everySec",
+   "afterBranches",
+   "waitAny",
+   "waitNoLimit"
   ],
   "access": {
    "features": [

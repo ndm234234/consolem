@@ -20958,7 +20958,7 @@
     "text": "Разговор",
     "lang": "ru"
    },
-   "version": "1.3",
+   "version": "1.4",
    "properties": [
     "channel",
     "enabled",
@@ -30530,7 +30530,11 @@
    "every",
    "matchRange",
    "matchOutside",
-   "matchText"
+   "matchText",
+   "everySec",
+   "afterBranches",
+   "waitAny",
+   "waitNoLimit"
   ],
   "access": {
    "features": [

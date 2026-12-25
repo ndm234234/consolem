@@ -243,9 +243,17 @@ def build(demo):
                 p.update(duration="min", minutes=p.get("minutes") or 10)
                 p.pop("afterSec", None)
             if a.get("control") == "waitEvent":
-                a["event"]["target"], ok = tgt(a["event"]["target"])
-                if not ok:
+                # Событие осталось без объектов — уходит оно одно: шаг ждёт остальные (moreEvents)
+                events = []
+                for e in [a["event"], *a.pop("moreEvents", [])]:
+                    e["target"], ok = tgt(e["target"])
+                    if ok:
+                        events.append(e)
+                if not events:
                     continue
+                a["event"] = events[0]
+                if events[1:]:
+                    a["moreEvents"] = events[1:]
             for k in ("yes", "no"):
                 if k in a:
                     a[k] = steps(a[k])

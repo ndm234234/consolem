@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.110.0
+ * OpenAPI spec version: 0.111.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -686,12 +686,18 @@ export type RuleRunAt = {
      */
   time: string;
   /**
-     * Повторять запуск каждые everyMin минут: от time до конца суток в выбранные дни. Нет поля — один запуск в time. Встроенный сервер запускает такие правила по своим часам (/test/clock); запуск правил без everyMin по часам — как раньше, только вручную. Без reference.ruleFeatures: every — 422 NOT_SUPPORTED, field: start, rule.featureNotDeclared
+     * Повторять запуск каждые everyMin минут: от time до конца суток в выбранные дни. Нет поля — один запуск в time. Встроенный сервер запускает такие правила по своим часам (/test/clock); запуск правил без everyMin и без everySec (с 0.111.0) по часам — как раньше, только вручную. Без reference.ruleFeatures: every — 422 NOT_SUPPORTED, field: start, rule.featureNotDeclared
      * @minimum 1
      * @maximum 10080
      */
   everyMin?: number;
-  /** Сдвигать каждый запуск на случайное число минут внутри интервала everyMin (0…everyMin−1). Только вместе с everyMin, иначе 422 RULE_INVALID, rule.noEvery. Без reference.ruleFeatures: every — так же */
+  /**
+     * С 0.111.0. Интервал в секундах, 1…604800 (7 дней): точнее, чем everyMin. Вместе с everyMin — 422 VALIDATION_FAILED, field runAt/everySec, и у выключенного правила. Интервал до суток (86400) — как everyMin: от time до конца суток в выбранные дни, каждые сутки отсчёт заново. Длиннее суток — отсчёт в полночь не начинается заново: первый запуск в time ближайшего выбранного дня, следующий — через everySec после прежнего; момент в невыбранный день переносится на time ближайшего выбранного дня. Чаще, чем ratePerMinute, правило не выполняется: лишний запуск — skip, rateHit. Без reference.ruleFeatures: everySec — 422 NOT_SUPPORTED, field: start, rule.featureNotDeclared
+     * @minimum 1
+     * @maximum 604800
+     */
+  everySec?: number;
+  /** Сдвигать каждый запуск на случайное число минут внутри интервала everyMin (0…everyMin−1). С everySec (0.111.0) — случайное число секунд внутри интервала, а при интервале длиннее суток — до конца того же дня: запуск не уходит в невыбранный день. Только вместе с everyMin или everySec, иначе 422 RULE_INVALID, rule.noEvery. Без reference.ruleFeatures: every — так же */
   randomShift?: boolean;
 } | null;
 
@@ -752,16 +758,20 @@ export const RuleWaitEventControl = {
 } as const;
 
 /**
- * Ждать событие до sec секунд: yes — если пришло, no — если нет
+ * Ждать событие до sec секунд: yes — если пришло, no — если нет. С 0.111.0 событий может быть несколько (moreEvents), а срока может не быть (noLimit)
  */
 export interface RuleWaitEvent {
   control: RuleWaitEventControl;
   event: RuleTrigger;
+  /** С 0.111.0: ещё события, до 7: вместе с event — 8. Больше — 422 VALIDATION_FAILED, field steps/<n>/moreEvents, params.max, и у выключенного правила. Ожидание кончает любое из них, первое по времени. Проверки у каждого — как у event. Нет поля или пустой список — ждать только event. Без reference.ruleFeatures: waitAny — 422 NOT_SUPPORTED, rule.featureNotDeclared */
+  moreEvents?: RuleTrigger[];
   /**
-     * Включённое правило: 1…3600, иначе 422 RULE_INVALID, control.sec
+     * Включённое правило: 1…3600, иначе 422 RULE_INVALID, control.sec. При noLimit: true не проверяется
      * @minimum 0
      */
   sec: number;
+  /** С 0.111.0: true — ждать без ограничения времени: sec не действует и не проверяется, ветка no не выполняется никогда. Нет поля или false — не дольше sec. Без reference.ruleFeatures: waitNoLimit — 422 NOT_SUPPORTED, rule.featureNotDeclared */
+  noLimit?: boolean;
   yes: RuleStep[];
   no: RuleStep[];
 }
@@ -893,16 +903,22 @@ export const RuleAfterControl = {
 } as const;
 
 /**
- * Дождаться конца предыдущего шага, но не дольше sec секунд. Первый шаг списка ждать нечего. Встроенный сервер выполняет шаги сразу, поэтому ждать ему нечего: шаг только пишется в журнал запуска
+ * Дождаться конца предыдущего шага, но не дольше sec секунд. Первый шаг списка ждать нечего. С 0.111.0 — необязательные ветки yes и no: после них правило идёт дальше, как после ветвления waitEvent. Нет ни yes, ни no — шаг без веток, как раньше. Встроенный сервер выполняет шаги сразу, поэтому ждать ему нечего: идёт ветка yes (в пробном запуске исход задаёт branches), а шаг без веток только пишется в журнал запуска
  */
 export interface RuleAfter {
   control: RuleAfterControl;
   /**
-     * Секунд ждать конца предыдущего шага, 1…3600
+     * Секунд ждать конца предыдущего шага, 1…3600. При noLimit: true не действует, но в записи нужно
      * @minimum 1
      * @maximum 3600
      */
   sec: number;
+  /** С 0.111.0: true — ждать без ограничения времени, sec не действует. Нет поля или false — не дольше sec. Без reference.ruleFeatures: waitNoLimit — 422 NOT_SUPPORTED, rule.featureNotDeclared */
+  noLimit?: boolean;
+  /** С 0.111.0: шаги, если предыдущий шаг закончился вовремя. Без reference.ruleFeatures: afterBranches — 422 NOT_SUPPORTED, rule.featureNotDeclared */
+  yes?: RuleStep[];
+  /** С 0.111.0: шаги, если предыдущий шаг не закончился за sec секунд. При noLimit: true не выполняются никогда. Признак — тоже afterBranches */
+  no?: RuleStep[];
 }
 
 export type RuleAbortControl = typeof RuleAbortControl[keyof typeof RuleAbortControl];
@@ -2480,6 +2496,10 @@ export const ReferenceRuleFeaturesItem = {
   matchRange: 'matchRange',
   matchOutside: 'matchOutside',
   matchText: 'matchText',
+  everySec: 'everySec',
+  afterBranches: 'afterBranches',
+  waitAny: 'waitAny',
+  waitNoLimit: 'waitNoLimit',
 } as const;
 
 export type ReferenceRuleStoredOnlyItem = typeof ReferenceRuleStoredOnlyItem[keyof typeof ReferenceRuleStoredOnlyItem];
@@ -2724,9 +2744,9 @@ export interface Reference {
   capabilities: Capabilities;
   /** Условия, которые исполняет система. Что не объявлено, форма не предлагает; как судится — описание ruleActions */
   ruleConditions: ReferenceRuleConditionsItem[];
-  /** Шаги хода выполнения, которые исполняет система. Что не объявлено, форма не предлагает; как судится — описание ruleActions. check (ветки yes, no), after и abort (веток нет) — с 0.3.0: система, которая их не объявила, не получает их от формы, включённое правило с ними — 422 NOT_SUPPORTED, control.notDeclared. runWork (ветки ok, rejected, stagnation, failed), loop (ветки steps, onExhausted), continue и break — с 0.85.0, только в сценарии задачи (start: work); runWork — и в правилах, чей запуск назван в starts */
+  /** Шаги хода выполнения, которые исполняет система. Что не объявлено, форма не предлагает; как судится — описание ruleActions. check (ветки yes, no), after и abort (веток нет; ветки yes и no у after с 0.111.0 называет признак ruleFeatures: afterBranches, branches у него остаётся пустым) — с 0.3.0: система, которая их не объявила, не получает их от формы, включённое правило с ними — 422 NOT_SUPPORTED, control.notDeclared. runWork (ветки ok, rejected, stagnation, failed), loop (ветки steps, onExhausted), continue и break — с 0.85.0, только в сценарии задачи (start: work); runWork — и в правилах, чей запуск назван в starts */
   ruleControls: ReferenceRuleControlsItem[];
-  /** Что из логики и расписания правила исполняет система: whenAny — Rule.whenLogic: any, condAny — Rule.condLogic: any, every — Rule.runAt.everyMin и randomShift, matchRange (с 0.58.0) — диапазон {min, max} в RuleTrigger.match (и в событии шага waitEvent). matchOutside (с 0.71.0) — диапазон с outside: true («вне диапазона»), только вместе с matchRange. matchText (с 0.73.0) — «содержит» {contains: ["<слово>", …]} у строкового поля в RuleTrigger.match (и в событии шага waitEvent). Чего нет в списке, того форма не предлагает; включённое правило с этим — 422 NOT_SUPPORTED, params.issue.code rule.featureNotDeclared, params.issue.params.feature. Нет поля — ничего из перечисленного не исполняется */
+  /** Что из логики и расписания правила исполняет система: whenAny — Rule.whenLogic: any, condAny — Rule.condLogic: any, every — Rule.runAt.everyMin и randomShift, matchRange (с 0.58.0) — диапазон {min, max} в RuleTrigger.match (и в событии шага waitEvent). matchOutside (с 0.71.0) — диапазон с outside: true («вне диапазона»), только вместе с matchRange. matchText (с 0.73.0) — «содержит» {contains: ["<слово>", …]} у строкового поля в RuleTrigger.match (и в событии шага waitEvent). С 0.111.0: everySec — Rule.runAt.everySec, afterBranches — ветки yes и no шага after, waitAny — moreEvents шага waitEvent, waitNoLimit — noLimit шагов after и waitEvent. Чего нет в списке, того форма не предлагает; включённое правило с этим — 422 NOT_SUPPORTED, params.issue.code rule.featureNotDeclared, params.issue.params.feature. Нет поля — ничего из перечисленного не исполняется */
   ruleFeatures?: ReferenceRuleFeaturesItem[];
   /** С 0.78.0. Поля правила, которые система хранит, но не исполняет: ratePerMinute — ограничение частоты запусков, repeat — что делать с новым событием во время прежнего запуска. Поле хранится и читается как прежде, отказа нет; клиент показывает его с пометкой «система не исполняет» или прячет. Нет поля или пустой список — система исполняет оба поля, как до 0.78.0 */
   ruleStoredOnly?: ReferenceRuleStoredOnlyItem[];
@@ -3194,12 +3214,18 @@ export type RuleCreateRunAt = {
      */
   time: string;
   /**
-     * Повторять запуск каждые everyMin минут: от time до конца суток в выбранные дни. Нет поля — один запуск в time. Встроенный сервер запускает такие правила по своим часам (/test/clock); запуск правил без everyMin по часам — как раньше, только вручную. Без reference.ruleFeatures: every — 422 NOT_SUPPORTED, field: start, rule.featureNotDeclared
+     * Повторять запуск каждые everyMin минут: от time до конца суток в выбранные дни. Нет поля — один запуск в time. Встроенный сервер запускает такие правила по своим часам (/test/clock); запуск правил без everyMin и без everySec (с 0.111.0) по часам — как раньше, только вручную. Без reference.ruleFeatures: every — 422 NOT_SUPPORTED, field: start, rule.featureNotDeclared
      * @minimum 1
      * @maximum 10080
      */
   everyMin?: number;
-  /** Сдвигать каждый запуск на случайное число минут внутри интервала everyMin (0…everyMin−1). Только вместе с everyMin, иначе 422 RULE_INVALID, rule.noEvery. Без reference.ruleFeatures: every — так же */
+  /**
+     * С 0.111.0. Интервал в секундах, 1…604800 (7 дней): точнее, чем everyMin. Вместе с everyMin — 422 VALIDATION_FAILED, field runAt/everySec, и у выключенного правила. Интервал до суток (86400) — как everyMin: от time до конца суток в выбранные дни, каждые сутки отсчёт заново. Длиннее суток — отсчёт в полночь не начинается заново: первый запуск в time ближайшего выбранного дня, следующий — через everySec после прежнего; момент в невыбранный день переносится на time ближайшего выбранного дня. Чаще, чем ratePerMinute, правило не выполняется: лишний запуск — skip, rateHit. Без reference.ruleFeatures: everySec — 422 NOT_SUPPORTED, field: start, rule.featureNotDeclared
+     * @minimum 1
+     * @maximum 604800
+     */
+  everySec?: number;
+  /** Сдвигать каждый запуск на случайное число минут внутри интервала everyMin (0…everyMin−1). С everySec (0.111.0) — случайное число секунд внутри интервала, а при интервале длиннее суток — до конца того же дня: запуск не уходит в невыбранный день. Только вместе с everyMin или everySec, иначе 422 RULE_INVALID, rule.noEvery. Без reference.ruleFeatures: every — так же */
   randomShift?: boolean;
 } | null;
 
@@ -3562,12 +3588,18 @@ export type RuleWriteRunAt = {
      */
   time: string;
   /**
-     * Повторять запуск каждые everyMin минут: от time до конца суток в выбранные дни. Нет поля — один запуск в time. Встроенный сервер запускает такие правила по своим часам (/test/clock); запуск правил без everyMin по часам — как раньше, только вручную. Без reference.ruleFeatures: every — 422 NOT_SUPPORTED, field: start, rule.featureNotDeclared
+     * Повторять запуск каждые everyMin минут: от time до конца суток в выбранные дни. Нет поля — один запуск в time. Встроенный сервер запускает такие правила по своим часам (/test/clock); запуск правил без everyMin и без everySec (с 0.111.0) по часам — как раньше, только вручную. Без reference.ruleFeatures: every — 422 NOT_SUPPORTED, field: start, rule.featureNotDeclared
      * @minimum 1
      * @maximum 10080
      */
   everyMin?: number;
-  /** Сдвигать каждый запуск на случайное число минут внутри интервала everyMin (0…everyMin−1). Только вместе с everyMin, иначе 422 RULE_INVALID, rule.noEvery. Без reference.ruleFeatures: every — так же */
+  /**
+     * С 0.111.0. Интервал в секундах, 1…604800 (7 дней): точнее, чем everyMin. Вместе с everyMin — 422 VALIDATION_FAILED, field runAt/everySec, и у выключенного правила. Интервал до суток (86400) — как everyMin: от time до конца суток в выбранные дни, каждые сутки отсчёт заново. Длиннее суток — отсчёт в полночь не начинается заново: первый запуск в time ближайшего выбранного дня, следующий — через everySec после прежнего; момент в невыбранный день переносится на time ближайшего выбранного дня. Чаще, чем ratePerMinute, правило не выполняется: лишний запуск — skip, rateHit. Без reference.ruleFeatures: everySec — 422 NOT_SUPPORTED, field: start, rule.featureNotDeclared
+     * @minimum 1
+     * @maximum 604800
+     */
+  everySec?: number;
+  /** Сдвигать каждый запуск на случайное число минут внутри интервала everyMin (0…everyMin−1). С everySec (0.111.0) — случайное число секунд внутри интервала, а при интервале длиннее суток — до конца того же дня: запуск не уходит в невыбранный день. Только вместе с everyMin или everySec, иначе 422 RULE_INVALID, rule.noEvery. Без reference.ruleFeatures: every — так же */
   randomShift?: boolean;
 } | null;
 
@@ -4015,12 +4047,18 @@ export type RuleContentRunAt = {
      */
   time: string;
   /**
-     * Повторять запуск каждые everyMin минут: от time до конца суток в выбранные дни. Нет поля — один запуск в time. Встроенный сервер запускает такие правила по своим часам (/test/clock); запуск правил без everyMin по часам — как раньше, только вручную. Без reference.ruleFeatures: every — 422 NOT_SUPPORTED, field: start, rule.featureNotDeclared
+     * Повторять запуск каждые everyMin минут: от time до конца суток в выбранные дни. Нет поля — один запуск в time. Встроенный сервер запускает такие правила по своим часам (/test/clock); запуск правил без everyMin и без everySec (с 0.111.0) по часам — как раньше, только вручную. Без reference.ruleFeatures: every — 422 NOT_SUPPORTED, field: start, rule.featureNotDeclared
      * @minimum 1
      * @maximum 10080
      */
   everyMin?: number;
-  /** Сдвигать каждый запуск на случайное число минут внутри интервала everyMin (0…everyMin−1). Только вместе с everyMin, иначе 422 RULE_INVALID, rule.noEvery. Без reference.ruleFeatures: every — так же */
+  /**
+     * С 0.111.0. Интервал в секундах, 1…604800 (7 дней): точнее, чем everyMin. Вместе с everyMin — 422 VALIDATION_FAILED, field runAt/everySec, и у выключенного правила. Интервал до суток (86400) — как everyMin: от time до конца суток в выбранные дни, каждые сутки отсчёт заново. Длиннее суток — отсчёт в полночь не начинается заново: первый запуск в time ближайшего выбранного дня, следующий — через everySec после прежнего; момент в невыбранный день переносится на time ближайшего выбранного дня. Чаще, чем ratePerMinute, правило не выполняется: лишний запуск — skip, rateHit. Без reference.ruleFeatures: everySec — 422 NOT_SUPPORTED, field: start, rule.featureNotDeclared
+     * @minimum 1
+     * @maximum 604800
+     */
+  everySec?: number;
+  /** Сдвигать каждый запуск на случайное число минут внутри интервала everyMin (0…everyMin−1). С everySec (0.111.0) — случайное число секунд внутри интервала, а при интервале длиннее суток — до конца того же дня: запуск не уходит в невыбранный день. Только вместе с everyMin или everySec, иначе 422 RULE_INVALID, rule.noEvery. Без reference.ruleFeatures: every — так же */
   randomShift?: boolean;
 } | null;
 

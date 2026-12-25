@@ -106,7 +106,7 @@
   // Движок «Автоматизации» (api/rule-engine.js): расписания, режим объекта, запуски правил
   const Engine = typeof window !== "undefined" && window.ConsolemRuleEngine ? window.ConsolemRuleEngine : require("./rule-engine.js");
   // Вложенные шаги шага правила: ветки, исходы runWork, тело цикла
-  const subSteps = Engine.subSteps;
+  const subSteps = Engine.subSteps, stepEvents = Engine.stepEvents;
   // Реестр описаний видов (api/kinds.js) и склад объектов (api/units.js)
   const Kinds = typeof window !== "undefined" && window.ConsolemKinds ? window.ConsolemKinds : require("./kinds.js");
   const Units = typeof window !== "undefined" && window.ConsolemUnits ? window.ConsolemUnits : require("./units.js");
@@ -1553,7 +1553,7 @@
     const audTime = (t) => `${iso(Date.parse(t)).slice(0, 16).replace("T", " ")} UTC`;
     // Состояние — одной строкой: включено, «Только журнал», приостановлено
     const audRuleState = (r) => (!r.enabled ? "Выключено" : r.mute ? "Приостановлено" : r.logOnly ? "Только журнал" : "Работает");
-    const audRunAt = (x) => (x ? `${x.time || "—"}, дней: ${(x.days || []).length}${x.everyMin ? `, каждые ${x.everyMin} мин` : ""}` : "—");
+    const audRunAt = (x) => (x ? `${x.time || "—"}, дней: ${(x.days || []).length}${x.everyMin ? `, каждые ${x.everyMin} мин` : x.everySec ? `, каждые ${x.everySec} с` : ""}` : "—");
     function audRuleDiff(a, b) {
       const out = [], put = (field, x, y) => out.push({ field, before: x, after: x === y ? "изменено" : y }), role = (id) => (db.access.roles.find((r) => r.id === id) || {}).name || "—", srv = (id) => (store.get(id) || {}).name || "—";
       if (a.name !== b.name) put("Имя", audCut(a.name), audCut(b.name));
@@ -2464,7 +2464,7 @@
       c.conditions.forEach((x) => "target" in x && (x.target = fn(x.target)));
       const walk = (l) => l.forEach((a) => {
         if ("target" in a) a.target = fn(a.target);
-        if (a.event) a.event.target = fn(a.event.target);
+        stepEvents(a).forEach((e) => (e.target = fn(e.target)));
         walk(subSteps(a));
       });
       walk(c.steps);
@@ -2499,7 +2499,7 @@
       const byDetector = (t) => { byRef(t, ["detector"]); byRef(t, ["listId", "entryId"]); };
       const eachEvent = (c) => {
         c.triggers.forEach(byDetector);
-        const walk = (l) => l.forEach((a) => { if (a.event) byDetector(a.event); walk(subSteps(a)); });
+        const walk = (l) => l.forEach((a) => { stepEvents(a).forEach(byDetector); walk(subSteps(a)); });
         walk(c.steps || []);
       };
       db.rules.forEach((r) => {
@@ -2598,7 +2598,7 @@
       };
       let hit = null;
       (c.triggers || []).some((t) => (hit = check(t)));
-      const walk = (l) => (l || []).some((a) => (a.event && (hit = check(a.event))) || walk(subSteps(a)));
+      const walk = (l) => (l || []).some((a) => stepEvents(a).some((e) => (hit = check(e))) || walk(subSteps(a)));
       if (!hit) walk(c.steps);
       return hit;
     }
@@ -2634,7 +2634,7 @@
       };
       let hit = null;
       (c.triggers || []).some((t) => (hit = check(t)));
-      const walk = (l) => (l || []).some((a) => (a.event && (hit = check(a.event))) || walk(subSteps(a)));
+      const walk = (l) => (l || []).some((a) => stepEvents(a).some((e) => (hit = check(e))) || walk(subSteps(a)));
       if (!hit) walk(c.steps);
       return hit;
     }
@@ -2666,7 +2666,7 @@
       };
       let hit = null;
       (c.triggers || []).some((t) => (hit = check(t)));
-      const walk = (l) => (l || []).some((a) => (a.event && (hit = check(a.event))) || walk(subSteps(a)));
+      const walk = (l) => (l || []).some((a) => stepEvents(a).some((e) => (hit = check(e))) || walk(subSteps(a)));
       if (!hit) walk(c.steps);
       return hit;
     }
@@ -2686,7 +2686,7 @@
         : problem(422, "VALIDATION_FAILED", here ? "eventRef — только вместе с fromEvent: true" : "eventRef — только у цели команды объекта и шага check", { field: `${at}/eventRef`, params: { reason: here ? "fromEvent" : "place", param: "eventRef" } }));
       const each = (list, name) => (list || []).map((x, i) => bad(x && x.target, `${name}/${i}/target`, false)).find(Boolean);
       return each(c.triggers, "triggers") || each(c.conditions, "conditions") ||
-        stepHit(c.steps, "steps", (a, at) => bad(a && a.target, `${at}/target`, !!a && (a.type === "unitAction" || a.control === "check")) || bad(a && a.event && a.event.target, `${at}/event/target`, false));
+        stepHit(c.steps, "steps", (a, at) => bad(a && a.target, `${at}/target`, !!a && (a.type === "unitAction" || a.control === "check")) || stepEvents(a).map((e, i) => bad(e && e.target, i ? `${at}/moreEvents/${i - 1}/target` : `${at}/event/target`, false)).find(Boolean));
     }
     // С профиля vms.acs/1 1.5 (пункт F251): шаг unit с params.parameters — по commands каждого объекта цели (объекты по uid; область
     // и «объект из события» судит запуск шага). Отказ — 422 VALIDATION_FAILED, field steps/<n>/…/params/parameters/<ключ>,
@@ -2723,11 +2723,18 @@
       runAsRoleId: (c) => !c.runAsRoleId,
       labels: (c) => !(c.labels || []).length,
     };
+    // Ещё события шага waitEvent (с 0.111.0): вместе с event — 8, как событий конца у записи
+    const MORE_EVENTS_MAX = 7;
     const ruleFieldOn = (name) => !db.reference.ruleFields || db.reference.ruleFields.includes(name);
     function ruleProblem(c) {
       if (!String(c.name || "").trim()) return problem(422, "NAME_REQUIRED", "Укажите название правила", { field: "name" });
       const extra = Object.keys(RULE_FIELD_OFF).find((name) => !ruleFieldOn(name) && !RULE_FIELD_OFF[name](c));
       if (extra) return problem(422, "NOT_SUPPORTED", `Система этого не исполняет: ${extra}`, { field: extra });
+      // С 0.111.0: интервал — одним полем. Поле everySec новое, поэтому отказ и у выключенного правила
+      if (c.runAt && c.runAt.everyMin != null && c.runAt.everySec != null) return problem(422, "VALIDATION_FAILED", "Интервал задают одним полем: everyMin или everySec", { field: "runAt/everySec", params: { reason: "both" } });
+      const many = stepHit(c.steps, "steps", (a, at) => (a && (a.moreEvents || []).length > MORE_EVENTS_MAX
+        ? problem(422, "VALIDATION_FAILED", `Событий в ожидании — не больше ${MORE_EVENTS_MAX + 1}`, { field: `${at}/moreEvents`, params: { max: MORE_EVENTS_MAX } }) : null));
+      if (many) return many;
       const det = detectorProblem(c) || listProblem(c) || rangeProblem(c) || eventRefProblem(c);
       if (det) return det;
       if (c.runAsRoleId && !db.access.roles.some((x) => x.id === c.runAsRoleId)) return problem(422, "VALIDATION_FAILED", `Роли ${c.runAsRoleId} нет`, { field: "runAsRoleId" });
@@ -3066,9 +3073,9 @@
       const steps = (l) => l.flatMap((a) => [a].concat(steps(subSteps(a))));
       let best = null;
       db.rules.forEach((r) => {
-        // Только то, что сервер запустит сам (schedOn): правило-расписание без everyMin он не запускает, времени у него нет
+        // Только то, что сервер запустит сам (schedOn): правило-расписание без интервала он не запускает, времени у него нет
         if (!schedOn(r) || !steps(r.steps || []).some((a) => a.type === "unitAction" && a.action === "replicate" && hit(a.target))) return;
-        const at = schedNext(r, now());
+        const at = schedNext(r, now(), (schedSeen.get(r.id) || {}).base);
         if (at != null && (best == null || at < best)) best = at;
       });
       return best == null ? null : iso(best);
@@ -3110,8 +3117,8 @@
     // Правило в состоянии refused не срабатывает (RuleStatus): удалённый детектор уходит из match, и событие ловило бы любой
     const ruleHears = (r, fits) => r.enabled && r.start === "event" && r.runMode !== "manual" && (r.triggers.length === 1 || r.whenLogic === "any") && r.triggers.some(fits) && !engine.refusal(r, db.reference);
 
-    /* ----- Расписание с интервалом: runAt.everyMin, randomShift -----
-       Встроенный сервер запускает по часам только правила с everyMin (/test/clock двигает часы, запрос тоже). Правило без everyMin
+    /* ----- Расписание с интервалом: runAt.everyMin, everySec (с 0.111.0), randomShift -----
+       Встроенный сервер запускает по часам только правила с интервалом (/test/clock двигает часы, запрос тоже). Правило без интервала
        запускают вручную и по истории набора, как раньше. Правило в состоянии refused часы не запускают (RuleStatus).
        Запуск — не раньше, чем правило увидел сервер: прошлое не догоняется.
        Сдвиг randomShift случаен, но постоянен для (правило, день, номер запуска): повтор прогона даёт те же минуты */
@@ -3120,9 +3127,38 @@
       for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
       return h >>> 0;
     };
-    const schedOn = (r) => r.enabled && r.start === "schedule" && r.runMode !== "manual" && r.runAt && r.runAt.everyMin > 0 && !engine.refusal(r, db.reference);
-    // Первый запуск правила позже момента after (мс) или null
-    function schedNext(r, after) {
+    const schedOn = (r) => r.enabled && r.start === "schedule" && r.runMode !== "manual" && r.runAt && (r.runAt.everyMin > 0 || r.runAt.everySec > 0) && !engine.refusal(r, db.reference);
+    // Первый запуск правила позже момента after (мс) или null. base — прежний запуск без сдвига (интервал длиннее суток)
+    const schedNext = (r, after, base) => (r.runAt.everySec > 0 ? (schedSec(r, after, base) || {}).at ?? null : schedMin(r, after));
+    // Интервал в секундах: до суток — сетка от time до полуночи, каждые сутки заново; длиннее — от прежнего запуска base, первый —
+    // в time ближайшего выбранного дня. Ответ — {at, base}: момент запуска и он же без случайного сдвига
+    function schedSec(r, after, base) {
+      const ra = r.runAt, step = ra.everySec, from = Number(ra.time.slice(0, 2)) * 60 + Number(ra.time.slice(3)), on = (d) => ra.days.includes(d.getUTCDay() || 7);
+      const rnd = (key, n) => (ra.randomShift ? (schedHash(`${r.id}|${key}`) % Math.max(1, n)) * 1000 : 0);
+      // Интервал длиннее суток: сдвиг — до конца того же дня, иначе запуск ушёл бы в невыбранный день
+      const inDay = (own) => own + rnd(own, 86400 - (engine.wall(own).getTime() % DAY) / 1000);
+      if (step > 86400 && base != null) {
+        // Момент попал в невыбранный день — ближайший выбранный день в time
+        let d = new Date(engine.wall(base).getTime() + step * 1000);
+        for (let k = 1; !on(d) && k < 8; k++) d = new Date(Math.floor(d.getTime() / DAY) * DAY + DAY + from * 60000);
+        const own = engine.fromWall(d), at = inDay(own);
+        if (at > after) return { at, base: own };
+      }
+      const day0 = engine.wall(after);
+      for (let k = 0; k < 9; k++) {
+        const day = new Date(Date.UTC(day0.getUTCFullYear(), day0.getUTCMonth(), day0.getUTCDate() + k));
+        if (!on(day)) continue;
+        const start = engine.fromWall(new Date(day.getTime() + from * 60000)), end = engine.fromWall(new Date(day.getTime() + DAY)), date = day.toISOString().slice(0, 10);
+        // Запусков за сутки бывает 86400: начинаем рядом с after, а не с начала дня
+        for (let n = Math.max(0, Math.floor((after - start) / (step * 1000)) - 1); start + n * step * 1000 < end; n++) {
+          const own = start + n * step * 1000, at = step > 86400 ? inDay(own) : Math.min(own + rnd(`${date}|${n}`, step), end - 1000);
+          if (at > after) return { at, base: own };
+          if (step > 86400) break;
+        }
+      }
+      return null;
+    }
+    function schedMin(r, after) {
       const ra = r.runAt, step = ra.everyMin, [h, m] = ra.time.split(":").map(Number), from = h * 60 + m;
       const day0 = engine.wall(after);
       for (let k = 0; k < 9; k++) {
@@ -3137,7 +3173,7 @@
       return null;
     }
     // Ближайший запуск по расписанию с интервалом — часам /test/clock: дойти до него и запустить
-    // Правило вышло из расписания с интервалом (выключено, ручное, без everyMin, refused) — прошлое не догоняется, когда вернётся
+    // Правило вышло из расписания с интервалом (выключено, ручное, без интервала, refused) — прошлое не догоняется, когда вернётся
     // Итог — правила, которые часы запускают
     const schedSync = () => db.rules.filter((r) => schedOn(r) || (schedSeen.delete(r.id), false));
     function schedDue() {
@@ -3146,19 +3182,30 @@
         const key = JSON.stringify([r.enabled, r.runMode, r.runAt]);
         let s = schedSeen.get(r.id);
         if (!s || s.key !== key) schedSeen.set(r.id, (s = { key, from: now() }));
-        const at = schedNext(r, s.from);
+        const at = schedNext(r, s.from, s.base);
         if (at != null) out.push(at);
       });
       return out;
+    }
+    // Запуск с интервалом в секундах: он бывает чаще ratePerMinute, лишний пропускается (rateHit). Счёт — выполненные запуски за
+    // последнюю минуту: пропущенные в него не идут, а запуски, которые часы догоняют разом, идут все
+    function schedFire(s, r) {
+      const at = now();
+      s.done = (s.done || []).filter((t) => t > at - 60000);
+      const f = ruleStart(r, Object.assign({ via: "sched" }, s.done.length >= r.ratePerMinute ? { rateHit: true } : { rateN: s.done.length + 1 }));
+      if (f.result !== "skip") s.done.push(at);
+      return f;
     }
     function schedTick() {
       schedSync().forEach((r) => {
         const key = JSON.stringify([r.enabled, r.runMode, r.runAt]);
         let s = schedSeen.get(r.id);
         if (!s || s.key !== key) schedSeen.set(r.id, (s = { key, from: now() }));
-        for (let at = schedNext(r, s.from), n = 0; at != null && at <= now() && n < 100; at = schedNext(r, s.from), n++) {
+        for (let at = schedNext(r, s.from, s.base), n = 0; at != null && at <= now() && n < 100; at = schedNext(r, s.from, s.base), n++) {
+          const sec = r.runAt.everySec > 0;
+          if (sec) s.base = schedSec(r, s.from, s.base).base;
           s.from = at;
-          fireDo(ruleStart(r, { via: "sched" }));
+          fireDo(sec ? schedFire(s, r) : ruleStart(r, { via: "sched" }));
         }
         s.from = Math.max(s.from, now());
       });

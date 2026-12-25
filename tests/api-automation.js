@@ -800,6 +800,17 @@
     assert.eq(home.body.field, "serverId", "цели в другом домене");
   }, { needs: ["cap:domain:create"] });
 
+  test("Правило на несколько доменов: ещё одно событие шага waitEvent (moreEvents, 0.111.0) — тоже цель правила", async () => {
+    const cams = (d) => FX.devices.filter((x) => x.type === "camera" && x.domainId === d.id);
+    const [a, b] = FX.domains.filter((d) => cams(d).length).map((d) => cams(d)[0]);
+    const env = await makeEnv({ fixturePatch: { reference: { ruleCrossDomainActions: ["preset"] } } });
+    const wait = (more) => ({ control: "waitEvent", event: trig("motion", a.id), moreEvents: more, sec: 30, yes: [], no: [] });
+    const post = (more) => env.call("POST", "/rules", blank({ steps: [act("preset", dev(a.id), { preset: 1 }), wait(more)] }));
+    assert.status(await post([trig("motion", a.id)]), 201, null, "все события в одном домене");
+    const bad = await post([trig("motion", b.id)]);
+    assert.eq([bad.status, issue(bad), bad.body.params.issue.params.step], [422, "rule.crossDomain", "waitEvent"], "событие из другого домена");
+  }, { needs: ["cap:domain:create", "kind:camera", "ruleFeature:waitAny"] });
+
   /* ----- Цепочка правила: «или», проверка, ожидание, прерывание, интервал, новые события и команды ----- */
 
   const cams = FX.devices.filter((d) => d.type === "camera" && d.online && d.enabled);
@@ -1030,6 +1041,65 @@
     assert.status(await env.call("POST", "/rules", blank({ steps: [step, { control: "after", sec: 3601 }] })), 422, "VALIDATION_FAILED", "sec до 3600");
   }, { needs: ["kind:camera"] });
 
+  // Пункты F278, F279: ветки after, несколько событий waitEvent, ожидание без срока (0.111.0)
+  test("Ветки шага after (0.111.0): yes — закончился вовремя, no — исход пробного запуска; noLimit — без ветки no", async () => {
+    const env = await makeEnv();
+    const recC = act("record", dev(camB.id), { duration: "min", minutes: 7 });
+    const made = await env.ok("POST", "/rules", blank({ steps: [step, { control: "after", sec: 30, yes: [recB()], no: [recC] }, step] }));
+    assert.eq([made.steps[1].yes.length, made.steps[1].no.length], [1, 1], "ветки сохранены");
+    const f = await env.ok("POST", `/rules/${made.id}/run`, { idempotencyKey: ApiTest.key() });
+    assert.eq(f.steps.filter((s) => !s.control).map((s) => s.path), ["0", "1.yes.0", "2"], "идёт ветка yes, затем шаги после неё");
+    assert.eq(f.steps.find((s) => s.path === "1.no").state, "skip", "ветка no пропущена");
+    const tryRun = (rule, branches) => env.ok("POST", "/rules/test", { ruleId: null, rule, events: [], at: null, branches, log: false });
+    const late = await tryRun(blank({ steps: made.steps }), { 1: "no" });
+    assert.eq([late.steps.filter((s) => !s.control).map((s) => s.path), late.steps.find((s) => s.path === "1").note], [["0", "1.no.0", "2"], { code: "after.timeout", params: { sec: 30 } }], "не закончился вовремя");
+  }, { needs: ["kind:camera", "testRule", "ruleFeature:afterBranches"] });
+
+  test("Ожидание без срока (0.111.0): noLimit у after и waitEvent — sec не судится, ветки no в запуске нет", async () => {
+    const env = await makeEnv();
+    const wait = (over) => Object.assign({ control: "waitEvent", event: trig("motion", camB.id), sec: 0, yes: [recB()], no: [] }, over);
+    const bad = await env.call("POST", "/rules", blank({ steps: [step, wait()] }));
+    assert.eq([bad.status, issue(bad)], [422, "control.sec"], "без noLimit срок 0 — отказ, как раньше");
+    const off = await env.call("POST", "/rules", blank({ steps: [step, wait({ noLimit: false })] }));
+    assert.eq([off.status, issue(off)], [422, "control.sec"], "noLimit: false — то же, что нет поля");
+    const made = await env.ok("POST", "/rules", blank({ steps: [step, { control: "after", sec: 1, noLimit: true }, wait({ noLimit: true })] }));
+    const f = await env.ok("POST", `/rules/${made.id}/run`, { idempotencyKey: ApiTest.key() });
+    assert.eq(f.steps.filter((s) => !s.control).map((s) => s.path), ["0", "2.yes.0"], "событие дождались");
+    assert.eq([f.steps.some((s) => s.path === "2.no"), f.steps.filter((s) => s.label && s.label.params.noLimit).map((s) => s.path)], [false, ["1", "2"]], "ветки no нет, срок не назван");
+    const forced = await env.ok("POST", "/rules/test", { ruleId: null, rule: blank({ steps: made.steps }), events: [], at: null, branches: { 2: "no" }, log: false });
+    assert.eq(forced.steps.filter((s) => !s.control).map((s) => s.path), ["0", "2.yes.0"], "и пробный запуск ветку no не выбирает");
+  }, { needs: ["kind:camera", "ruleFeature:waitNoLimit"] });
+
+  test("Ждать одно из событий (0.111.0): moreEvents — до 7, каждое судится как event: цель, права, удалённый объект", async () => {
+    const env = await makeEnv();
+    const wait = (more, over) => Object.assign({ control: "waitEvent", event: trig("motion", camA.id), moreEvents: more, sec: 30, yes: [], no: [] }, over);
+    const post = (more, over) => env.call("POST", "/rules", blank({ steps: [step, wait(more, over)] }));
+    const made = await env.ok("POST", "/rules", blank({ steps: [step, wait([trig("linecross", camB.id), trig("motion", camB.id)])] }));
+    assert.eq(made.steps[1].moreEvents.map((e) => e.event), ["linecross", "motion"], "события сохранены");
+    const f = await env.ok("POST", `/rules/${made.id}/run`, { idempotencyKey: ApiTest.key() });
+    assert.eq(f.steps.find((s) => s.path === "1").label.params.more.map((e) => e.event.event), ["linecross", "motion"], "трасса называет все события");
+    assert.status(await post(Array.from({ length: 8 }, () => trig("motion", camB.id))), 422, "VALIDATION_FAILED", "больше 7");
+    const none = await post([Object.assign(trig("motion", camB.id), { target: null })]);
+    assert.eq([none.status, issue(none)], [422, "control.noTarget"], "событие без объекта");
+    const stray = await post([trig("no.such.event", camB.id)]);
+    assert.eq([stray.status, stray.body.code, issue(stray)], [422, "NOT_SUPPORTED", "trigger.notDeclared"], "событие вне каталога");
+    const range = await post([trig("motion", camB.id, { detector: "00000000-0000-4000-8000-0000000000ff" })]);
+    assert.eq([range.status, range.body.field], [422, "match.detector"], "уточнение судится и здесь");
+    // Камеру ещё одного события удалили — правило refused, в цели события — её имя
+    const lone = await env.ok("POST", "/rules", blank({ steps: [step, wait([trig("motion", camB.id)])] }));
+    assert.ok((await env.ok("GET", `/rules/${lone.id}`)).status.state !== "refused", "до удаления правило годно");
+    await del(env, camB.id);
+    await refusedNow(env, lone.id, "камера ещё одного события удалена");
+    const e = (await env.ok("GET", `/rules/${lone.id}`)).steps[1].moreEvents[0];
+    assert.eq([e.target.include, e.target.gone.length], [[], 1], "цель события — битая, по имени");
+    // Права: ещё одно событие — тоже цель правила. Прочих целей у правила нет: отказ — только из-за неё.
+    // Стенд один: новая среда сбрасывает данные, поэтому эта часть — последняя
+    const as = await makeEnv({ actAs: guard.login, fixturePatch: { access: { roles: runnable(FX.access.roles) } } });
+    const denied = await as.call("POST", "/rules", blank({ enabled: false, steps: [Object.assign(wait([trig("motion", cam.id)]), { event: Object.assign(trig("motion", cam.id), { target: null }) })] }));
+    assert.status(denied, 403, "PERMISSION_DENIED", "событие чужой камеры");
+    assert.eq(denied.body.params.target, { uid: cam.id }, "отказ называет камеру");
+  }, { needs: ["kind:camera", "deleteUnit", "ruleFeature:waitAny", "ruleEvent:camera.linecross"] });
+
   test("Шаг abort: прерывает выполнение — шагов после него, в том числе вне ветки, нет; без abort шаги идут", async () => {
     const env = await makeEnv();
     const steps = [check("online", dev(camA.id), [{ control: "abort" }], [], { depthSec: 60 }), recB()];
@@ -1072,6 +1142,71 @@
     await env.advance(30 * 60);
     assert.eq((await n(plain)) - got[0] <= 1, true, "дальше — не чаще интервала");
   }, { needs: ["kind:camera", "clock"] });
+
+  // Пункт F274: интервал в секундах (0.111.0, признак everySec)
+  test("Интервал в секундах (0.111.0): runAt.everySec запускает правило по часам, чаще ratePerMinute — skip rateHit; границы, вместе с everyMin — 422", async () => {
+    const env = await makeEnv();
+    const all = [1, 2, 3, 4, 5, 6, 7];
+    const sched = (runAt, over) => blank(Object.assign({ start: "schedule", runMode: "always", ratePerMinute: 600, runAt: Object.assign({ days: all, time: "00:00" }, runAt) }, over));
+    for (const everySec of [0, 604801, 1.5]) assert.status(await env.call("POST", "/rules", sched({ everySec })), 422, "VALIDATION_FAILED", `интервал ${everySec}`);
+    for (const enabled of [true, false]) {
+      const both = await env.call("POST", "/rules", sched({ everyMin: 5, everySec: 30 }, { enabled }));
+      assert.status(both, 422, "VALIDATION_FAILED", "два интервала сразу");
+      assert.eq(both.body.field, "runAt/everySec", "поле отказа");
+    }
+    const half = await env.ok("POST", "/rules", sched({ everySec: 30 }));
+    const shifted = await env.ok("POST", "/rules", sched({ everySec: 60, randomShift: true }));
+    const often = await env.ok("POST", "/rules", sched({ everySec: 5 }, { ratePerMinute: 6 }));
+    const minute = await env.ok("POST", "/rules", sched({ everyMin: 1 }));
+    assert.eq([half.runAt.everySec, "everyMin" in half.runAt, shifted.runAt.randomShift], [30, false, true], "поля сохранены как есть");
+    const n = async (r) => (await fireList(env, r.id)).length;
+    const was = [await n(half), await n(shifted), await n(often), await n(minute)];
+    await env.advance(300);
+    const now = [await n(half), await n(shifted), await n(often), await n(minute)], d = now.map((v, i) => v - was[i]);
+    assert.eq([d[0], d[2], d[3]], [10, 60, 5], "за 5 минут — каждые 30 с, 5 с и минуту");
+    assert.ok(d[1] >= 4 && d[1] <= 6, "со сдвигом — по запуску в своей минуте: " + d[1]);
+    const fires = (await fireList(env, often.id)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 24), skipped = fires.filter((f) => f.result === "skip");
+    assert.eq([skipped.length, skipped.every((f) => f.checks.some((c) => c.code === "rateHit"))], [12, true], "за две минуты из 24 запусков выполнены 12 — предел 6 в минуту");
+    // Пропущенный по другой причине запуск предел не тратит: пауза 30 с из минуты, после неё выполняются все три
+    const paused = await env.ok("POST", "/rules", sched({ everySec: 10 }, { ratePerMinute: 3 }));
+    const until = new Date(Date.parse((await env.ok("POST", "/test/clock", { advanceSec: 0 })).now) + 30000).toISOString().replace(/\.\d+Z$/, "Z");
+    await env.ok("POST", "/rules/update", { idempotencyKey: ApiTest.key(), items: [{ ruleId: paused.id, version: paused.version, set: { mute: { until, reason: "" } } }] });
+    await env.advance(59);
+    const kept = await fireList(env, paused.id);
+    assert.eq([kept.filter((f) => f.result === "skip").length >= 2, kept.filter((f) => f.checks.some((c) => c.code === "rateHit")).length], [true, 0], "пауза предел не тратит");
+  }, { needs: ["kind:camera", "clock", "ruleFeature:everySec", "ruleFeature:every"] });
+
+  test("Интервал длиннее суток (0.111.0): everySec 2 дня — запуск через двое суток, а не каждый день; невыбранный день — в time ближайшего выбранного", async () => {
+    const env = await makeEnv();
+    const sched = (days, everySec) => blank({ start: "schedule", runMode: "always", runAt: { days, time: "03:00", everySec } });
+    const two = await env.ok("POST", "/rules", sched([1, 2, 3, 4, 5, 6, 7], 172800));
+    const week = await env.ok("POST", "/rules", sched([1], 172800));
+    const times = async (r) => (await fireList(env, r.id)).map((f) => Date.parse(f.at)).sort((a, b) => a - b);
+    const gaps = (l) => l.slice(1).map((t, i) => (t - l[i]) / 3600000);
+    for (let i = 0; i < 16; i++) await env.advance(86400);
+    const a = await times(two), b = await times(week);
+    assert.ok(a.length >= 8 && gaps(a).every((h) => h === 48), "через двое суток: " + gaps(a));
+    assert.ok(b.length >= 2 && gaps(b).every((h) => h === 168), "выбран один день — раз в неделю: " + gaps(b));
+  }, { needs: ["kind:camera", "clock", "ruleFeature:everySec"] });
+
+  test("Интервал в секундах (0.111.0): отсчёт до суток — от time до полуночи; randomShift при интервале длиннее суток не теряет запуск и не уходит в другой день", async () => {
+    const env = await makeEnv();
+    const sched = (runAt) => blank({ start: "schedule", runMode: "always", runAt });
+    const late = await env.ok("POST", "/rules", sched({ days: [1, 2, 3, 4, 5, 6, 7], time: "22:00", everySec: 2700 }));
+    // Три правила: у каждого свой случайный сдвиг, он зависит от id
+    const weekly = [];
+    for (let i = 0; i < 3; i++) weekly.push(await env.ok("POST", "/rules", sched({ days: [1], time: "10:00", everySec: 604800, randomShift: true })));
+    const zone = FX.timezone;
+    const wall = (f) => new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(f.at)).split(" ");
+    // Часы идут короткими шагами: запуск не должен потеряться, когда проверка попала между выбранным днём и запуском
+    for (let i = 0; i < 21 * 4; i++) await env.advance(21600);
+    const times = (await fireList(env, late.id)).map((f) => wall(f)[1]);
+    assert.eq([...new Set(times)].sort(), ["22:00", "22:45", "23:30"], "после полуночи отсчёт начинается заново в 22:00");
+    for (const r of weekly) {
+      const got = (await fireList(env, r.id)).map(wall);
+      assert.eq([got.length, got.every(([day, time]) => day === "Mon" && time >= "10:00")], [3, true], "за три недели — три запуска, все в понедельник после 10:00: " + got.join("; "));
+    }
+  }, { needs: ["kind:camera", "clock", "ruleFeature:everySec"] });
 
   // Профиль vms.server/1 1.4 (пробелы D5, D8, F257, F262): событие license.ok — пара к license.lost; sched.edge называет расписание
   test("События сервера (1.4): license.ok — пара license.lost; sched.edge с scheduleId — правило слышит только своё расписание", async () => {
@@ -1221,6 +1356,26 @@
     await expect(blank({ start: "schedule", runMode: "always", runAt: { days: [1], time: "10:00", everyMin: 30 } }), "start", "every", "everyMin");
     assert.status(await env.call("POST", "/rules", onEvent({ triggers: t2, whenLogic: "all", windowSec: 30 })), 201, null, "all — как всегда");
     assert.status(await env.call("POST", "/rules", onEvent({ enabled: false, triggers: t2, whenLogic: "any" })), 201, null, "выключенное хранится");
+  }, { needs: ["kind:camera"] });
+
+  test("Признаки 0.111.0 не объявлены: everySec, ветки after, moreEvents и noLimit — 422 NOT_SUPPORTED; прежние поля и выключенное правило проходят", async () => {
+    const NEW = ["everySec", "afterBranches", "waitAny", "waitNoLimit"];
+    const env = await makeEnv({ fixturePatch: { reference: { ruleFeatures: (ref.ruleFeatures || []).filter((f) => !NEW.includes(f)) } } });
+    const wait = (over) => Object.assign({ control: "waitEvent", event: trig("motion", camA.id), sec: 30, yes: [], no: [] }, over);
+    const cases = [
+      [{ start: "schedule", runMode: "always", runAt: { days: [1], time: "10:00", everySec: 30 } }, "start", "everySec"],
+      [{ steps: [step, { control: "after", sec: 30, yes: [], no: [] }] }, "steps", "afterBranches"],
+      [{ steps: [step, wait({ moreEvents: [trig("motion", camB.id)] })] }, "steps", "waitAny"],
+      [{ steps: [step, { control: "after", sec: 30, noLimit: true }] }, "steps", "waitNoLimit"],
+      [{ steps: [step, wait({ noLimit: true })] }, "steps", "waitNoLimit"],
+    ];
+    for (const [over, field, feature] of cases) {
+      const res = await env.call("POST", "/rules", blank(over));
+      assert.status(res, 422, "NOT_SUPPORTED", feature);
+      assert.eq([res.body.field, issue(res), res.body.params.issue.params.feature], [field, "rule.featureNotDeclared", feature], feature);
+      assert.status(await env.call("POST", "/rules", blank(Object.assign({ enabled: false }, over))), 201, null, `выключенное хранится: ${feature}`);
+    }
+    assert.status(await env.call("POST", "/rules", blank({ steps: [step, { control: "after", sec: 30, noLimit: false }, wait({ moreEvents: [], noLimit: false })] })), 201, null, "пустые значения признака не требуют");
   }, { needs: ["kind:camera"] });
 
   test("Шаг check без цели в пробном запуске — 422 RULE_INVALID control.noTarget, а не сбой сервера", async () => {
@@ -1986,6 +2141,23 @@
     await bad({ file: "a.wav", until: "time" }, "seconds", "время без секунд");
     await bad({ file: "a.wav", until: "endEvent" }, "endEvents", "событие без событий");
   }, { needs: ["kind:spk", "createRule"], layer: "profile:vms.talk/1", since: "1.3" });
+
+  // Пункт DX2 (профиль vms.talk/1 1.4): таймер или событие, ещё после события
+  test("Конец звука (профиль vms.talk/1 1.4): timeOrEvent — нужны seconds и endEvents; afterSec после события", async () => {
+    const env = await makeEnv();
+    const spk = (await env.list("/units?kind=spk"))[0];
+    const play = (await env.ok("GET", "/kinds/spk")).actions.find((a) => a.id === "play");
+    if (!play || !play.params.properties.until.enum.includes("timeOrEvent")) return "система не объявила timeOrEvent у звука";
+    const send = (params) => env.call("POST", "/rules", blank({ steps: [act("play", dev(spk.uid), Object.assign({ file: "a.wav" }, params))] }));
+    const endEvents = [{ event: "motion", deviceId: camA.id }];
+    assert.status(await send({ until: "timeOrEvent", seconds: 30, endEvents }), 201, null, "время или событие");
+    assert.status(await send({ until: "endEvent", endEvents, afterSec: 10 }), 201, null, "ещё 10 секунд после события");
+    for (const [params, field] of [[{ until: "timeOrEvent", endEvents }, "seconds"], [{ until: "timeOrEvent", seconds: 30 }, "endEvents"], [{ until: "endEvent", endEvents, afterSec: -1 }, "afterSec"]]) {
+      const res = await send(params);
+      assert.status(res, 422, "RULE_INVALID", field);
+      assert.eq([issue(res), res.body.params.issue.params.field], ["action.field", field], field);
+    }
+  }, { needs: ["kind:spk", "kind:camera", "createRule"], layer: "profile:vms.talk/1", since: "1.4" });
 
   // Пункты D14, D15, D17: действия клиента и письма
   test("Действия клиента и письма (0.45.0): client.sound.stop, client.voice.stop, client.view — новые значения и поля карты, ntf.email — оповещатель, агент экспорта, вложение, «всё в одном письме»", async () => {

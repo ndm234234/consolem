@@ -592,7 +592,8 @@ def check_fixture(rep, spec, fx, label="Эталонный набор"):
     def step_refs(lst, w):
         for a in lst:
             if a.get("control") == "waitEvent":
-                target(a["event"]["target"], w)
+                for e in [a["event"], *a.get("moreEvents", [])]:
+                    target(e["target"], w)
             for k in ("yes", "no", "steps", "onExhausted"):
                 step_refs(a.get(k, []), w)
             for branch in (a.get("on") or {}).values():
