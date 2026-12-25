@@ -31,6 +31,7 @@ import { Button } from "../ui/Button";
 import { CardPlace } from "../ui/useBlock";
 import { CardError } from "./CardError";
 import { CardFoot } from "./CardFoot";
+import { ClosedNote } from "./ClosedNote";
 import { Crumbs, UpButton } from "./Crumbs";
 import { cardFor } from "./cardFor";
 import { CARDS } from "./cards";
@@ -181,6 +182,7 @@ function UnitView({ unit, common }: { unit: Unit; common: System }) {
       <div ref={body} className={pending ? "sc pend-ro" : "sc"} inert={pending}>
         <HiddenNote unit={unit} />
         <DeniedNote unit={unit} tab={tab} />
+        <ClosedNote unit={unit} schema={schema} />
         <StatusNotes unit={unit} tab={tab} />
         {page.failed !== null && (
           <PageFailed

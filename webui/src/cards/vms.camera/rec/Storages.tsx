@@ -32,6 +32,8 @@ export function Storages({ recording, rules, editing }: Props) {
   const [asked, setAsked] = useState<Row | null>(null);
   const { rows, context, props } = recording;
   const main = rows.some((r) => r.main);
+  // Первое хранилище — основное, следующие — в списке дополнительных
+  const canAdd = main ? recording.open("extraArchives") : ["archiveId", "recordMode"].every(recording.open);
   const free = recording.choices(!main).filter((id) => !rows.some((r) => r.archiveId === id));
   return (
     <div className={editing ? undefined : "cs-ro"}>
@@ -68,7 +70,7 @@ export function Storages({ recording, rules, editing }: Props) {
       <div className="ca-foot">
         {free.length ? (
           <select
-            className={editing ? "ca-add" : "ca-add cs-hide"}
+            className={editing && canAdd ? "ca-add" : "ca-add cs-hide"}
             aria-label={t("rec.add")}
             value=""
             onChange={(e) => recording.set(addRow(rows, e.target.value, context))}
@@ -174,7 +176,7 @@ interface PartProps {
   editing: boolean;
 }
 /** Микрофон, который пишется в архив: один из своих. */
-function Microphone({ recording: { unit, props, children, setProp }, editing }: PartProps) {
+function Microphone({ recording: { unit, props, children, open, setProp }, editing }: PartProps) {
   const t = useT();
   const { kinds } = useSystem();
   const field: FieldSchema = asFields(kinds.get(unit.kind)?.schema).properties?.["audioDeviceId"] ?? {};
@@ -189,7 +191,7 @@ function Microphone({ recording: { unit, props, children, setProp }, editing }: 
           <select
             id={id}
             value={value}
-            disabled={!editing}
+            disabled={!editing || !open("audioDeviceId")}
             onChange={(e) => setProp("audioDeviceId", e.target.value || undefined)}
           >
             <option value="">{t("rec.mic.first")}</option>

@@ -37,12 +37,14 @@ interface Props {
   value: VolumeProps;
   /** Том, который правят; нет — новый */
   self?: Unit;
+  /** Поле можно менять: у созданного тома сервер может его закрыть (Unit.writable) */
+  open?: (name: string) => boolean;
   onChange: (change: VolumeProps) => void;
   /** Открыть «Том с записями» на этом диске; нет — подключают в другом окне */
   onAttach?: ((disk: Disk) => void) | undefined;
 }
 /** Поля тома: где он лежит и сколько занимает. Свои у диска сервера, NAS и облака. */
-export function VolumeFields({ place, value, self, onChange, onAttach }: Props) {
+export function VolumeFields({ place, value, self, open = always, onChange, onAttach }: Props) {
   const t = useT();
   // Созданный том остаётся на месте: о записях на диске не спрашиваем
   const takesDisk = !self || isMoved(value, self.properties);
@@ -113,6 +115,7 @@ export function VolumeFields({ place, value, self, onChange, onAttach }: Props) 
       }
       bytes={value["sizeBytes"]}
       disk={picked}
+      disabled={!open("sizeBytes")}
       onChange={(sizeBytes) => set({ sizeBytes })}
     />
   );
@@ -126,6 +129,7 @@ export function VolumeFields({ place, value, self, onChange, onAttach }: Props) 
           noPlace={noPlace}
           unknown={unknown}
           refuse={folderProblem}
+          open={open}
           onChange={set}
         >
           {/* Созданный том ставят файлом рядом с записями: им ничего не грозит */}
@@ -145,28 +149,31 @@ export function VolumeFields({ place, value, self, onChange, onAttach }: Props) 
           onTyped={setTyped}
           error={badFile}
           whole={self !== undefined}
+          disabled={!open("file")}
           onChange={(file) => set({ file })}
         />
       )}
       {place.address === "nas" && (
         <>
-          <NasFields place={place} value={value} onChange={set} />
+          <NasFields place={place} value={value} open={open} onChange={set} />
           <NasPath
             place={place}
             value={value}
+            open={open}
             taken={(path) => nasKey(path) !== nasKey(self?.properties["disk"])}
             onChange={set}
           />
         </>
       )}
-      {onBucket && <BucketFields provider={place.provider ?? "s3"} value={value} onChange={set} />}
+      {onBucket && <BucketFields provider={place.provider ?? "s3"} value={value} open={open} onChange={set} />}
       {!(place.address === "disk" && value["mode"] === "part") && !noPlace && size}
       {crypt !== null && !(self && needsKey(self)) && (
-        <KeyFields kind={crypt} value={value} self={self} onChange={onChange} />
+        <KeyFields kind={crypt} value={value} self={self} open={open} onChange={onChange} />
       )}
     </div>
   );
 }
+const always = () => true;
 const SIZE_HINTS = {
   disk: "stor.size.hint.object",
   file: "stor.size.hint.file",
@@ -177,6 +184,8 @@ const SIZE_HINTS = {
 interface FieldsProps {
   place: VolumePlace;
   value: VolumeProps;
+  /** Поле можно менять */
+  open?: (name: string) => boolean;
   onChange: (change: VolumeProps) => void;
 }
 
@@ -184,10 +193,12 @@ interface FieldsProps {
 export function DiskChoice({
   value,
   disks,
+  disabled = false,
   onChange,
 }: {
   value: string;
   disks: readonly Disk[];
+  disabled?: boolean;
   onChange: (disk: string) => void;
 }) {
   const t = useT();
@@ -219,6 +230,7 @@ export function DiskChoice({
       label="stor.disk"
       field="disk"
       value={value}
+      disabled={disabled}
       options={disks.map((d) => ({ id: d.disk, label: diskLabel(d), disabled: !isUsable(d) && d.disk !== value }))}
       onChange={onChange}
     />
@@ -232,6 +244,7 @@ function DiskFields({
   noPlace,
   unknown,
   refuse,
+  open = always,
   onChange,
   children,
 }: FieldsProps & {
@@ -249,13 +262,19 @@ function DiskFields({
   const block = picked ? partBlock(picked) : null;
   return (
     <>
-      <DiskChoice value={str(value["disk"])} disks={disks} onChange={(disk) => onChange({ disk })} />
+      <DiskChoice
+        value={str(value["disk"])}
+        disks={disks}
+        disabled={!open("disk")}
+        onChange={(disk) => onChange({ disk })}
+      />
       {!place.object && !noPlace && (
         <Choice
           label="stor.mode"
           field="mode"
           hint={part ? "stor.mode.partHint" : "stor.mode.fileHint"}
           value={part ? "part" : "file"}
+          disabled={!open("mode")}
           options={[
             {
               id: "part",
@@ -279,6 +298,7 @@ function DiskFields({
           field="dir"
           hint={place.object ? "stor.dir.object" : "stor.dir.file"}
           value={str(value["dir"])}
+          disabled={!open("dir")}
           source={{ serverId: place.serverId }}
           allowNew
           start={value["disk"] ? `${str(value["disk"])}\\` : ""}
@@ -293,7 +313,7 @@ function DiskFields({
 }
 
 /** Учётная запись NAS. */
-export function NasFields({ value, onChange }: FieldsProps) {
+export function NasFields({ value, open = always, onChange }: FieldsProps) {
   return (
     <>
       <Input
@@ -301,6 +321,7 @@ export function NasFields({ value, onChange }: FieldsProps) {
         field="login"
         hint="stor.nas.loginHint"
         value={value["login"]}
+        disabled={!open("login")}
         onChange={(login) => onChange({ login })}
       />
       <Input
@@ -308,6 +329,7 @@ export function NasFields({ value, onChange }: FieldsProps) {
         field="password"
         type="password"
         value={value["password"]}
+        disabled={!open("password")}
         onChange={(password) => onChange({ password: password || undefined })}
       />
     </>
@@ -320,6 +342,7 @@ export function NasPath({
   value,
   taken,
   hint = "stor.nas.pathHint",
+  open = always,
   onChange,
 }: FieldsProps & { taken: (path: string) => boolean; hint?: "stor.nas.pathHint" | "stor.nas.foundHint" }) {
   const t = useT();
@@ -331,6 +354,7 @@ export function NasPath({
       hint={hint}
       placeholder={"\\\\nas01\\vms"}
       value={str(value["disk"])}
+      disabled={!open("disk")}
       source={{ serverId: place.serverId, nas: { kind: place.kind } }}
       login={{ login: str(value["login"]), password: str(value["password"]) }}
       refuse={(path) => {

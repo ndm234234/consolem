@@ -51,7 +51,7 @@ export function SetupStep({ draft, plan: { fit, choice, schema }, onNext }: Prop
     domainId: camera.domainId ?? null,
     fresh: true,
     streams: [],
-    locked: false,
+    open: () => true,
     // Калибровку скорости рисуют в окне готового детектора
     has: (name) => name !== "speedCalibArea" && fields[name] !== undefined && !fields[name]["x-hidden"],
     label: (name) => text(fields[name]?.["x-label"]) || name,

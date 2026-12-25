@@ -12,7 +12,7 @@ export const num = (v: unknown, byDefault: number) => (typeof v === "number" ? v
 const DAYS2 = 172_800;
 
 /** Трекер не ищет оставленные предметы — поддетектор не сработает. */
-export function UnattendedNote({ settings: { values, has, set, locked } }: { settings: Settings }) {
+export function UnattendedNote({ settings: { values, has, set, open } }: { settings: Settings }) {
   const t = useT();
   if (!has("detectUnattendedObjects") || values["detectUnattendedObjects"] !== false) return null;
   return (
@@ -21,7 +21,7 @@ export function UnattendedNote({ settings: { values, has, set, locked } }: { set
       <div>
         <b>{t("det.sub.unattended")}</b>
         <p className="sub">{t("det.sub.unattendedWhy")}</p>
-        {!locked && (
+        {open("detectUnattendedObjects") && (
           <div className="dw-row">
             <Button
               small
@@ -40,7 +40,7 @@ export function UnattendedNote({ settings: { values, has, set, locked } }: { set
 }
 
 /** Сколько объект должен пробыть, простоять или пролежать. */
-export function TimeRows({ sub: { values, set }, locked }: { sub: Sub; locked: boolean }) {
+export function TimeRows({ sub: { values, set, open } }: { sub: Sub }) {
   const t = useT();
   const kind = values["subdetectorKind"];
   const mode = values["timeMode"] === "lt" || values["timeMode"] === "eq" ? values["timeMode"] : "gt";
@@ -53,7 +53,7 @@ export function TimeRows({ sub: { values, set }, locked }: { sub: Sub; locked: b
       unit={t("det.sec")}
       min={min}
       max={DAYS2}
-      disabled={locked}
+      disabled={!open("timeSec")}
       value={num(values["timeSec"], min)}
       onChange={(v) => set("timeSec", v)}
     />
@@ -67,7 +67,7 @@ export function TimeRows({ sub: { values, set }, locked }: { sub: Sub; locked: b
             label={t("det.sub.dwell")}
             value={mode}
             options={modes}
-            disabled={locked}
+            disabled={!open("timeMode")}
             onChange={(v) => set("timeMode", v)}
           />
           {time(t("det.time"), 0, t(mode === "gt" ? "det.sub.dwellLonger" : "det.sub.dwellOut"))}
@@ -80,7 +80,7 @@ export function TimeRows({ sub: { values, set }, locked }: { sub: Sub; locked: b
             label={t("det.sub.a2a")}
             value={mode}
             options={modes.slice(0, 2)}
-            disabled={locked}
+            disabled={!open("timeMode")}
             onChange={(v) => set("timeMode", v)}
           />
           {time(t("det.time"), 0, t("det.sub.a2aHelp"))}
@@ -96,7 +96,7 @@ export function TimeRows({ sub: { values, set }, locked }: { sub: Sub; locked: b
             help={t(`det.sub.lostHelp.${lost}`)}
             value={lost}
             options={(["left", "taken", "any"] as const).map((x) => [x, t(`det.sub.lost.${x}`)] as const)}
-            disabled={locked}
+            disabled={!open("lostObjectType")}
             onChange={(v) => set("lostObjectType", v)}
           />
           {time(t(lost === "taken" ? "det.sub.takenTime" : "det.sub.leftTime"), 1)}
@@ -108,7 +108,7 @@ export function TimeRows({ sub: { values, set }, locked }: { sub: Sub; locked: b
 }
 
 /** Размер объекта: как у детектора или свой. */
-export function SubSize({ sub: { values, set }, settings, onSize }: Pick<Props, "sub" | "settings" | "onSize">) {
+export function SubSize({ sub: { values, set, open }, settings, onSize }: Pick<Props, "sub" | "settings" | "onSize">) {
   const t = useT();
   const own = values["objectSize"] !== undefined && values["objectSize"] !== null;
   const limited = SIZED.includes(settings.family) && settings.has("objectSize");
@@ -120,7 +120,7 @@ export function SubSize({ sub: { values, set }, settings, onSize }: Pick<Props, 
       ["det", t("det.sub.sizeDet")],
       ["own", t("det.sub.sizeOwn")],
     ],
-    disabled: settings.locked,
+    disabled: !open("objectSize"),
     onChange: (v: string) => set("objectSize", v === "own" ? parent : undefined),
   } as const;
   if (own)
@@ -128,7 +128,7 @@ export function SubSize({ sub: { values, set }, settings, onSize }: Pick<Props, 
       <SegRow {...seg} help={t(limited ? "det.sub.sizeOwnOfDet" : "det.sub.sizeOwnHelp")}>
         <SizeRows
           size={sizeOf(values["objectSize"])}
-          disabled={settings.locked}
+          disabled={!open("objectSize")}
           onChange={(size) => set("objectSize", size)}
         />
       </SegRow>
@@ -162,7 +162,7 @@ function ParentSize({ size }: { size: Size }) {
   });
 }
 
-export function More({ sub: { values, set }, locked }: { sub: Sub; locked: boolean }) {
+export function More({ sub: { values, set, open } }: { sub: Sub }) {
   const t = useT();
   const speed = { min: 0, max: 500, ...(values["speed"] as object | undefined) };
   const offset = { x: 15, y: 10, ...(values["offset"] as object | undefined) };
@@ -173,7 +173,7 @@ export function More({ sub: { values, set }, locked }: { sub: Sub; locked: boole
       label={t("det.sub.offsetAxis", { axis: axis.toUpperCase() })}
       min={1}
       max={40}
-      disabled={locked}
+      disabled={!open("offset")}
       value={offset[axis]}
       onChange={(n) => set("offset", { ...offset, [axis]: n })}
     />
@@ -190,7 +190,7 @@ export function More({ sub: { values, set }, locked }: { sub: Sub; locked: boole
               label={t("det.sub.speedMin")}
               min={0}
               max={500}
-              disabled={locked}
+              disabled={!open("speed")}
               value={speed.min}
               onChange={(n = 0) => set("speed", { min: n, max: Math.max(n, speed.max) })}
             />
@@ -199,7 +199,7 @@ export function More({ sub: { values, set }, locked }: { sub: Sub; locked: boole
               label={t("det.sub.speedMax")}
               min={0}
               max={500}
-              disabled={locked}
+              disabled={!open("speed")}
               value={speed.max}
               onChange={(n = 500) => set("speed", { min: Math.min(n, speed.min), max: n })}
             />
@@ -220,7 +220,7 @@ export function More({ sub: { values, set }, locked }: { sub: Sub; locked: boole
           apart
           label={t("det.sub.group")}
           on={!!saved}
-          disabled={locked}
+          disabled={!open("group")}
           onChange={(v) => set("group", v ? group : undefined)}
         />
         {saved && (
@@ -229,7 +229,7 @@ export function More({ sub: { values, set }, locked }: { sub: Sub; locked: boole
               label={t("det.sub.groupCount")}
               min={1}
               max={100}
-              disabled={locked}
+              disabled={!open("group")}
               value={group.count}
               onChange={(n) => set("group", { ...group, count: n })}
             />
@@ -239,7 +239,7 @@ export function More({ sub: { values, set }, locked }: { sub: Sub; locked: boole
               unit={t("det.sec")}
               min={0}
               max={86_400}
-              disabled={locked}
+              disabled={!open("group")}
               value={group.waitSec}
               onChange={(n) => set("group", { ...group, waitSec: n })}
             />

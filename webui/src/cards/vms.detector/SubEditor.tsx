@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { useT } from "../../core/i18n/I18n";
+import { useSystem } from "../../core/kinds/SystemProvider";
 import { type Settings } from "../../form/detectors/family";
 import { ClassChips, Help } from "../../form/detectors/rows";
 import { hasExclusions, type Sub, type SubRules } from "../../form/detectors/shapes";
@@ -27,7 +28,7 @@ export function SubEditor({ sub, settings, schema, frame, rules, onSize }: Props
   const t = useT();
   const id = useId();
   const { values, set } = sub;
-  const { locked } = settings;
+  const { can } = useSystem();
   const kind = values["subdetectorKind"];
   const extra = hasExclusions(kind, rules);
   const cap = capOf(settings.values["trackedObjectsMax"]);
@@ -41,12 +42,12 @@ export function SubEditor({ sub, settings, schema, frame, rules, onSize }: Props
           type="text"
           className="dw-txt"
           value={sub.name}
-          disabled={locked}
+          disabled={!sub.canName}
           onChange={(e) => sub.rename(e.target.value)}
         />
       </div>
-      {isLine(kind) && <LineParts sub={sub} schema={schema} locked={locked} />}
-      <SubAreas sub={sub} frame={frame} rules={rules} locked={locked} />
+      {isLine(kind) && <LineParts sub={sub} schema={schema} />}
+      <SubAreas sub={sub} frame={frame} rules={rules} />
       {(!isLine(kind) || extra) && (
         <Help>
           {t(
@@ -62,20 +63,20 @@ export function SubEditor({ sub, settings, schema, frame, rules, onSize }: Props
           )}
         </Help>
       )}
-      {kind === "a2a" && schema.properties?.["direction"] && <A2aDirection sub={sub} locked={locked} />}
-      <TimeRows sub={sub} locked={locked} />
-      {kind === "multi" && <MultiParts sub={sub} schema={schema} cap={cap} locked={locked} />}
+      {kind === "a2a" && schema.properties?.["direction"] && <A2aDirection sub={sub} />}
+      <TimeRows sub={sub} />
+      {kind === "multi" && <MultiParts sub={sub} schema={schema} cap={cap} />}
       {kind !== "mask" && (
         <>
           <div className="dw-f">
             <label>{t("det.classes")}</label>
-            <ClassChips value={values["classes"]} disabled={locked} onChange={(v) => set("classes", v)} />
+            <ClassChips value={values["classes"]} disabled={!sub.open("classes")} onChange={(v) => set("classes", v)} />
           </div>
           {schema.properties?.["objectSize"] && <SubSize sub={sub} settings={settings} onSize={onSize} />}
-          <More sub={sub} locked={locked} />
+          <More sub={sub} />
         </>
       )}
-      {!locked && (
+      {can("patchUnit") && (
         <div className="dw-row">
           <Button small onClick={sub.remove}>
             <Icon name="trash" />

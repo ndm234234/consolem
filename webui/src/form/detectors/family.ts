@@ -52,7 +52,8 @@ export interface Settings {
   fresh?: boolean;
   /** Потоки камеры: код и имя */
   streams: readonly { id: string; name: string }[];
-  locked: boolean;
+  /** Это поле можно менять: сервер закрывает и по одному (Unit.writable) */
+  open: (name: string) => boolean;
   /** Поле есть у этого детектора */
   has: (name: string) => boolean;
   /** Подпись поля */
@@ -60,6 +61,12 @@ export interface Settings {
   /** byDefault — что действует, пока поля нет: такое значение не задаём */
   set: (name: string, value: unknown, byDefault?: unknown) => void;
 }
+
+/** Хоть одно из полей, которые есть у детектора, закрыто: одно действие меняет их вместе. */
+export const isShut = ({ has, open }: Pick<Settings, "has" | "open">, ...names: readonly string[]) =>
+  names.some((name) => has(name) && !open(name));
+/** Фигуры на кадре правят. Одно рисование меняет и зону, и исключения, поэтому закрытое поле закрывает его целиком. */
+export const canDraw = (settings: Settings) => !isShut(settings, "zone", "extraZones", "zoneTo", "speedCalibArea");
 
 /** Встроенный детектор камеры: свойство detectorOptions. */
 export interface DetectorOption {

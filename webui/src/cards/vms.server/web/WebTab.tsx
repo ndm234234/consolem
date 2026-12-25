@@ -28,7 +28,7 @@ export function WebTab({ unit }: { unit: Unit }) {
 function Check({ unit, name, off = false }: { unit: Unit; name: "enabled" | "recompress" | "cors"; off?: boolean }) {
   const t = useT();
   const { web } = useWebText(unit);
-  const locked = useLocked();
+  const locked = useLocked(unit, "webServer");
   return (
     <label className="web-cb">
       <input

@@ -83,7 +83,7 @@ export function PpeNets({ kind, unit, camera }: { kind: Kind; unit: Unit; camera
         className="nn-sel"
         aria-label={label}
         value={file}
-        disabled={kind.locked}
+        disabled={!kind.open("ppeNets")}
         onChange={(e) => onPick(e.target.value)}
       >
         <option value="">{t(empty === "std" ? "det.nn.std" : "det.nn.pick")}</option>
@@ -94,7 +94,7 @@ export function PpeNets({ kind, unit, camera }: { kind: Kind; unit: Unit; camera
         ))}
         {file && !modelOf(file) && <option value={file}>{file}</option>}
       </select>
-      {!kind.locked && (
+      {kind.open("ppeNets") && (
         <BrowseButton mode="file" source={{ serverId: server }} start={file} type={FILES} onPick={onPick} />
       )}
     </div>
@@ -124,11 +124,11 @@ export function PpeNets({ kind, unit, camera }: { kind: Kind; unit: Unit; camera
               <SwitchRow
                 label={t("det.k.ppe.invert")}
                 on={slot.invert === true}
-                disabled={kind.locked}
+                disabled={!kind.open("ppeNets")}
                 onChange={(on) => setSlots(slots.map((s, j) => (j === i ? { ...s, invert: on } : s)))}
               />
             )}
-            <Button small disabled={kind.locked} onClick={() => setSlots(slots.filter((_, j) => j !== i))}>
+            <Button small disabled={!kind.open("ppeNets")} onClick={() => setSlots(slots.filter((_, j) => j !== i))}>
               <Icon name="trash" size={14} />
               {t("det.k.ppe.remove")}
             </Button>
@@ -138,7 +138,7 @@ export function PpeNets({ kind, unit, camera }: { kind: Kind; unit: Unit; camera
       <div className="dw-f">
         {slots.length < MAX ? (
           <>
-            <Button small disabled={kind.locked} onClick={() => setSlots([...slots, { file: "" }])}>
+            <Button small disabled={!kind.open("ppeNets")} onClick={() => setSlots([...slots, { file: "" }])}>
               <Icon name="plus" size={14} />
               {t("det.k.ppe.add")}
             </Button>
@@ -161,7 +161,7 @@ export function PpeNets({ kind, unit, camera }: { kind: Kind; unit: Unit; camera
           <select
             id={`${ids}proc`}
             value={processor}
-            disabled={kind.locked}
+            disabled={!kind.open("ppeNets")}
             onChange={(e) => put({ processor: e.target.value })}
           >
             {PROCESSORS.map((x) => (

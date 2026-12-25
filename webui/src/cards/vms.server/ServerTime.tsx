@@ -19,7 +19,7 @@ export function ServerTime({ unit }: { unit: Unit }) {
   const { kinds } = useSystem();
   const go = useNav((s) => s.go);
   const { zones, error } = useTimezones(unit);
-  const locked = useLocked();
+  const locked = useLocked(unit, ZONE);
   const root = asFields(kinds.get(unit.kind)?.schema);
   const schema = root.properties?.[ZONE];
   const zone = unit.properties[ZONE];

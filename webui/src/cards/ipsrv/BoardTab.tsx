@@ -6,6 +6,7 @@ import { shown, valueAt, type Path } from "../../core/draft/draft";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
+import { isWritable } from "../../core/kinds/abilities";
 import { useKeptQuery } from "../../core/kept";
 import { EditSections, type EditSection } from "../../form/EditSections";
 import { Switch } from "../../form/Field";
@@ -42,10 +43,16 @@ export function BoardTab({ unit, schema, parts }: TabProps) {
         <div className={editing ? undefined : "cs-ro"}>
           {plain.map(([name, p]) =>
             p.type === "boolean" ? (
-              <ReportSwitch key={name} unit={unit} path={["properties", name]} schema={p} locked={!editing} />
+              <ReportSwitch
+                key={name}
+                unit={unit}
+                path={["properties", name]}
+                schema={p}
+                locked={!editing || !isWritable(unit, name)}
+              />
             ) : (
               <div className="g g-form" key={name}>
-                <Poll unit={unit} path={["properties", name]} schema={p} locked={!editing} />
+                <Poll unit={unit} path={["properties", name]} schema={p} locked={!editing || !isWritable(unit, name)} />
               </div>
             ),
           )}

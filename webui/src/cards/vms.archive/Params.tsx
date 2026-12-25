@@ -58,13 +58,21 @@ export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[]
         {facts.failover && <FailoverNote />}
         <Closed on={facts.failover}>
           <div className="g" style={{ marginBlockStart: 10 }}>
-            <Input label="card.name" field="name" value={edits.name} onChange={edits.rename} focus={nameFocus} />
+            <Input
+              label="card.name"
+              field="name"
+              value={edits.name}
+              disabled={!edits.canName}
+              onChange={edits.rename}
+              focus={nameFocus}
+            />
             <Input
               label="arc.days"
               field="retentionDays"
               hint="rec.retentionHint"
               type="number"
               value={edits.get("retentionDays")}
+              disabled={!edits.can("retentionDays")}
               onChange={(v) => {
                 // Пустое поле и число меньше нуля — не «без ограничения»
                 const days = Math.round(Number(v));
@@ -79,6 +87,7 @@ export function Params({ unit, volumes }: { unit: Unit; volumes: readonly Unit[]
                 field="recordMode"
                 hint={mode ? undefined : "arc.mode.autoHint"}
                 value={typeof mode === "string" ? mode : ""}
+                disabled={!edits.can("recordMode")}
                 options={modes}
                 onChange={(v) => edits.set("recordMode", v || undefined)}
               />

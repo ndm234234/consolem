@@ -4,7 +4,7 @@ import type { Planned } from "../ops/queue";
 import type { Present } from "../units/present";
 import { unitKey } from "../units/queries";
 import { renewBlocks } from "./blocks";
-import { same, samePatch, valueAt, type Path } from "./draft";
+import { sameAt, samePatch, valueAt, type Path } from "./draft";
 import { addSteps, drafts, dropPaths, editUnit, keepMine, replaceStep, type DraftStep } from "./drafts";
 import { workedIn } from "./working";
 
@@ -55,7 +55,7 @@ function putEdits({ edits, follows }: Extract<Planned, { base: Unit }>, unit: Un
     // Правят поле внутри этого или то, внутри которого оно лежит: вместе обе правки в план не лягут
     if (own && own.path.length !== path.length) isWhole = false;
     if (!own) workedIn(block ?? null, () => editUnit(unit, path, value, follows));
-    else if (!isSecret && same(own.value, valueAt(unit, own.path))) dropPaths(uid, [own.path]);
+    else if (!isSecret && sameAt(own.path, own.value, valueAt(unit, own.path))) dropPaths(uid, [own.path]);
     // Новая правка была против значения, которого после возврата нет
     else keepMine(uid, own.path, valueAt(unit, own.path));
   }

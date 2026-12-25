@@ -3,6 +3,7 @@ import { listUnitPosRaw } from "../../core/api/gen/contract";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { shown } from "../../core/draft/draft";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
+import { canEditField } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import type { FieldSchema } from "../../form/schema";
 import { asOverlays } from "./area";
@@ -10,6 +11,7 @@ import { asStrings, asWords, type ReceiptRules } from "./receiptText";
 
 /** Настройки кассы: черновик поверх сервера, нет значения — умолчание схемы. */
 export function usePos(unit: Unit, schema: FieldSchema) {
+  const system = useSystem();
   const draft = useDrafts((s) => s.drafts[unit.uid]);
   const own = (name: string) => shown(unit, draft, ["properties", name]);
   const value = (name: string) => own(name) ?? schema.properties?.[name]?.default;
@@ -34,6 +36,8 @@ export function usePos(unit: Unit, schema: FieldSchema) {
     own,
     value,
     set,
+    /** Поле можно менять */
+    open: (name: string) => canEditField(system, unit, name),
     rules,
     font: typeof font === "string" ? font : "",
     words: asWords(value("words")),

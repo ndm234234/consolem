@@ -13,7 +13,7 @@ export const hasSensitivity = ({ family, option, has }: Settings) =>
 /** Условия срабатывания. */
 export function Conditions({ settings }: { settings: Settings }) {
   const t = useT();
-  const { family, values, has, set, locked, option, label } = settings;
+  const { family, values, has, set, open, option, label } = settings;
   const rows = [];
   const number = (
     name: string,
@@ -33,7 +33,7 @@ export function Conditions({ settings }: { settings: Settings }) {
         min={min}
         max={max}
         step={name === "analysisFps" ? 0.1 : 1}
-        disabled={locked}
+        disabled={!open(name)}
         value={num(values[name], byDefault)}
         onChange={(v) => set(name, v, byDefault)}
       />
@@ -55,7 +55,7 @@ export function Conditions({ settings }: { settings: Settings }) {
           help={t("det.sens.help")}
           min={min}
           max={max}
-          disabled={locked}
+          disabled={!open("sensitivity")}
           value={num(values["sensitivity"], Math.floor((min + max) / 2))}
           onChange={(v) => set("sensitivity", v)}
         />
@@ -71,7 +71,7 @@ export function Conditions({ settings }: { settings: Settings }) {
         unit=" %"
         min={10}
         max={99}
-        disabled={locked}
+        disabled={!open("confidence")}
         value={num(values["confidence"], 60)}
         onChange={(v) => set("confidence", v, 60)}
       />,
@@ -83,7 +83,7 @@ export function Conditions({ settings }: { settings: Settings }) {
         key="dir"
         value={values["direction"]}
         line={polylineOf(values["zone"])}
-        disabled={locked}
+        disabled={!open("direction")}
         onChange={(v) => set("direction", v, "both")}
       />,
     );
@@ -135,7 +135,7 @@ export function Direction({ value, help, line, disabled, onChange }: DirectionPr
   );
 }
 
-function PlateWidth({ settings: { values, set, locked, label } }: { settings: Settings }) {
+function PlateWidth({ settings: { values, set, open, label } }: { settings: Settings }) {
   const t = useT();
   const { min = 0, max = 1 } = (values["plateWidth"] ?? {}) as { min?: number; max?: number };
   const input = (part: "min" | "max", value: number) => (
@@ -146,7 +146,7 @@ function PlateWidth({ settings: { values, set, locked, label } }: { settings: Se
       step={0.5}
       aria-label={t(`det.size.${part}`)}
       value={value * 100}
-      disabled={locked}
+      disabled={!open("plateWidth")}
       onChange={(e) => {
         const n = Number(e.target.value) / 100;
         // Обе части: правка заменяет поле целиком
@@ -170,7 +170,7 @@ function PlateWidth({ settings: { values, set, locked, label } }: { settings: Se
 }
 
 /** Счёт людей в помещении (счётчик посетителей). */
-export function IndoorCount({ settings: { values, has, set, locked, label } }: { settings: Settings }) {
+export function IndoorCount({ settings: { values, has, set, open, label } }: { settings: Settings }) {
   const t = useT();
   if (!has("indoorCount")) return null;
   const on = values["indoorCount"] === true;
@@ -180,7 +180,7 @@ export function IndoorCount({ settings: { values, has, set, locked, label } }: {
         label={label("indoorCount")}
         help={t("det.indoor.help")}
         on={on}
-        disabled={locked}
+        disabled={!open("indoorCount")}
         onChange={(v) => set("indoorCount", v, false)}
       />
       {on &&
@@ -194,7 +194,7 @@ export function IndoorCount({ settings: { values, has, set, locked, label } }: {
               unit={t("det.people")}
               min={0}
               max={100_000}
-              disabled={locked}
+              disabled={!open(name)}
               value={num(values[name], byDefault)}
               onChange={(v) => set(name, v, byDefault)}
             />

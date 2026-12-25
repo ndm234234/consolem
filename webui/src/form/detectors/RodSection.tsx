@@ -9,7 +9,8 @@ import type { Marks } from "./useMarks";
 /** Калибровка перспективы: рейки трекера. */
 export function RodSection({ settings, marks }: { settings: Settings; marks: Marks }) {
   const t = useT();
-  const { values, has, set, locked } = settings;
+  const { values, has, set, open } = settings;
+  const locked = !open("levelingRods");
   if (!hasRods(settings)) return null;
   const rods = rodsOf(values);
   const byRods = values["objectCalibration"] === true;
@@ -28,7 +29,7 @@ export function RodSection({ settings, marks }: { settings: Settings; marks: Mar
           label={t("det.rod.use")}
           help={t("det.rod.useHelp")}
           on={byRods}
-          disabled={locked}
+          disabled={!open("objectCalibration")}
           onChange={(on) => set("objectCalibration", on, false)}
         />
       )}

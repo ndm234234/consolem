@@ -16,11 +16,14 @@ import { uuid } from "../../../core/uuid";
 interface Props {
   recording: Recording;
   row: Row;
+  /** Свойство камеры, которое держит поле строки */
+  field: (name: string) => string;
   edit: boolean;
+  open: (name: string) => boolean;
   onChange: (change: Parameters<typeof changeRow>[2]) => void;
 }
 /** Строка «Репликация»: откуда и когда забирать записи. */
-export function ReplicaSource({ recording, row, edit, onChange }: Props) {
+export function ReplicaSource({ recording, row, field, edit, open, onChange }: Props) {
   const t = useT();
   const { can, kinds } = useSystem();
   const [pulling, setPulling] = useState(false);
@@ -36,11 +39,11 @@ export function ReplicaSource({ recording, row, edit, onChange }: Props) {
     can("runUnitAction") && kinds.get(target?.kind ?? "")?.actions?.some((a) => a.id === "replicateFrom") === true;
   return (
     <>
-      <Labelled className="ca-src" label={t("rec.from")}>
+      <Labelled className="ca-src" label={t("rec.from")} field={field("replicaFrom")}>
         {(id) => (
           <select
             id={id}
-            disabled={!edit}
+            disabled={!open("replicaFrom")}
             value={source}
             onChange={(e) => onChange({ replicaFrom: e.target.value || undefined })}
           >
@@ -57,11 +60,11 @@ export function ReplicaSource({ recording, row, edit, onChange }: Props) {
         <div className="bk-hint">{t("rec.when.edge")}</div>
       ) : (
         <>
-          <Labelled className="ca-src" label={t("rec.when")}>
+          <Labelled className="ca-src" label={t("rec.when")} field={field("replicaOnDemand")}>
             {(id) => (
               <select
                 id={id}
-                disabled={!edit}
+                disabled={!open("replicaOnDemand")}
                 value={row.replicaOnDemand ? "demand" : "always"}
                 onChange={(e) => onChange({ replicaOnDemand: e.target.value === "demand" })}
               >

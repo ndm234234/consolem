@@ -108,7 +108,8 @@ export function useKind(unit: Unit, schema: FieldSchema, settings: Settings) {
     byDefault,
     set,
     shown: (name: string) => isShown(key, name, get),
-    locked: settings.locked,
+    /** Поле можно менять: вложенное — вместе со своим свойством */
+    open: (path: string) => settings.open(path.split(".")[0] ?? ""),
   };
 }
 export type Kind = ReturnType<typeof useKind>;

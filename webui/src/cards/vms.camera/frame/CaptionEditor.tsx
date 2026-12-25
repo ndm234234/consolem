@@ -4,6 +4,7 @@ import { same, shown } from "../../../core/draft/draft";
 import { editUnit, useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
 import type { MessageKey } from "../../../core/i18n/languages";
+import { canEditField } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import type { FieldSchema } from "../../../form/schema";
 import { Button } from "../../../ui/Button";
@@ -28,7 +29,7 @@ type Busy = { what: "add" } | { what: "type" } | { what: "drag"; from: Point; wa
 export function CaptionEditor({ unit, schema, player }: { unit: Unit; schema: FieldSchema; player: Player }) {
   const t = useT();
   const { video, caption, take } = useFrameVideo(player, unit);
-  const { can } = useSystem();
+  const system = useSystem();
   const value = useDrafts((s) => shown(unit, s.drafts[unit.uid], PATH));
   const [chosen, setChosen] = useState<number | null>(null);
   const [view, setView] = useState(false);
@@ -39,7 +40,7 @@ export function CaptionEditor({ unit, schema, player }: { unit: Unit; schema: Fi
   const max = field.maxItems ?? 100;
   const list = captionsOf(value);
   const looks = list.map((c) => look(c, fields));
-  const canEdit = can("patchUnit") && !field.readOnly;
+  const canEdit = canEditField(system, unit, "overlayTexts") && !field.readOnly;
   const at = chosen === null ? undefined : looks[chosen];
 
   const save = (next: Caption[]) =>

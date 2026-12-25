@@ -12,12 +12,23 @@ interface InputProps {
   type?: "text" | "password" | "number";
   placeholder?: string;
   value: unknown;
+  disabled?: boolean;
   onChange: (value: string) => void;
   /** Поле, в которое ставят фокус снаружи (текстовое) */
   focus?: ReturnType<typeof useFocusable>;
 }
 /** Подпись, поле и пояснение под ним. */
-export function Input({ label, field, hint, type = "text", placeholder, value, onChange, focus }: InputProps) {
+export function Input({
+  label,
+  field,
+  hint,
+  type = "text",
+  placeholder,
+  value,
+  disabled = false,
+  onChange,
+  focus,
+}: InputProps) {
   const t = useT();
   const id = useId();
   const shown = typeof value === "string" || typeof value === "number" ? value : "";
@@ -25,7 +36,14 @@ export function Input({ label, field, hint, type = "text", placeholder, value, o
     <div data-field={field}>
       <label htmlFor={id}>{t(label)}</label>
       {type === "number" ? (
-        <NumberDone id={id} placeholder={placeholder} autoComplete="off" value={shown} onDone={onChange} />
+        <NumberDone
+          id={id}
+          placeholder={placeholder}
+          autoComplete="off"
+          value={shown}
+          disabled={disabled}
+          onDone={onChange}
+        />
       ) : (
         <input
           {...focus}
@@ -34,6 +52,7 @@ export function Input({ label, field, hint, type = "text", placeholder, value, o
           placeholder={placeholder}
           autoComplete={type === "password" ? "new-password" : "off"}
           value={shown}
+          disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
         />
       )}

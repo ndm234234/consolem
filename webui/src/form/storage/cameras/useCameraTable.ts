@@ -93,7 +93,8 @@ export function useCameraTable(place: Unit, targets: readonly string[], q: strin
     // Архив убрали из строк — выбор «Архив тревог» на нём снимается в том же черновике
     const alarm = alarmAfter(unit, props, before, rows);
     if (alarm) editUnit(unit, ["properties", ALARM], alarm.value);
-    if (serverId !== null && !serverOf(unit) && rows.length > 0) editUnit(unit, ["properties", "serverId"], serverId);
+    if (serverId !== null && !serverOf(unit) && rows.length > 0 && isWritable(unit, "serverId"))
+      editUnit(unit, ["properties", "serverId"], serverId);
   };
   return {
     /** Страница таблицы: хранилище или сервер */

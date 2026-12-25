@@ -17,6 +17,7 @@ import { VolumeFields } from "../../form/storage/VolumeFields";
 import { volumeName } from "../../form/storage/volume";
 import { KeyNeeded } from "../../form/storage/KeyFields";
 import { Tiles } from "../../ui/Tiles";
+import { asFields } from "../../form/schema";
 import { VolumeActions } from "./VolumeActions";
 import { ShrinkNote } from "./ShrinkNote";
 import { Card } from "../../ui/Card";
@@ -35,6 +36,12 @@ function Volume({ unit, archive }: { unit: Unit; archive: Unit }) {
   const draft = useDrafts((s) => s.drafts[unit.uid]);
   const edits = useEdits(unit);
   const place = placeOf(system, archive);
+  // Диск и вид места меняют вместе с собой папку, файл и размер (changeVolume)
+  const schema = asFields(system.kinds.get(unit.kind)?.schema).properties ?? {};
+  const open = (name: string) =>
+    (name === "disk" || name === "mode" ? [name, "dir", "file", "sizeBytes"] : [name]).every(
+      (x) => (x !== name && !schema[x]) || edits.can(x),
+    );
   const { volumes } = useStorages(place.domainId);
   const count = volumes.filter((v) => v.parentId === archive.uid).length;
   const records = words.records(unit.properties);
@@ -67,12 +74,13 @@ function Volume({ unit, archive }: { unit: Unit; archive: Unit }) {
           place={place}
           value={draftValues(unit, draft)}
           self={unit}
+          open={open}
           onChange={(change) => {
             // Имя тома — его место, как в старой: новое место — новое имя; в плане оно первым — «Имя, Объём»
             // Шифрование места не меняет — не меняет и имени
             const moves = Object.keys(change).some((key) => key !== "encrypted" && key !== "encryptionKey");
             const name = volumeName(place, { ...draftValues(unit, draft), ...change });
-            if (moves && name !== edits.name) edits.rename(name);
+            if (moves && edits.canName && name !== edits.name) edits.rename(name);
             for (const [key, value] of Object.entries(change)) edits.set(key, value);
           }}
         />

@@ -146,7 +146,10 @@ export function useOrder({ order, tabName, reference, onChange, onDone }: Option
     rejected?.order === order ? [rejected.problem] : order.cameras.length ? (check?.errors ?? []) : [];
   // О числе консоль говорит сразу и точнее сервера: он назвал бы то же поле ещё раз
   const numbers = numberProblems(order, reference, feature);
-  const errors = [...numbers, ...answered.filter((e) => !numbers.some((n) => n.field === e.field))];
+  // Сервер, который поля не назвал, говорит о том же числе — только «запрос с ошибкой»
+  const isSaid = (e: Problem) =>
+    numbers.some((n) => n.field === e.field) || (numbers.length > 0 && !e.field && e.code === "VALIDATION_FAILED");
+  const errors = [...numbers, ...answered.filter((e) => !isSaid(e))];
   const noName = order.name?.trim() === "";
   return {
     order,

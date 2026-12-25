@@ -29,12 +29,12 @@ const MAP = path.join(webui, "e2e/map.json");
 const DIST = path.join(webui, "dist/e2e");
 
 // Обходят почти весь код, но проверяют только общие признаки: нет «утверждающего» теста сверх них — ещё основные сценарии
-const BROAD = /^e2e\/react\/(walk|learn|undeclared|crawl-diffs[^/]*)\.spec\.ts(:|$)/;
+const BROAD = /^e2e\/react\/(walk|learn|undeclared|writable|crawl-diffs[^/]*)\.spec\.ts(:|$)/;
 
 /** Обходы всей консоли — до половины времени проверки: локально они идут, только когда файл больше ничем не проверен.
  * Обходы видов (docs/tests-reorg.md, 10.6): переименование и включение каждого (Ц-3), поля каждой карточки (Ц-4), каждое действие правила, поле «Опций» и заказа экспорта, поля детектора и камеры (Ц-6) — тоже */
 const LONG =
-  /^e2e\/(react\/(walk|learn|undeclared)|goals\/(rename-enable|fields|detector-fields|camera-params|create-delete|rule-actions|options|export-order))\.spec\.ts(:|$)/;
+  /^e2e\/(react\/(walk|learn|undeclared|writable)|goals\/(rename-enable|fields|detector-fields|camera-params|create-delete|rule-actions|options|export-order))\.spec\.ts(:|$)/;
 
 /** Основные сценарии: по одному-двум файлам на раздел консоли, около минуты. Обходы (LONG) — в CI и при переносе. */
 export const MAIN = [

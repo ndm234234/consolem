@@ -11,6 +11,9 @@ export const isOf = ({ kinds }: Can, kind: string, profile: string) =>
 /** Поле этого объекта правится: сервер может разрешить меньше, чем схема вида (Unit.writable, Unit.denied). */
 export const isWritable = (unit: Pick<Unit, "writable" | "denied">, name: string) =>
   !deniesField(unit, name) && (unit.writable?.includes(name) ?? true);
+/** Свойство этого объекта можно править: запись есть и сервер его не закрыл. */
+export const canEditField = (system: Pick<System, "can">, unit: Pick<Unit, "writable" | "denied">, name: string) =>
+  system.can("patchUnit") && isWritable(unit, name);
 /** Имя этого объекта меняется. */
 export function canRename(system: Can, unit: Pick<Unit, "kind" | "writable" | "denied">): boolean {
   const { kind, writable } = unit;

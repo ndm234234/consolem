@@ -2,13 +2,15 @@ import { useState } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { shown } from "../../core/draft/draft";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
+import { canEditField } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import type { FieldSchema } from "../../form/schema";
 import { bindingPath, catalogOf, functionsOf, ownClash, padOf, type Bindings, type Clash } from "./bindings";
 
 /** Назначения пульта: черновик, выбор кнопки и показ её действий. */
 export function usePad(unit: Unit, schema: FieldSchema) {
-  const { kinds, can } = useSystem();
+  const system = useSystem();
+  const { kinds } = system;
   const catalog = catalogOf(kinds.get(unit.kind));
   const pad = padOf(schema);
   const draft = useDrafts((s) => s.drafts[unit.uid]);
@@ -60,7 +62,7 @@ export function usePad(unit: Unit, schema: FieldSchema) {
     now,
     picking,
     pressed,
-    canEdit: can("patchUnit") && !pad.fixed,
+    canEdit: canEditField(system, unit, "bindings") && !pad.fixed,
     /** Значение на сервере другое */
     isDirty: (id: string) => draft?.edits.some((e) => e.path[1] === "bindings" && e.path[2] === id) === true,
     changed: catalog.filter(({ id }) => pad.byDefault[id] !== now[id]),

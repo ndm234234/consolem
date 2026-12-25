@@ -5,6 +5,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { denialOf } from "../../core/kinds/rights";
 import { meQuery } from "../../core/kinds/queries";
+import { canEditField } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { findUnits } from "../../core/units/lists";
 import { LiveVideo } from "../../form/frame/LiveVideo";
@@ -28,7 +29,8 @@ const CAMERAS = 51;
 export function WatermarkWindow({ onClose }: { onClose: () => void }) {
   const t = useT();
   const text = useText();
-  const { can } = useSystem();
+  const system = useSystem();
+  const { can } = system;
   const setting = SETTINGS.find((s) => s.id === "sec.watermark");
   const drafted = useDrafted();
   const domains = useShownDomains();
@@ -70,7 +72,9 @@ export function WatermarkWindow({ onClose }: { onClose: () => void }) {
     if (video instanceof HTMLVideoElement && video.videoWidth) setNative(video.videoWidth);
   };
 
-  const closed = !can("patchUnit") || (!!target && !!denialOf(target, "edit"));
+  const property = setting?.property?.[0] ?? "";
+  const closed =
+    !can("patchUnit") || (!!target && (!canEditField(system, target, property) || !!denialOf(target, "edit")));
   const same_ = same(current, view);
   const off = closed ? t("wm.noRights") : same_ ? t("wm.nothing") : undefined;
   const choose = () => {

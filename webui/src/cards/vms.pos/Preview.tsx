@@ -18,7 +18,7 @@ const SIDES = ["x", "y", "w", "h"] as const;
 export function Preview({ pos, lines }: { pos: Pos; lines: readonly string[] }) {
   const t = useT();
   const id = useId();
-  const { overlays, set, unit } = pos;
+  const { overlays, set, open, unit } = pos;
   const field = pos.schema.properties?.["overlays"];
   const [picked, setPicked] = useState<string | null>(null);
   const names = useNames(overlays.map((o) => o.cameraId));
@@ -38,9 +38,13 @@ export function Preview({ pos, lines }: { pos: Pos; lines: readonly string[] }) 
     );
   return (
     <Card title={t("pos.preview")}>
-      <div className="pos-cams">
-        {overlays.map(({ cameraId }) => (
-          <span key={cameraId} className={cameraId === now?.cameraId ? "pos-cam on" : "pos-cam"}>
+      <div className="pos-cams" data-field="overlays">
+        {overlays.map(({ cameraId }, i) => (
+          <span
+            key={cameraId}
+            data-field={`overlays.${i}`}
+            className={cameraId === now?.cameraId ? "pos-cam on" : "pos-cam"}
+          >
             <button
               type="button"
               className="pos-cam-b"
@@ -57,6 +61,7 @@ export function Preview({ pos, lines }: { pos: Pos; lines: readonly string[] }) 
             <button
               type="button"
               className="pos-cam-x"
+              disabled={!open("overlays")}
               aria-label={t("pos.dropCamera")}
               title={t("pos.dropCamera")}
               onClick={() =>
@@ -70,7 +75,7 @@ export function Preview({ pos, lines }: { pos: Pos; lines: readonly string[] }) 
             </button>
           </span>
         ))}
-        {overlays.length < (field?.maxItems ?? 16) && (
+        {open("overlays") && overlays.length < (field?.maxItems ?? 16) && (
           <div role="group" aria-label={t("pos.addCamera")}>
             <RefField
               id={id}
@@ -109,13 +114,14 @@ export function Preview({ pos, lines }: { pos: Pos; lines: readonly string[] }) 
           <p className="sub">{t("pos.drag")}</p>
           <div className="pos-presets">
             {PRESETS.map((p) => (
-              <Button key={p.id} small onClick={() => setArea({ ...p.area })}>
+              <Button key={p.id} small disabled={!open("overlays")} onClick={() => setArea({ ...p.area })}>
                 {t(`pos.preset.${p.id}`)}
               </Button>
             ))}
             {overlays.length > 1 && (
               <Button
                 small
+                disabled={!open("overlays")}
                 onClick={() => {
                   set(
                     "overlays",
@@ -130,12 +136,13 @@ export function Preview({ pos, lines }: { pos: Pos; lines: readonly string[] }) 
           </div>
           <div className="pos-nums">
             {SIDES.map((side) => (
-              <label key={side}>
+              <label key={side} data-field={`overlays.${overlays.indexOf(now)}.area.${side}`}>
                 {t(`pos.side.${side}`)}
                 <NumberDone
                   min={0}
                   max={100}
                   value={Math.round(now.area[side] * 100)}
+                  disabled={!open("overlays")}
                   onDone={(v) => setArea(setSide(now.area, side, Number(v)))}
                 />
               </label>

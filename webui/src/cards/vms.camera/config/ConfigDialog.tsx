@@ -3,6 +3,7 @@ import { shown } from "../../../core/draft/draft";
 import { editUnit, useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
 import { useText } from "../../../core/i18n/useText";
+import { canEditField } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { asFields } from "../../../form/schema";
 import { useValueText } from "../../../form/useValueText";
@@ -29,7 +30,8 @@ export function ConfigDialog({ unit, mode, command, reported, onClose }: Props) 
   const t = useT();
   const text = useText();
   const valueText = useValueText();
-  const { kinds } = useSystem();
+  const system = useSystem();
+  const { kinds } = system;
   const drafts = useDrafts((s) => s.drafts);
   const parts = useCameraParts(unit.uid);
   if (!parts) return null;
@@ -37,7 +39,7 @@ export function ConfigDialog({ unit, mode, command, reported, onClose }: Props) 
   const { streams } = parts;
   const schemaOf = (kind: string | undefined) => asFields(kinds.get(kind ?? "")?.schema);
   const rows = configRows(unit, schemaOf(unit.kind), streams, schemaOf(streams[0]?.kind), drafts, reported);
-  const turnOn = reset && !mode.on;
+  const turnOn = reset && !mode.on && canEditField(system, unit, "streamsMode");
   const total = rows.length + (turnOn ? 1 : 0);
   const label = ({ unit: of, path, field }: ConfigRow) => {
     const name = text(field["x-label"]) || path[1];

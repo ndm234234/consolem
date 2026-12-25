@@ -34,7 +34,7 @@ export function KindBody({ kind, unit, schema, camera, settings }: Props) {
       <select
         id={streamId}
         value={typeof settings.values["stream"] === "string" ? settings.values["stream"] : (streams[0]?.id ?? "")}
-        disabled={settings.locked}
+        disabled={!settings.open("stream")}
         onChange={(e) => settings.set("stream", e.target.value)}
       >
         {streams.map((s) => (

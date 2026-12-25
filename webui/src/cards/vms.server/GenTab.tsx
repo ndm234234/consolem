@@ -137,15 +137,13 @@ const LABELS = ["properties", "labels"];
 function Labels({ unit }: { unit: Unit }) {
   const t = useT();
   const { kinds } = useSystem();
-  const locked = useLocked();
+  const locked = useLocked(unit, "labels");
   const draft = useDrafts((s) => s.drafts[unit.uid]);
   const schema = asFields(kinds.get(unit.kind)?.schema).properties?.["labels"];
   if (!schema) return null;
   const now = shown(unit, draft, LABELS);
   const value = Array.isArray(now) ? now.map(String) : [];
-  const set = (next: string[]) => {
-    if (!locked) editUnit(unit, LABELS, next);
-  };
+  const set = (next: string[]) => editUnit(unit, LABELS, next);
   const add = (input: HTMLInputElement) => {
     const label = input.value.trim();
     input.value = "";
@@ -160,6 +158,7 @@ function Labels({ unit }: { unit: Unit }) {
         label={t("server.labels")}
         options={(schema.items?.examples ?? []).map((x) => ({ id: String(x), label: String(x) }))}
         value={value}
+        disabled={locked}
         onChange={set}
       />
       {!locked && (

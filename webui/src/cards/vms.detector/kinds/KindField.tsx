@@ -49,7 +49,7 @@ export function KindField({ kind, name, gone }: FieldProps) {
   const label = words.label(name);
   const help = words.help(name);
   const type = typeOf(p);
-  const { locked } = kind;
+  const locked = !kind.open(name);
   if (name === "objectClasses") return <Classes kind={kind} p={p} label={label} help={help} />;
   if (name === "minPersonSize") return <PersonSize kind={kind} p={p} label={label} help={help} />;
   if (type === "array" && p.items?.enum) return <Chips kind={kind} name={name} p={p} label={label} help={help} />;
@@ -114,7 +114,7 @@ export function Select({ kind, path, p, label, help, names, gone }: SelectProps)
       <select
         id={id}
         value={typeof v === "string" || typeof v === "number" ? String(v) : ""}
-        disabled={kind.locked}
+        disabled={!kind.open(path)}
         onChange={(e) => {
           const raw = e.target.value;
           kind.set(path, raw === "" ? undefined : numeric ? Number(raw) : raw);
@@ -171,7 +171,7 @@ function Chips({ kind, name, p, label, help }: Part & { name: string }) {
             type="button"
             className={cur.includes(x) ? "dw-chip on" : "dw-chip"}
             aria-pressed={cur.includes(x)}
-            disabled={kind.locked}
+            disabled={!kind.open(name)}
             onClick={() => toggle(x)}
           >
             {cur.includes(x) && <Icon name="check" size={12} />}
@@ -205,7 +205,7 @@ function Classes({ kind, p, label, help }: Part) {
         spellCheck={false}
         placeholder="1, 10"
         aria-invalid={error !== null}
-        disabled={kind.locked}
+        disabled={!kind.open("objectClasses")}
         value={typed?.text ?? (Array.isArray(saved) ? saved.join(", ") : "")}
         onChange={(e) => {
           const text = e.target.value;
@@ -246,7 +246,7 @@ function PersonSize({ kind, p, label, help }: Part) {
       max={hi}
       step="any"
       aria-label={t(i ? "det.k.height" : "det.k.width")}
-      disabled={kind.locked}
+      disabled={!kind.open("minPersonSize")}
       defaultValue={percent(cur[i])}
       onChange={(e) => {
         const n = Number(e.target.value) / 100;

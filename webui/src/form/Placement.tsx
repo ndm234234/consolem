@@ -3,6 +3,7 @@ import type { Unit } from "../core/api/gen/contract.schemas";
 import { shown } from "../core/draft/draft";
 import { editUnit, useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
+import { canEditField } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { ChangedAt } from "./ChangedMark";
 import { Chips } from "./Chips";
@@ -43,6 +44,7 @@ export function Placement({ unit, schema, editing, only }: Props) {
           label={label}
           options={options}
           value={value}
+          disabled={!canEditField(system, unit, name)}
           onChange={(next) => editUnit(unit, ["properties", name], next)}
         />
       </Fragment>

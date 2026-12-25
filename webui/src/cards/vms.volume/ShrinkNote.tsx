@@ -5,6 +5,7 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import { ifMatch } from "../../core/api/request";
 import { useT } from "../../core/i18n/I18n";
 import { useProblemText } from "../../core/i18n/useProblemText";
+import { canEditField } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { unitKey } from "../../core/units/queries";
 import { useSizeText } from "../../form/storage/size";
@@ -16,7 +17,7 @@ export function ShrinkNote({ unit }: { unit: Unit }) {
   const t = useT();
   const sizeText = useSizeText();
   const problemText = useProblemText();
-  const { can } = useSystem();
+  const system = useSystem();
   const client = useQueryClient();
   const [asking, setAsking] = useState(false);
   const to = unit.status?.observed?.["shrinkPendingBytes"];
@@ -37,7 +38,7 @@ export function ShrinkNote({ unit }: { unit: Unit }) {
   return (
     <div className="nt err">
       {t("vol.shrink", { size: sizeText(to) })}{" "}
-      {can("patchUnit") && (
+      {canEditField(system, unit, "sizeBytes") && (
         <button type="button" className="lk lk-act" onClick={() => setAsking(true)}>
           {t("vol.shrink.ask")}
         </button>

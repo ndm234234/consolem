@@ -7,6 +7,7 @@ import { setOwnSteps, useOwnSteps } from "../../core/draft/ownStep";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useKeptQuery } from "../../core/kept";
+import { canEditField } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { canSwitch, ENABLED, isOn } from "../../form/enabled";
@@ -109,6 +110,8 @@ export function Inputs({ unit, sensors }: { unit: Unit; sensors: readonly Unit[]
                   name={x.name}
                   norm={x.norm}
                   reset={x.alarmResetSec}
+                  canNorm
+                  canReset
                   onNorm={(norm) => setAdded(added.with(i, { ...x, norm }))}
                   onError={setError(x.name)}
                   onReset={(alarmResetSec) => setAdded(added.with(i, { ...x, alarmResetSec }))}
@@ -165,6 +168,8 @@ function InputRow({ sensor, onError }: { sensor: Unit; onError: (text: string) =
         name={sensor.name}
         norm={typeof norm === "string" ? norm : ""}
         reset={typeof reset === "number" ? reset : undefined}
+        canNorm={canEditField(system, sensor, "norm")}
+        canReset={canEditField(system, sensor, "alarmResetSec")}
         onNorm={(v) => editUnit(sensor, ["properties", "norm"], v)}
         onError={onError}
         onReset={(v) => editUnit(sensor, ["properties", "alarmResetSec"], v)}
@@ -185,15 +190,18 @@ interface ParamsProps {
   name: string;
   norm: string;
   reset: number | undefined;
+  /** Поле можно менять */
+  canNorm: boolean;
+  canReset: boolean;
   onNorm: (norm: string) => void;
   /** Число в пределах */
   onReset: (sec: number) => void;
   onError: (text: string) => void;
 }
-function Params({ name, norm, reset, onNorm, onReset, onError }: ParamsProps) {
+function Params({ name, norm, reset, canNorm, canReset, onNorm, onReset, onError }: ParamsProps) {
   const t = useT();
   const text = useText();
-  const { kinds, can } = useSystem();
+  const { kinds } = useSystem();
   const schema = asFields(kinds.get(KIND)?.schema).properties;
   const { enum: norms = [], "x-enum-labels": labels } = schema?.["norm"] ?? {};
   const { minimum = 0, maximum = 100 } = schema?.["alarmResetSec"] ?? {};
@@ -213,7 +221,7 @@ function Params({ name, norm, reset, onNorm, onReset, onError }: ParamsProps) {
       <td onClick={(e) => e.stopPropagation()}>
         <select
           aria-label={`${t("ips.col.norm")} ${name}`}
-          disabled={!can("patchUnit")}
+          disabled={!canNorm}
           value={norm}
           onChange={(e) => onNorm(e.target.value)}
         >
@@ -234,7 +242,7 @@ function Params({ name, norm, reset, onNorm, onReset, onError }: ParamsProps) {
           aria-invalid={bad}
           title={bad ? wrong : undefined}
           aria-label={`${t("ips.col.reset")} ${name}`}
-          disabled={!can("patchUnit")}
+          disabled={!canReset}
           value={typed ?? reset ?? ""}
           onChange={(e) => type(e.target.value)}
         />

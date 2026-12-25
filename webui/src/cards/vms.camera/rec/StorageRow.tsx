@@ -21,8 +21,12 @@ interface Props {
 interface PartProps {
   recording: Recording;
   row: Row;
-  /** В просмотре поля те же, но закрыты и без рамок (cs-ro) */
+  /** Свойство камеры, которое держит поле строки: сюда приводит отказ сервера (ui/reachField.ts) */
+  field: (name: string) => string;
+  /** Раздел правят. В просмотре поля те же, но закрыты и без рамок (cs-ro) */
   edit: boolean;
+  /** Поле строки можно менять: у основной — своё свойство камеры, у других — extraArchives целиком */
+  open: (name: string) => boolean;
   onChange: (change: Parameters<typeof changeRow>[2]) => void;
 }
 
@@ -32,10 +36,14 @@ export function StorageRow({ recording, row, editing, onDrop }: Props) {
   const system = useSystem();
   const label = useArchiveLabel(recording);
   const name = label(row.archiveId);
+  // Номер в extraArchives — среди тех строк, которые камера пишет сама
+  const extra = `extraArchives.${recording.rows.filter((r) => !r.main && !r.readOnly).indexOf(row)}`;
   const part: PartProps = {
     recording,
     row,
+    field: (key) => (row.main ? key : `${extra}.${key}`),
     edit: editing,
+    open: (key) => editing && recording.open(row.main ? key : "extraArchives"),
     onChange: (change) => recording.set(changeRow(recording.rows, row.archiveId, change, recording.context)),
   };
   if (row.readOnly)
@@ -55,6 +63,8 @@ export function StorageRow({ recording, row, editing, onDrop }: Props) {
         <td />
       </tr>
     );
+  // Убрали строку — меняется и основное хранилище, и список дополнительных
+  const canDrop = editing && ["archiveId", "recordMode", "extraArchives"].every(recording.open);
   return (
     <tr>
       <td>
@@ -67,7 +77,7 @@ export function StorageRow({ recording, row, editing, onDrop }: Props) {
           <Labels
             row={row}
             options={serverLabels(system)}
-            edit={editing}
+            edit={part.open("labels")}
             onChange={(labels) => part.onChange({ labels })}
           />
         )}
@@ -84,7 +94,7 @@ export function StorageRow({ recording, row, editing, onDrop }: Props) {
       <td className="ca-x">
         <Menu
           button={
-            <Button small className={editing ? "ca-more" : "ca-more cs-hide"} aria-label={t("rec.more", { name })}>
+            <Button small className={canDrop ? "ca-more" : "ca-more cs-hide"} aria-label={t("rec.more", { name })}>
               <Icon name="ellipsis-vertical" />
             </Button>
           }
@@ -98,7 +108,7 @@ export function StorageRow({ recording, row, editing, onDrop }: Props) {
 const streamName = ({ streams, context }: Recording, row: Row) =>
   streams.find((s) => s.id === (row.stream ?? context.mainStream))?.name;
 
-function StorageSelect({ recording, row, edit, onChange }: PartProps) {
+function StorageSelect({ recording, row, field, open, onChange }: PartProps) {
   const t = useT();
   const label = useArchiveLabel(recording);
   const busy = recording.rows.map((r) => r.archiveId);
@@ -109,7 +119,8 @@ function StorageSelect({ recording, row, edit, onChange }: PartProps) {
   return (
     <select
       aria-label={t("rec.col.storage")}
-      disabled={!edit}
+      data-field={field("archiveId")}
+      disabled={!open("archiveId")}
       value={row.archiveId}
       onChange={(e) => onChange({ archiveId: e.target.value })}
     >
@@ -122,15 +133,16 @@ function StorageSelect({ recording, row, edit, onChange }: PartProps) {
   );
 }
 
-function StreamSelect({ recording, row, edit, onChange }: PartProps) {
+function StreamSelect({ recording, row, field, open, onChange }: PartProps) {
   const t = useT();
   const { rows, context, streams } = recording;
   if (!streams.length) return t("rec.mainStream");
   return (
     <select
       aria-label={t("rec.col.stream")}
+      data-field={field("stream")}
       title={streamName(recording, row)}
-      disabled={!edit}
+      disabled={!open("stream")}
       value={row.stream ?? context.mainStream}
       onChange={(e) => onChange({ stream: e.target.value })}
     >
@@ -145,7 +157,7 @@ function StreamSelect({ recording, row, edit, onChange }: PartProps) {
   );
 }
 
-function ModeSelect({ recording, row, edit, onChange }: PartProps) {
+function ModeSelect({ recording, row, field, open, onChange }: PartProps) {
   const t = useT();
   const { can } = useSystem();
   const { rows, context, noLicense, schedules } = recording;
@@ -157,8 +169,9 @@ function ModeSelect({ recording, row, edit, onChange }: PartProps) {
   return (
     <select
       aria-label={t("rec.col.mode")}
+      data-field={field("recordMode")}
       title={t(modeName(row.recordMode))}
-      disabled={!edit}
+      disabled={!open("recordMode")}
       value={row.recordMode}
       onChange={(e) => {
         if (isRecordMode(e.target.value)) onChange({ recordMode: e.target.value });
@@ -198,7 +211,7 @@ function Retention({ recording, row }: { recording: Recording; row: Row }) {
 }
 
 const DEFAULT_PRERECORD = 5;
-function Depth({ recording, row, edit, onChange }: PartProps) {
+function Depth({ recording, row, field, open, onChange }: PartProps) {
   const t = useT();
   const main = recording.rows.find((r) => r.main)?.preRecordSec ?? DEFAULT_PRERECORD;
   const days = recording.archive(row.archiveId)?.properties["retentionDays"];
@@ -220,13 +233,13 @@ function Depth({ recording, row, edit, onChange }: PartProps) {
   return (
     <div className="ca-depth">
       {fields.map(({ name, label, empty, ...more }) => (
-        <Labelled key={name} label={label}>
+        <Labelled key={name} label={label} field={field(name)}>
           {(id) => (
             <input
               id={id}
               type="number"
               min={0}
-              disabled={!edit}
+              disabled={!open(name)}
               placeholder={empty}
               title={"hint" in more ? more.hint : undefined}
               value={row[name] ?? ""}

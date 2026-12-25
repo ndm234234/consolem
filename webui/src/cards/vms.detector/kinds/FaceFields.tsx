@@ -50,7 +50,7 @@ function Liveness({ kind }: { kind: Kind }) {
           min={threshold.minimum ?? 1}
           max={threshold.maximum ?? 100}
           strict
-          disabled={kind.locked}
+          disabled={!kind.open("liveness")}
           value={typeof v === "number" ? v : undefined}
           onChange={(n) => kind.set("liveness.threshold", n)}
         />
@@ -70,7 +70,7 @@ function FaceAttributes({ kind }: { kind: Kind }) {
           label={t("det.k.ageGender")}
           on={kind.get("faceAttributes.ageGender") === true}
           help={t("det.k.ageGender.help")}
-          disabled={kind.locked}
+          disabled={!kind.open("faceAttributes")}
           onChange={(on) => kind.set("faceAttributes.ageGender", on)}
         />
       )}
@@ -97,7 +97,7 @@ function VehicleAttributes({ kind }: { kind: Kind }) {
         label={t("det.k.vehicleAttributes.on")}
         on={kind.get("vehicleAttributes") === true}
         help={t("det.k.vehicleAttributes.help")}
-        disabled={kind.locked}
+        disabled={!kind.open("vehicleAttributes")}
         onChange={(on) => kind.set("vehicleAttributes", on)}
       />
     </Section>
@@ -121,7 +121,7 @@ function RepeatFilter({ kind }: { kind: Kind }) {
           min={p.minimum ?? 1}
           max={p.maximum ?? 3600}
           strict
-          disabled={kind.locked}
+          disabled={!kind.open("repeatFilter")}
           value={typeof v === "number" ? v : undefined}
           onChange={(n) => kind.set(`repeatFilter.${key}`, n)}
         />
@@ -131,10 +131,11 @@ function RepeatFilter({ kind }: { kind: Kind }) {
   return (
     <Section title={t("det.k.repeat")}>
       <SwitchRow
+        field="repeatFilter.enabled"
         label={t("det.k.repeat.on")}
         on={on}
         help={t(plate ? "det.k.repeat.plateHelp" : "det.k.repeat.faceHelp")}
-        disabled={kind.locked}
+        disabled={!kind.open("repeatFilter")}
         onChange={(next) => kind.set("repeatFilter.enabled", next)}
       />
       {on && !plate && number("similarity")}
@@ -209,7 +210,11 @@ function Countries({ kind }: { kind: Kind }) {
       <div className="dw-f">
         <div className="dfx-ch">
           <span>{t("det.k.countries.count", { n: picked.size })}</span>
-          <Button small disabled={!picked.size || kind.locked} onClick={() => kind.set("countries", undefined)}>
+          <Button
+            small
+            disabled={!picked.size || !kind.open("countries")}
+            onClick={() => kind.set("countries", undefined)}
+          >
             {t("det.k.countries.clear")}
           </Button>
         </div>
@@ -229,7 +234,7 @@ function Countries({ kind }: { kind: Kind }) {
               <input
                 type="checkbox"
                 checked={picked.has(code)}
-                disabled={kind.locked}
+                disabled={!kind.open("countries")}
                 onChange={(e) => toggle(code, e.target.checked)}
               />
               <span>{name}</span>

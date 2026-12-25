@@ -6,6 +6,7 @@ import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useFieldText } from "../../form/useFieldText";
+import { canEditField } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { unitQuery } from "../../core/units/queries";
 import { ChildList } from "../../form/ChildList";
@@ -98,13 +99,17 @@ async function templatesOf(client: QueryClient, uid: string | null): Promise<Tem
 
 function Option({ unit, option }: { unit: Unit; option: TemplateOption }) {
   const id = useId();
-  const { can } = useSystem();
+  const system = useSystem();
   const fieldText = useFieldText();
   const { key, options } = option;
   const path = ["properties", "properties", key];
   const own = useDrafts((s) => shown(unit, s.drafts[unit.uid], path)) as TemplateOption["default"];
   if (option.ref) return <RefOption unit={unit} option={option} path={path} />;
-  const common = { id, value: own ?? option.default ?? options?.[0] ?? "", disabled: !can("patchUnit") };
+  const common = {
+    id,
+    value: own ?? option.default ?? options?.[0] ?? "",
+    disabled: !canEditField(system, unit, "properties"),
+  };
   return (
     <div>
       <label htmlFor={id}>{option.name ?? fieldText.label(key, undefined)}</label>
@@ -129,7 +134,7 @@ function Option({ unit, option }: { unit: Unit; option: TemplateOption }) {
 
 /** Настройка шаблона, которая выбирает другие объекты системы: у шаблона двери — считыватели входа и выхода. */
 function RefOption({ unit, option, path }: { unit: Unit; option: TemplateOption; path: string[] }) {
-  const { can } = useSystem();
+  const system = useSystem();
   const list = useCandidates(unit.parentId, ruleOf(option.ref), unit.uid);
   const value = useDrafts((s) => shown(unit, s.drafts[unit.uid], path));
   const label = option.name ?? option.key;
@@ -139,7 +144,7 @@ function RefOption({ unit, option, path }: { unit: Unit; option: TemplateOption;
   useEffect(() => {
     for (const uid of chosen.split(",")) if (uid) void client.query(unitQuery(uid)).catch(() => undefined);
   }, [chosen, client]);
-  const locked = !can("patchUnit") || rightDenial(unit) !== undefined;
+  const locked = !canEditField(system, unit, "properties") || rightDenial(unit) !== undefined;
   // У настройки шаблона предела нет: выбрать можно всех кандидатов
   const max = list?.length ?? 0;
   return option.multiple ? (
@@ -167,7 +172,8 @@ const uids = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is st
 /** Считыватели зоны и зоны группы: объекты той же системы СКУД. */
 function Members({ unit }: { unit: Unit }) {
   const t = useT();
-  const { kinds, can } = useSystem();
+  const system = useSystem();
+  const { kinds } = system;
   const zone = unit.kind === "acfa_zone";
   const name = zone ? "readers" : "zones";
   const path = ["properties", name];
@@ -182,7 +188,7 @@ function Members({ unit }: { unit: Unit }) {
         value={value}
         list={list}
         max={max}
-        disabled={!can("patchUnit") || rightDenial(unit) !== undefined}
+        disabled={!canEditField(system, unit, name) || rightDenial(unit) !== undefined}
         onChange={(next) => editUnit(unit, path, next)}
       />
     </Card>

@@ -102,7 +102,7 @@ export function ScanWindow({ kind, unit, camera }: { kind: Kind; unit: Unit; cam
         on={win !== null}
         help={t("det.k.scan.help")}
         // Первое окно — половина кадра: без размера кадра его не поставить
-        disabled={kind.locked || (win === null && reading)}
+        disabled={!kind.open("scanWindow") || (win === null && reading)}
         onChange={(on) =>
           put(
             on
@@ -121,14 +121,14 @@ export function ScanWindow({ kind, unit, camera }: { kind: Kind; unit: Unit; cam
               label={t("det.k.scan.width")}
               value={win.width}
               lim={lim("width")}
-              disabled={kind.locked}
+              disabled={!kind.open("scanWindow")}
               onChange={(v) => v !== undefined && put({ ...win, width: v })}
             />
             <WinInput
               label={t("det.k.scan.height")}
               value={win.height}
               lim={lim("height")}
-              disabled={kind.locked}
+              disabled={!kind.open("scanWindow")}
               onChange={(v) => v !== undefined && put({ ...win, height: v })}
             />
           </div>
@@ -144,7 +144,7 @@ export function ScanWindow({ kind, unit, camera }: { kind: Kind; unit: Unit; cam
                   placeholder={String(k === "stepWidth" ? win.width : win.height)}
                   lim={lim(k)}
                   error={error && t(error)}
-                  disabled={kind.locked}
+                  disabled={!kind.open("scanWindow")}
                   onChange={(v) => put({ ...win, [k]: v ?? null })}
                 />
               );
@@ -168,7 +168,7 @@ export function ScanWindow({ kind, unit, camera }: { kind: Kind; unit: Unit; cam
                   <Button
                     key={k}
                     small
-                    disabled={kind.locked}
+                    disabled={!kind.open("scanWindow")}
                     onClick={() => put({ width: Math.ceil(frame.w / nx), height: Math.ceil(frame.h / ny) })}
                   >
                     {t("det.k.scan.preset", { n: k })}

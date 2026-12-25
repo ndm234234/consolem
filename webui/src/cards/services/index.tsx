@@ -5,6 +5,7 @@ import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
 import type { ProfileCard } from "../../core/kinds/card";
+import { canEditField } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Switch } from "../../form/Field";
 import { useMailWarning } from "../../form/cloud/useMailWarning";
@@ -57,13 +58,18 @@ function MailWarning({ unit }: { unit: Unit }) {
 function Ssl({ unit }: { unit: Unit }) {
   const t = useT();
   const id = useId();
-  const { can } = useSystem();
+  const system = useSystem();
   const path = ["properties", "ssl"];
   const on = useDrafts((s) => shown(unit, s.drafts[unit.uid], path)) === true;
   return (
     <div className="ln">
       <div id={id}>{t("svc.email.ssl")}</div>
-      <Switch on={on} labelId={id} disabled={!can("patchUnit")} onChange={() => editUnit(unit, path, !on)} />
+      <Switch
+        on={on}
+        labelId={id}
+        disabled={!canEditField(system, unit, "ssl")}
+        onChange={() => editUnit(unit, path, !on)}
+      />
     </div>
   );
 }
@@ -89,7 +95,7 @@ function SmsCard({ unit }: { unit: Unit }) {
 /** Агент экспорта: папки, формат, вход в сетевую папку. */
 function ExportCard({ unit }: { unit: Unit }) {
   const t = useT();
-  const { can } = useSystem();
+  const system = useSystem();
   const draft = useDrafts((s) => s.drafts[unit.uid]);
   const schema = useUnitSchema(unit);
   if (!schema) return null;
@@ -104,7 +110,7 @@ function ExportCard({ unit }: { unit: Unit }) {
       label={label}
       {...(hint && { hint })}
       allowNew
-      disabled={!can("patchUnit")}
+      disabled={!canEditField(system, unit, name)}
       source={{ serverId: typeof server === "string" ? server : null }}
       login={{ login: text("login"), password: text("password") }}
       value={text(name)}

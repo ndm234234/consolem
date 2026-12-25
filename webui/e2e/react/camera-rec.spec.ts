@@ -1,4 +1,4 @@
-import { expect, test } from "../stand.ts";
+import { clickApply, expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 // «Главный вход»: локальное хранилище, карта памяти, правила записи
@@ -76,4 +76,70 @@ test("камера, «Архив»: обход и скан", async ({ page, open
   await scans.getByRole("button", { name: "Скан", exact: true }).click();
   await dialog.getByRole("button", { name: "Запустить" }).click();
   await expect(scans.getByRole("row", { name: "Движение" })).toBeVisible();
+});
+
+test("сервер сам обновил глубину хранилища, пока его правят, — чужой правкой это не считается", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  // «Переговорная»: два дополнительных хранилища, глубину каждого пишет сервер
+  const COPIES = "30000043-0000-4000-8000-000000000000";
+  let more = 0;
+  let theirs: number | null = null;
+  await page.route(`**/units/${COPIES}`, async (route) => {
+    if (route.request().method() !== "GET") return route.fallback();
+    const response = await route.fetch({ maxRetries: 2 });
+    const unit = (await response.json()) as { properties: { extraArchives: Record<string, unknown>[] } };
+    unit.properties.extraArchives = unit.properties.extraArchives.map((x, i) => ({
+      ...x,
+      depthDays: Number(x["depthDays"] ?? 0) + more,
+      ...(i === 0 && theirs !== null && { minDepthDays: theirs }),
+    }));
+    return route.fulfill({ response, json: unit });
+  });
+  const touch = async (short: string) => {
+    const path = `${stand.url}/units/${COPIES}`;
+    const { version } = (await (await fetch(path)).json()) as { version: string };
+    const read = page.waitForResponse((r) => r.url().endsWith(`/units/${COPIES}`) && r.request().method() === "GET");
+    const res = await fetch(path, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/merge-patch+json", "If-Match": `"${version}"` },
+      body: JSON.stringify({ properties: { short } }),
+    });
+    expect(res.ok).toBe(true);
+    await read;
+  };
+  await openApp(`#node=${COPIES}&tab=rec`);
+  const storages = page.getByRole("region", { name: "Хранилища и запись" });
+  await storages.getByLabel("Срок, дней").nth(1).fill("50");
+  more = 1;
+  await touch("7001");
+  const open = page.getByRole("button", { name: /Показать план/ });
+  const plan = page.getByRole("dialog");
+  await open.click();
+  await expect(plan.getByText("50 дн.")).toBeVisible();
+  await expect(plan.getByRole("button", { name: "Оставить моё" })).toHaveCount(0);
+  await plan.getByRole("button", { name: "Назад" }).click();
+  // Настоящую чужую правку той же строки план по-прежнему показывает
+  theirs = 2;
+  await touch("7002");
+  await open.click();
+  const mine = plan.getByRole("button", { name: "Оставить моё" });
+  await expect(mine).toBeVisible();
+  // Правка доходит до сервера, хотя глубина там снова другая, и черновика больше нет
+  await mine.click();
+  more = 2;
+  await clickApply(plan.getByRole("button", { name: /^Применить/ }));
+  await expect(open).toHaveCount(0);
+  const { properties } = (await (await fetch(`${stand.url}/units/${COPIES}`)).json()) as {
+    properties: { extraArchives: { retentionDays?: number }[] };
+  };
+  expect(properties.extraArchives[0]?.retentionDays).toBe(50);
+  // Число вернули к прежнему — правки нет
+  const days = storages.getByLabel("Срок, дней").nth(1);
+  await days.fill("51");
+  await expect(open).toBeVisible();
+  await days.fill("50");
+  await expect(open).toHaveCount(0);
 });

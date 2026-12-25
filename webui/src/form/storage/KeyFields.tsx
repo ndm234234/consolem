@@ -18,10 +18,12 @@ interface FieldsProps {
   value: VolumeProps;
   /** Том, который правят; нет — новый */
   self?: Unit | undefined;
+  /** Поле можно менять */
+  open?: (name: string) => boolean;
   onChange: (change: VolumeProps) => void;
 }
 /** Шифрование тома своим ключом. */
-export function KeyFields({ kind, value, self, onChange }: FieldsProps) {
+export function KeyFields({ kind, value, self, open = () => true, onChange }: FieldsProps) {
   const t = useT();
   const { can, kinds } = useSystem();
   const problemText = useProblemText();
@@ -64,6 +66,7 @@ export function KeyFields({ kind, value, self, onChange }: FieldsProps) {
         label="vol.encrypt"
         field="encrypted"
         on={on}
+        disabled={!open("encrypted")}
         onChange={(next) => onChange(next ? { encrypted: true } : { encrypted: off, encryptionKey: undefined })}
       />
       {on && (
@@ -73,9 +76,10 @@ export function KeyFields({ kind, value, self, onChange }: FieldsProps) {
             key={made}
             value={key}
             stored={stored}
+            disabled={!open("encryptionKey")}
             onChange={(encryptionKey) => onChange({ encryptionKey })}
           >
-            {canGenerate && (
+            {canGenerate && open("encryptionKey") && (
               <Button busy={busy} onClick={() => void generate()}>
                 {t("vol.key.generate")}
               </Button>

@@ -4,7 +4,8 @@ interface Props {
   file: string;
   /** Процессоры, на которых файл работает: id и имя */
   works: readonly { id: string; name: string }[];
-  onChoose: (id: string) => void;
+  /** Нет — процессор не меняют */
+  onChoose: ((id: string) => void) | undefined;
 }
 /** Файл нейросети не работает на выбранном процессоре. */
 export function NeuralProblem({ file, works, onChoose }: Props) {
@@ -13,7 +14,7 @@ export function NeuralProblem({ file, works, onChoose }: Props) {
   return (
     <div className="nt err nn-err" role="alert">
       {t("det.nn.only", { file, list: works.map((w) => w.name).join(", ") })}{" "}
-      {first && (
+      {first && onChoose && (
         <button type="button" className="lk" onClick={() => onChoose(first.id)}>
           {t("det.nn.choose", { name: first.name })}
         </button>

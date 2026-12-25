@@ -13,10 +13,11 @@ interface Props {
   hint?: MessageKey | undefined;
   bytes: unknown;
   disk?: Disk | undefined;
+  disabled?: boolean;
   onChange: (bytes: number | undefined) => void;
 }
 /** Размер тома: число и единица, под ним — сколько на диске свободно. */
-export function SizeField({ label, field, hint, bytes, disk, onChange }: Props) {
+export function SizeField({ label, field, hint, bytes, disk, disabled = false, onChange }: Props) {
   const t = useT();
   const sizeText = useSizeText();
   const id = useId();
@@ -34,6 +35,7 @@ export function SizeField({ label, field, hint, bytes, disk, onChange }: Props) 
           type="number"
           min={unit === TB ? 0.1 : 1}
           step={unit === TB ? 0.1 : 1}
+          disabled={disabled}
           value={typed ?? (typeof bytes === "number" ? inUnit(bytes, unit) : "")}
           onChange={(e) => {
             setTyped(e.target.value);
@@ -44,6 +46,7 @@ export function SizeField({ label, field, hint, bytes, disk, onChange }: Props) 
         <select
           className="vsz-unit"
           aria-label={t("stor.size.unit")}
+          disabled={disabled}
           value={unit}
           onChange={(e) => {
             setTyped(null);
@@ -62,7 +65,7 @@ export function SizeField({ label, field, hint, bytes, disk, onChange }: Props) 
               values={{ free: <b>{sizeText(free)}</b>, size: sizeText(disk.sizeBytes), disk: disk.disk }}
             />
           </span>
-          {free >= GB && (
+          {free >= GB && !disabled && (
             <Button
               small
               onClick={() => {

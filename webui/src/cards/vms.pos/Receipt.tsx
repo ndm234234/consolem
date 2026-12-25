@@ -23,15 +23,23 @@ interface FoundProps {
 /** «Чек»: по каким словам сервер делит строки. */
 export function Receipt({ pos, lines, parsed }: FoundProps) {
   const t = useT();
-  const { value, set, rules } = pos;
+  const { value, set, open, rules } = pos;
   return (
     <Card title={t("pos.receipt")}>
       <UnitFields unit={pos.unit} schema={pos.schema} fields={["receiptSplit"]} grid="pos-wide" top={0} />
       <Grow>
         <div className="pos-two">
-          <WordList label={t("pos.f.receiptStartWords")} list={rules.start} set={(l) => set("receiptStartWords", l)} />
+          <WordList
+            label={t("pos.f.receiptStartWords")}
+            field="receiptStartWords"
+            list={rules.start}
+            disabled={!open("receiptStartWords")}
+            set={(l) => set("receiptStartWords", l)}
+          />
           <WordList
             label={t("pos.f.receiptEndWords")}
+            field="receiptEndWords"
+            disabled={!open("receiptEndWords")}
             list={rules.end}
             off={rules.byStart}
             set={(l) => set("receiptEndWords", l)}
@@ -48,8 +56,13 @@ export function Receipt({ pos, lines, parsed }: FoundProps) {
       </Grow>
       <div className="pos-chks">
         {FLAGS.map((name) => (
-          <label key={name} className="chk pos-chk">
-            <input type="checkbox" checked={value(name) === true} onChange={(e) => set(name, e.target.checked)} />{" "}
+          <label key={name} className="chk pos-chk" data-field={name}>
+            <input
+              type="checkbox"
+              checked={value(name) === true}
+              disabled={!open(name)}
+              onChange={(e) => set(name, e.target.checked)}
+            />{" "}
             {t(`pos.f.${name}`)}
             {name === "billsOnly" && <span className="sub">{t("pos.billsOnly")}</span>}
           </label>
@@ -110,11 +123,16 @@ function Found({ pos: { rules }, lines, parsed }: FoundProps) {
 
 interface WordListProps {
   label: string;
+  /** Свойство объекта: сюда приводит отказ сервера (ui/reachField.ts) */
+  field: string;
   list: readonly string[];
+  /** Этих слов чеку не нужно */
   off?: boolean;
+  /** Сервер поле закрыл */
+  disabled: boolean;
   set: (list: string[]) => void;
 }
-function WordList({ label, list, off = false, set }: WordListProps) {
+function WordList({ label, field, list, off = false, disabled, set }: WordListProps) {
   const t = useT();
   const id = useId();
   const [typed, setTyped] = useState("");
@@ -137,7 +155,7 @@ function WordList({ label, list, off = false, set }: WordListProps) {
         {list.map((word) => (
           <span key={word} className="chip on">
             {word}
-            {!off && (
+            {!off && !disabled && (
               <button
                 type="button"
                 className="pos-chip-x"
@@ -151,9 +169,11 @@ function WordList({ label, list, off = false, set }: WordListProps) {
         ))}
         <input
           id={id}
+          // Метка — у ввода: первой кнопкой списка фокус встал бы на «убрать слово»
+          data-field={field}
           className="pos-list-in"
           placeholder={t(off ? "pos.notNeeded" : "pos.typeWord")}
-          disabled={off}
+          disabled={off || disabled}
           maxLength={MAX_LENGTH}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
@@ -171,30 +191,34 @@ const START_SEC = 10;
 /** «Показ чека»: задержка и когда убрать титры. */
 export function ShowTime({ pos }: { pos: Pos }) {
   const t = useT();
-  const { value, set } = pos;
+  const { value, set, open } = pos;
   const name = "overlayDurationSec";
+  const closed = !open(name);
   const sec = Number(value(name) ?? 0);
   const was = Number(pos.unit.properties[name] ?? 0);
   return (
     <Card title={t("pos.show")}>
       <UnitFields unit={pos.unit} schema={pos.schema} fields={["overlayDelayMs"]} top={0} />
-      <div className="pos-dur" role="radiogroup" aria-label={t("pos.hide")}>
+      <div className="pos-dur" data-field={sec > 0 ? undefined : name} role="radiogroup" aria-label={t("pos.hide")}>
         <label className="sub">{t("pos.hide")}</label>
         <label className="pos-opt">
-          <input type="radio" checked={sec > 0} onChange={() => set(name, was || START_SEC)} />
+          <input type="radio" checked={sec > 0} disabled={closed} onChange={() => set(name, was || START_SEC)} />
           <span>{t("pos.hideAfter")}</span>
-          <NumberDone
-            min={1}
-            className="pos-dur-n"
-            aria-label={t("pos.f.overlayDurationSec")}
-            value={sec || was || START_SEC}
-            disabled={sec === 0}
-            onDone={(v) => set(name, Math.max(1, Number(v)))}
-          />
+          {/* Отказ сервера ведёт в число, а когда титры не убирают — к выбору */}
+          <span data-field={sec > 0 ? name : undefined}>
+            <NumberDone
+              min={1}
+              className="pos-dur-n"
+              aria-label={t("pos.f.overlayDurationSec")}
+              value={sec || was || START_SEC}
+              disabled={closed || sec === 0}
+              onDone={(v) => set(name, Math.max(1, Number(v)))}
+            />
+          </span>
           <span>{t("pos.hideSec")}</span>
         </label>
         <label className="pos-opt">
-          <input type="radio" checked={sec === 0} onChange={() => set(name, 0)} />
+          <input type="radio" checked={sec === 0} disabled={closed} onChange={() => set(name, 0)} />
           <span>{t("pos.hold")}</span>
         </label>
         <p className="sub pos-opt-hint">{t("pos.holdHint")}</p>

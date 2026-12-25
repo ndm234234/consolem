@@ -4,6 +4,7 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import { same, shown } from "../../core/draft/draft";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
+import { isWritable } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { modelsOf, vendorsOf } from "../../form/add/device";
 import { ChangedMark } from "../../form/ChangedMark";
@@ -156,6 +157,7 @@ function Form({ unit, schema }: Omit<Props, "editing">) {
             <PasswordInput
               id={inputId}
               value={password}
+              disabled={!isWritable(unit, "password")}
               onChange={(v) => editUnit(unit, ["properties", "password"], v || undefined)}
             />
           )}

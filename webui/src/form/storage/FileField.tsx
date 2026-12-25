@@ -11,10 +11,11 @@ interface Props {
   error: string | null;
   /** Созданный том: в черновик идёт только законченное имя без ошибки, иначе в плане окажется обрывок набранного */
   whole: boolean;
+  disabled?: boolean;
   onChange: (file: string) => void;
 }
 /** Имя файла тома. */
-export function FileField({ value, typed, onTyped, error, whole, onChange }: Props) {
+export function FileField({ value, typed, onTyped, error, whole, disabled = false, onChange }: Props) {
   const t = useT();
   const id = useId();
   // Имя с ошибкой остаётся в поле, пока его не исправят
@@ -32,6 +33,7 @@ export function FileField({ value, typed, onTyped, error, whole, onChange }: Pro
         aria-invalid={error !== null}
         aria-describedby={`${id}-hint`}
         autoComplete="off"
+        disabled={disabled}
         value={typed ?? str(value)}
         onChange={(e) => {
           onTyped(e.target.value);

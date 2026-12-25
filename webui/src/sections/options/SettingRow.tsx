@@ -3,6 +3,7 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import { covers, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { denialOf } from "../../core/kinds/rights";
+import { canEditField } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { ChangedMark } from "../../form/ChangedMark";
 import { useFieldError } from "../../form/errorText";
@@ -21,7 +22,7 @@ const settingOf = (id: string | undefined) => SETTINGS.find((s) => s.id === id);
 /** Опция: одно поле на все домены, а если значения разные — строка на домен. Правка ждёт в плане. */
 export function SettingRow({ setting, flash }: { setting: Setting; flash: boolean }) {
   const t = useT();
-  const { can } = useSystem();
+  const system = useSystem();
   const textOf = useSettingText();
   const saved = usePolicy();
   const policy = useDraftedPolicy();
@@ -41,14 +42,19 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
   const gate = needs && schemaOf(needs, schema) ? needs : undefined;
   const isShut = (d: Unit) => gate !== undefined && valueOf(gate, drafted(d), undefined) !== true;
   const first = online[0];
-  const open = online.filter((d) => !isShut(d));
+  // Сервер закрывает поле и у одного домена (Unit.writable): правка остальных его не трогает
+  const isClosed = (d: Unit) => !setting.policy && !canEditField(system, d, setting.property?.[0] ?? "");
+  const editable = online.filter((d) => !isClosed(d));
+  const open = editable.filter((d) => !isShut(d));
   const value = first ? read(first) : domains[0] && read(domains[0]);
   const differs = !setting.policy && online.some((d) => !same(read(d), value));
   const byDomain = differs || (open.length > 0 && open.length < online.length);
   // Политика одна на систему: домен без связи ей не мешает
-  const closed = setting.policy ? !can("patchAccessPolicy") : !can("patchUnit") || !first || !!denialOf(first, "edit");
+  const closed = setting.policy
+    ? !system.can("patchAccessPolicy")
+    : !first || !editable.length || !!denialOf(first, "edit");
   const set = (targets: readonly Unit[]) => (next: unknown) => edit(setting, targets, next);
-  const all = setting.policy ? domains.slice(0, 1) : online;
+  const all = setting.policy ? domains.slice(0, 1) : editable;
   const shut = gate !== undefined && first !== undefined && !open.length;
   const tip = shut && !closed ? t("opt.needs", { x: t(gate.label) }) : undefined;
   const Extra = EXTRAS[setting.id];
@@ -109,7 +115,7 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
               <Control
                 setting={settingAt(setting, [d])}
                 value={read(d)}
-                readOnly={closed || isShut(d)}
+                readOnly={closed || isClosed(d) || isShut(d)}
                 tip={!closed && isShut(d) && gate ? t("opt.needs", { x: t(gate.label) }) : undefined}
                 browse={browse([d], read(d))}
                 onChange={set([d])}

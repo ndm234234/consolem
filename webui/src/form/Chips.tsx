@@ -4,10 +4,11 @@ interface Props {
   label: string;
   options: readonly { id: string; label: string }[];
   value: readonly string[];
+  disabled?: boolean;
   onChange: (value: string[]) => void;
 }
 /** Несколько значений из короткого списка. Выбранное, которого в списке нет, тоже видно. */
-export function Chips({ label, options, value, onChange }: Props) {
+export function Chips({ label, options, value, disabled = false, onChange }: Props) {
   const t = useT();
   const all = [...options, ...value.filter((v) => !options.some((o) => o.id === v)).map((id) => ({ id, label: id }))];
   return (
@@ -20,6 +21,7 @@ export function Chips({ label, options, value, onChange }: Props) {
             type="button"
             className={on ? "pf-chip on" : "pf-chip"}
             aria-pressed={on}
+            disabled={disabled}
             onClick={() => onChange(on ? value.filter((v) => v !== o.id) : [...value, o.id])}
           >
             {o.label}

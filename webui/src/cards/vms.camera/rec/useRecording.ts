@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { listLicenses, listUnits } from "../../../core/api/gen/contract";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { editUnit, useDrafts } from "../../../core/draft/drafts";
-import { isOf } from "../../../core/kinds/abilities";
+import { canEditField, isOf } from "../../../core/kinds/abilities";
 import { schedulesQuery } from "../../../core/schedules";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { useNames } from "../../../form/RefField";
@@ -103,6 +103,8 @@ export function useRecording(unit: Unit) {
       const alarm = alarmAfter(unit, props, rows, next);
       if (alarm) editUnit(unit, ["properties", "alarmArchiveId"], alarm.value);
     },
+    /** Поле камеры можно менять: сервер закрывает и по одному (Unit.writable) */
+    open: (name: string) => canEditField(system, unit, name),
     setProp: (name: string, value: unknown) => editUnit(unit, ["properties", name], value),
   };
 }

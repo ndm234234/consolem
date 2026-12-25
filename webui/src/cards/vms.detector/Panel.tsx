@@ -166,15 +166,17 @@ function Head({ unit, camera, settings, list, blocked }: HeadProps) {
         <span id="detOn" hidden>
           {t("det.enabled")}
         </span>
-        <Switch
-          on={on}
-          labelId="detOn"
-          disabled={settings.locked}
-          onChange={() => {
-            if (!on && blocked) toast(t("det.clash.refuse"));
-            else editUnit(unit, ["properties", "enabled"], !on);
-          }}
-        />
+        <div data-field="enabled">
+          <Switch
+            on={on}
+            labelId="detOn"
+            disabled={!settings.open("enabled")}
+            onChange={() => {
+              if (!on && blocked) toast(t("det.clash.refuse"));
+              else editUnit(unit, ["properties", "enabled"], !on);
+            }}
+          />
+        </div>
       </div>
       <p className="sub">
         {[
@@ -205,7 +207,7 @@ function Head({ unit, camera, settings, list, blocked }: HeadProps) {
 }
 
 /** Встроенный детектор по правилу ONVIF Profile M: настройки правила — формой по схеме устройства, на сервер — ruleParams целиком. */
-function ProfileM({ settings: { builtin, option, values, set, locked } }: { settings: Settings }) {
+function ProfileM({ settings: { builtin, option, values, set, open } }: { settings: Settings }) {
   if (!builtin || !option?.profileM || !option.ruleSchema) return null;
   const schema = option.ruleSchema;
   const raw = values["ruleParams"];
@@ -222,7 +224,7 @@ function ProfileM({ settings: { builtin, option, values, set, locked } }: { sett
       schema={schema}
       values={full}
       about
-      locked={locked}
+      locked={!open("ruleParams")}
       onSet={(name, value) => set("ruleParams", { ...own, ...full, [name]: value })}
     />
   );

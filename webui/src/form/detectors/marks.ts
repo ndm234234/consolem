@@ -125,6 +125,19 @@ export interface Grab {
   humanAt: Point;
 }
 /** Куда фигура пришла: поле и его значение; humanAt — место рамки человека, его хранит только окно. */
+/** Поле фигуры по началу её ключа. */
+const FIELDS = { rod: "levelingRods", human: "humanSize", people: "peopleZone", water: "waterGauge" };
+type MarkKind = keyof typeof FIELDS;
+const isMark = (kind: string): kind is MarkKind => kind in FIELDS;
+/** Фигуру с этим ключом можно двигать. */
+export const canMove = ({ open }: Pick<Settings, "open">, key: string) => {
+  const [kind = ""] = key.split(":");
+  return isMark(kind) && open(FIELDS[kind]);
+};
+/** Хоть одну фигуру детектора можно двигать. */
+export const canMark = ({ has, open }: Pick<Settings, "has" | "open">) =>
+  Object.values(FIELDS).some((name) => has(name) && open(name));
+
 type Moved = { field: string; value: unknown } | { humanAt: Point } | null;
 
 const moveEnd = (s: Segment, i: string | undefined, p: Point): Segment =>

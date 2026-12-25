@@ -126,7 +126,7 @@ export function NeuralSection({ unit, schema, camera, settings, name: asked, pre
   if (!fields) return null;
   const has = (p: string) =>
     p === "cpu" || devices.length === 0 || devices.some((d) => d.id === p || d.id.startsWith(p));
-  const { locked } = settings;
+  const locked = !settings.open(name);
   const saved = unit.properties[name] as Record<string, unknown> | null | undefined;
   // Поля на сервере нет: вернуться к умолчанию — снять правку, а не записать его
   const set = (field: string, v: unknown) => {
@@ -140,7 +140,7 @@ export function NeuralSection({ unit, schema, camera, settings, name: asked, pre
     <Section title={t(filter ? "det.neuralFilter" : "det.neuralNet")}>
       {pre}
       {filter && (
-        <div className="dw-f nn-sw">
+        <div className="dw-f nn-sw" data-field={`${name}.enabled`}>
           <label className="dw-swl">
             <Switch on={on} labelId={`${ids}on`} disabled={locked} onChange={() => set("enabled", !on)} />
             <span id={`${ids}on`}>{t("det.nn.on")}</span>
@@ -217,7 +217,7 @@ export function NeuralSection({ unit, schema, camera, settings, name: asked, pre
             <NeuralProblem
               file={model.name}
               works={PROCESSORS.filter((p) => model.processors?.includes(p)).map((p) => ({ id: p, name: NAMES[p] }))}
-              onChoose={(p) => set("processor", p)}
+              onChoose={locked ? undefined : (p) => set("processor", p)}
             />
           )}
           {bad && !misfit && !missing && (

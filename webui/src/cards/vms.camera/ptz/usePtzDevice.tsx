@@ -2,6 +2,8 @@ import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { same, shown, valueAt } from "../../../core/draft/draft";
 import { editUnit, useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
+import { canEditField } from "../../../core/kinds/abilities";
+import { useSystem } from "../../../core/kinds/SystemProvider";
 import type { EditSection } from "../../../form/EditSections";
 import { FieldList } from "../../../form/FieldList";
 import type { FieldSchema } from "../../../form/schema";
@@ -16,6 +18,7 @@ const PATHS = [prop("ptzEnabled"), prop("ptzSource"), prop("ptzPort"), prop("ptz
 /** Раздел «Поворотное устройство»; null — сервер его не знает. */
 export function usePtzDevice(unit: Unit, schema: FieldSchema): EditSection | null {
   const t = useT();
+  const system = useSystem();
   const draft = useDrafts((s) => s.drafts[unit.uid]);
   const get = (...path: string[]) => shown(unit, draft, prop(...path));
   const text = (...path: string[]) => {
@@ -28,6 +31,7 @@ export function usePtzDevice(unit: Unit, schema: FieldSchema): EditSection | nul
   const on = get("ptzEnabled") !== false;
   const byPort = get("ptzSource") === "port";
   const known = unit.properties["ptz"] === true || (byPort && port !== null);
+  const canConnect = ["ptzSource", ...(on ? [] : ["ptzEnabled"])].every((name) => canEditField(system, unit, name));
   const status = t(on ? "cam.ptz.on" : "cam.ptz.off");
   const telemetry = byPort
     ? t("cam.ptz.portText", {
@@ -52,7 +56,7 @@ export function usePtzDevice(unit: Unit, schema: FieldSchema): EditSection | nul
             <p className="sub">{t("cam.ptz.noneHint")}</p>
             <Button
               small
-              disabled={!editing}
+              disabled={!editing || !canConnect}
               onClick={() => {
                 editUnit(unit, prop("ptzSource"), "port");
                 if (!on) editUnit(unit, prop("ptzEnabled"), true);

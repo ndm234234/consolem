@@ -55,7 +55,8 @@ function Warnings({ texts }: { texts: readonly (string | false)[] }) {
 /** Размер человека у детектора толпы. */
 export function HumanSection({ settings, marks }: Props) {
   const t = useT();
-  const { values, set, locked, label } = settings;
+  const { values, set, open, label } = settings;
+  const locked = !open("humanSize");
   const size = humanOf(values);
   const { shown, change } = useHalf(
     size ? [percent(size[0]), percent(size[1])] : [undefined, undefined],
@@ -110,7 +111,8 @@ export function HumanSection({ settings, marks }: Props) {
 }
 
 /** Область и сектора счётчика людей. */
-export function PeopleSection({ settings: { values, set, locked }, marks }: Props) {
+export function PeopleSection({ settings: { values, set, open }, marks }: Props) {
+  const locked = !open("peopleZone");
   const t = useT();
   const zone = peopleOf(values);
   const toggle = (
@@ -177,7 +179,8 @@ export function PeopleSection({ settings: { values, set, locked }, marks }: Prop
 
 const LINES = ["eventLine", "warningLine"] as const;
 /** Шкала и линии уровня воды. */
-export function WaterSection({ settings: { values, set, locked }, marks }: Props) {
+export function WaterSection({ settings: { values, set, open }, marks }: Props) {
+  const locked = !open("waterGauge");
   const t = useT();
   const gauge = gaugeOf(values);
   const toggle = (

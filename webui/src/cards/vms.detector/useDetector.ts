@@ -16,7 +16,7 @@ import {
 import { setOwnSteps } from "../../core/draft/ownStep";
 import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
-import { isOf } from "../../core/kinds/abilities";
+import { canEditField, isOf, isWritable } from "../../core/kinds/abilities";
 import type { System } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { childrenQuery } from "../../core/units/queries";
@@ -45,6 +45,11 @@ export const streamsOf = (system: System, parts: readonly Unit[]) =>
     .map((u) => ({ id: String(u.properties["streamId"]), name: u.name }))
     .toSorted((a, b) => Number(b.id === "main") - Number(a.id === "main"));
 
+const isShown = (schema: FieldSchema, name: string) => {
+  const p = schema.properties?.[name];
+  return p !== undefined && !p["x-hidden"];
+};
+
 /** Настройки детектора: объект с черновиком поверх. */
 export function useSettings(unit: Unit, schema: FieldSchema, camera: Unit | null): Settings {
   const text = useText();
@@ -60,11 +65,8 @@ export function useSettings(unit: Unit, schema: FieldSchema, camera: Unit | null
     option: option ?? null,
     domainId: unit.domainId ?? null,
     streams: streamsOf(system, parts),
-    locked: !system.can("patchUnit"),
-    has: (name) => {
-      const p = schema.properties?.[name];
-      return p !== undefined && !p["x-hidden"];
-    },
+    open: (name) => canEditField(system, unit, name),
+    has: (name) => isShown(schema, name),
     label: (name) => text(schema.properties?.[name]?.["x-label"]) || name,
     set: (name, value, byDefault) => {
       const implied = byDefault !== undefined && (unit.properties[name] ?? null) === null && same(value, byDefault);
@@ -88,11 +90,14 @@ export function useSubs(unit: Unit) {
   );
   const saved = units.map((u): Sub => {
     const draft = drafts[u.uid];
+    const own = asFields(system.kinds.get(u.kind)?.schema);
     return {
       id: u.uid,
       name: String(shown(u, draft, ["name"])),
       values: draftValues(u, draft),
       fresh: false,
+      open: (name) => !isShown(own, name) || canEditField(system, u, name),
+      canName: system.can("patchUnit") && isWritable(u, "name"),
       set: (name, value) => editUnit(u, ["properties", name], value),
       rename: (name) => editUnit(u, ["name"], name),
       remove: () => setRemoving(u.uid),
@@ -118,6 +123,8 @@ export function useSubs(unit: Unit) {
         name,
         values: properties,
         fresh: true,
+        open: () => true,
+        canName: true,
         set: (field, value) => replaceStep(step, stepOf(step.step, kind, name, { ...properties, [field]: value })),
         rename: (next) => replaceStep(step, stepOf(step.step, kind, next, properties)),
         remove: () => dropSteps([step]),
@@ -141,7 +148,7 @@ export function useSubs(unit: Unit) {
     /** Свои области и исключения поддетектора и их предел — из схемы вида */
     rules,
     /** Виды нового поддетектора; пусто — создать нельзя */
-    kinds: offer && system.can("createOperation") ? kinds.map(String) : [],
+    kinds: offer && system.can("createOperation") && system.can("patchUnit") ? kinds.map(String) : [],
     removing,
     endRemoving: () => setRemoving(null),
     /** Удалит «Применить», шагом плана */

@@ -20,7 +20,7 @@ interface Props {
   settings: Settings;
 }
 /** Кто распознаёт лица: детектор или внешний сервер; собирать ли биометрию (профиль 1.17). */
-export function Recognition({ unit, camera, settings: { values, has, set, locked } }: Props) {
+export function Recognition({ unit, camera, settings: { values, has, set, open } }: Props) {
   const t = useT();
   const id = useId();
   const server = serverOf(unit, camera);
@@ -38,7 +38,7 @@ export function Recognition({ unit, camera, settings: { values, has, set, locked
       help={t("det.bio.help")}
       on={values["biometricData"] !== false}
       apart
-      disabled={locked}
+      disabled={!open("biometricData")}
       onChange={(on) => set("biometricData", on, true)}
     />
   );
@@ -51,7 +51,7 @@ export function Recognition({ unit, camera, settings: { values, has, set, locked
         <select
           id={id}
           value={now}
-          disabled={locked}
+          disabled={!open("externalRecognizer")}
           onChange={(e) => set("externalRecognizer", e.target.value || null)}
         >
           <option value="">{t("det.rec.own")}</option>
@@ -75,7 +75,7 @@ export function Recognition({ unit, camera, settings: { values, has, set, locked
           label={t("det.rec.images")}
           help={t("det.rec.imagesHelp")}
           on={values["sendFaceImages"] === true}
-          disabled={locked}
+          disabled={!open("sendFaceImages")}
           onChange={(on) => set("sendFaceImages", on)}
         />
       )}

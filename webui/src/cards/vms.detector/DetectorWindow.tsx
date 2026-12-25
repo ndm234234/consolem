@@ -7,10 +7,10 @@ import { useT } from "../../core/i18n/I18n";
 import { useKept } from "../../core/kept";
 import { endNewSubdetector, newSubdetector } from "../../core/nav/newSubdetector";
 import type { MessageKey } from "../../core/i18n/languages";
-import type { Settings } from "../../form/detectors/family";
+import { canDraw, type Settings } from "../../form/detectors/family";
 import { isWhole, sizeOf } from "../../form/detectors/size";
 import { hasSize } from "../../form/detectors/sections";
-import { detectorShapes, subShapes, swapAreas } from "../../form/detectors/shapes";
+import { canDrawSub, detectorShapes, subShapes, swapAreas } from "../../form/detectors/shapes";
 import { useFrame, type Frame } from "../../form/detectors/useFrame";
 import { useMarks } from "../../form/detectors/useMarks";
 import { ZoneFrame } from "../../form/detectors/ZoneFrame";
@@ -93,6 +93,9 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
   const picked = onSub && !open ? frame.shapes.find((s) => s.key === frame.selected)?.owner : undefined;
   const current = open ?? list.subs.find((s) => s.id === picked) ?? null;
 
+  // Зоны и линии открытого — детектора или поддетектора — сервер менять не даёт
+  const shut = !(onSub && current ? canDrawSub(current) : canDraw(settings));
+
   const show = (next: PanelTab, id: string | null = null) => {
     if (asked) endNewSubdetector();
     setTab(next);
@@ -158,20 +161,30 @@ export function DetectorWindow({ unit, schema, camera, sub: opened, onAll }: Pro
                 frame={frame}
                 pale={rest.flatMap((d) => d.shapes)}
                 size={sizes && hasSize(settings) ? sizeOf(settings.values["objectSize"]) : null}
-                onSize={(size) => settings.set("objectSize", isWhole(size) ? undefined : size)}
+                onSize={
+                  settings.open("objectSize")
+                    ? (size) => settings.set("objectSize", isWhole(size) ? undefined : size)
+                    : undefined
+                }
                 frozen={frozen}
                 hovered={hovered}
                 opened={onSub ? (current?.id ?? null) : null}
                 hidden={!zones}
                 marks={{ drawn: marks, settings }}
-                locked={settings.locked}
+                locked={shut}
                 onTap={(key) => {
                   if (settings.family !== "visitors" || !key.startsWith("visit:") || own.shapes.length < 2) return;
                   swapAreas(settings);
                   toast(t("det.visit.swapped"));
                 }}
               />
-              <p className="sub dw-hint">{t(hintOf(settings, frame, marks.selected, onSub && open !== undefined))}</p>
+              <p className="sub dw-hint">
+                {t(
+                  shut && !plain && marks.selected === null
+                    ? "det.hint.closed"
+                    : hintOf(settings, frame, marks.selected, onSub && open !== undefined),
+                )}
+              </p>
               {camera && camera.status?.link !== "offline" && <PlayLine frozen={frozen} />}
               <CheckRow check={check} pending={pending} onOpen={setChecking} />
             </>

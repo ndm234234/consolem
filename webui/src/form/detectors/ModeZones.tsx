@@ -6,7 +6,7 @@ import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 import { closeArea } from "../frame/areas";
 import { Direction } from "./Conditions";
-import type { Settings } from "./family";
+import { canDraw, type Settings } from "./family";
 import { detectorShapes, wizardZoneShapes } from "./shapes";
 import { limitsOf, useFrame, type Frame } from "./useFrame";
 import { zoneOf, zoneText } from "./wizard/zone";
@@ -37,7 +37,8 @@ interface Props {
  * прямоугольник или полигон. */
 export function ModeZones({ camera, settings, look, onLook, note, acts }: Props) {
   const t = useT();
-  const { values, family, has, set, locked } = settings;
+  const { values, family, has, set } = settings;
+  const locked = !canDraw(settings);
   const zoned = has("zone");
   const mode = zoned ? wizardModeOf(settings) : null;
   const linecross = zoned && family === "linecross";

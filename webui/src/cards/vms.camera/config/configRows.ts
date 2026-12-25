@@ -1,5 +1,6 @@
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { same, shown, type Draft, type Path, isRecord } from "../../../core/draft/draft";
+import { isWritable } from "../../../core/kinds/abilities";
 import { isReadOnly, solve, type FieldSchema } from "../../../form/schema";
 import { draftValues } from "../../../form/useUnitSchema";
 
@@ -42,6 +43,8 @@ export function configRows(
   const add = (unit: Unit, name: string, field: FieldSchema, to: unknown) => {
     const path = ["properties", name];
     const from = shown(unit, drafts[unit.uid], path) ?? (name === "quality" ? QUALITY : undefined);
+    // Закрытое поле сервер не примет: в план его не кладём
+    if (!isWritable(unit, name)) return;
     if (to !== undefined && !same(from ?? field.default, to)) rows.push({ unit, path, field, from, to });
   };
   for (const stream of streams) {

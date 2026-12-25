@@ -40,7 +40,12 @@ export function ProcessorField({ kind, unit, camera, mode = false }: Props & { m
   return (
     <div className="dw-f" data-field="processor">
       <label htmlFor={id}>{t(mode ? "det.k.mode.device" : "det.k.processor")}</label>
-      <select id={id} value={cur} disabled={kind.locked} onChange={(e) => kind.set("processor", e.target.value)}>
+      <select
+        id={id}
+        value={cur}
+        disabled={!kind.open("processor")}
+        onChange={(e) => kind.set("processor", e.target.value)}
+      >
         {[...new Set([...known, cur])].map((v) => (
           <option key={v} value={v} disabled={!known.includes(v)}>
             {name(v)}

@@ -271,6 +271,7 @@ html[data-theme="light"] .status-pop .mi.on{background:var(--one-surface-muted);
 .pf-chip b{color:var(--mu);font-weight:500}
 .pf-chip:hover{border-color:var(--one-border)}
 .pf-chip.on{border-color:var(--bl);background:var(--one-selected-neutral)}
+.pf-chip:disabled{opacity:.45;cursor:default}.pf-chip:disabled:not(.on):hover{border-color:var(--ln)}
 .pf-chip.on b{color:var(--tx)}
 .pf-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:28px;margin-bottom:6px}
 .pf-tbl{width:100%}

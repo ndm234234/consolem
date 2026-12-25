@@ -79,7 +79,7 @@ export function ConnectionForm({ unit, schema, fields }: Props) {
     set("vendor", vendor);
     // Новый производитель — модель из его списка
     const own = modelsOf(system, unit.kind, vendor);
-    if (own.length && !own.includes(get("model"))) set("model", own[0]);
+    if (own.length && !own.includes(get("model")) && isWritable(unit, "model")) set("model", own[0]);
   };
   const suggest = (name: string, options: string[], onChange: (v: string) => void) => (
     <Suggest id={id + name} className={undefined} value={get(name)} options={options} onChange={onChange} />

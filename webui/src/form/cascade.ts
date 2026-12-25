@@ -2,9 +2,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Unit } from "../core/api/gen/contract.schemas";
 import { drafts, editUnit } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
+import { useSystem } from "../core/kinds/SystemProvider";
 import { childrenQuery, unitQuery } from "../core/units/queries";
 import { toast } from "../ui/toasts";
-import { ENABLED, isOn } from "./enabled";
+import { canSwitch, ENABLED, isOn } from "./enabled";
 
 /** Вход или выход включили — нужен включённый канал, выключили последний — не нужен. null — канал менять не надо. */
 export function channelAfter(channel: Unit, others: readonly Unit[], on: boolean, isOn: (u: Unit) => boolean) {
@@ -15,6 +16,7 @@ export function channelAfter(channel: Unit, others: readonly Unit[], on: boolean
 /** Что сделать с каналом ввода-вывода вслед за его входом или выходом. Строка канала — в плане входа, как в старой. */
 export function useChannelSwitch(unit: Unit): (on: boolean) => void {
   const t = useT();
+  const system = useSystem();
   const client = useQueryClient();
   const { parentId } = unit;
   // Канал и его входы читаем заранее: к щелчку они обычно уже здесь
@@ -24,7 +26,7 @@ export function useChannelSwitch(unit: Unit): (on: boolean) => void {
     if (parentId === null) return;
     // Щёлкнули раньше, чем они прочитаны, — дождаться: иначе канал молча остался бы прежним
     const channel = await client.query(unitQuery(parentId));
-    if (channel.kind !== "channel") return;
+    if (channel.kind !== "channel" || !canSwitch(system, channel)) return;
     const siblings = await client.query(childrenQuery(parentId));
     const all = drafts.getState().drafts;
     // Пока читали, переключатель вернули

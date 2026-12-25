@@ -1,5 +1,5 @@
 import { renewBlocks } from "./blocks";
-import { same, samePath, valueAt, withValue, type Accepted, type Draft, type Path } from "./draft";
+import { sameAt, samePath, valueAt, withValue, type Accepted, type Draft, type Path } from "./draft";
 import {
   cardUids,
   drafts,
@@ -72,10 +72,12 @@ function merged(
     : gone.base;
   // Пока правок не было, сервер применил принятое: теперь они против него
   const base = before
-    .filter((a) => !accepted.some((x) => samePath(x.path, a.path)) && same(valueAt(started, a.path), a.from))
+    .filter((a) => !accepted.some((x) => samePath(x.path, a.path)) && sameAt(a.path, valueAt(started, a.path), a.from))
     .reduce((u, a) => withValue(u, a.path, a.to), started);
   const edits = [
-    ...back.filter((e) => !same(e.value, valueAt(base, e.path)) || accepted.some((a) => samePath(a.path, e.path))),
+    ...back.filter(
+      (e) => !sameAt(e.path, e.value, valueAt(base, e.path)) || accepted.some((a) => samePath(a.path, e.path)),
+    ),
     ...(now?.edits.filter((e) => !back.some((x) => samePath(x.path, e.path))) ?? []),
   ];
   return edits.length ? { ...gone, base, edits } : null;

@@ -50,6 +50,21 @@ function canonical(v: unknown): string {
 }
 // null и отсутствие — одно и то же, и внутри объекта тоже: сервер хранит «не задано» отсутствием
 export const same = (a: unknown, b: unknown) => canonical(stored(a) ?? null) === canonical(stored(b) ?? null);
+/** Что в строках списка пишет сам сервер: состояние записи, глубина. Строка с readOnly — его целиком. */
+const SERVER_KEYS: Readonly<Record<string, readonly string[]>> = {
+  extraArchives: ["state", "reason", "replicaLagSec", "depthDays"],
+};
+function ownPart(path: Path, v: unknown): unknown {
+  const keys = path.length === 2 && path[0] === "properties" ? SERVER_KEYS[path[1] ?? ""] : undefined;
+  if (!keys || !Array.isArray(v)) return v;
+  return v
+    .filter((row) => !isRecord(row) || row["readOnly"] !== true)
+    .map((row: unknown) =>
+      isRecord(row) ? Object.fromEntries(Object.entries(row).filter(([key]) => !keys.includes(key))) : row,
+    );
+}
+/** То же значение этого места: что сервер пишет сам, правкой не считается — ни своей, ни чужой. */
+export const sameAt = (path: Path, a: unknown, b: unknown) => same(ownPart(path, a), ownPart(path, b));
 /** Два пакета правок (Merge Patch): здесь null — «снять», отсутствие — «не трогать», это разное. */
 export const samePatch = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 export const samePath = (a: Path, b: Path) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -77,7 +92,7 @@ function baseOf(draft: Draft | undefined, unit: Unit, path: Path): Unit {
   if (!draft) return unit;
   const now = valueAt(unit, path);
   const near = draft.edits.some((e) => e.path.every((key, i) => i >= path.length || key === path[i]));
-  return near || same(valueAt(draft.base, path), now) ? draft.base : withValue(draft.base, path, now);
+  return near || sameAt(path, valueAt(draft.base, path), now) ? draft.base : withValue(draft.base, path, now);
 }
 
 /** Правка поля. Вернули прежнее значение — правки нет; правок не осталось — черновика нет.
@@ -92,7 +107,7 @@ export function edit(
 ): Draft | null {
   const base = baseOf(draft, unit, path);
   const rest = draft?.edits.filter((e) => !samePath(e.path, path)) ?? [];
-  const back = same(valueAt(base, path), value) && !sending;
+  const back = sameAt(path, valueAt(base, path), value) && !sending;
   const edits = back ? rest : [...rest, { path, value, ...(block && { block }) }];
   return edits.length ? { ...draft, base, edits } : null;
 }
@@ -154,7 +169,7 @@ function ordered({ base, edits }: Draft): Edit[] {
 
 /** Принятая правка этого поля, которую изменили ещё раз: новая — против значения, которое применится. */
 const overtaken = (accepted: readonly Accepted[], { path, value }: Edit) =>
-  accepted.find((a) => samePath(a.path, path) && !same(a.to, value));
+  accepted.find((a) => samePath(a.path, path) && !sameAt(path, a.to, value));
 
 /** Правки черновика строками плана. */
 export const draftRows = (draft: Draft, accepted: readonly Accepted[] = []): PlanRow[] =>
@@ -171,9 +186,9 @@ export function plan(draft: Draft, server: Unit, accepted: readonly Accepted[] =
     const from = was ? was.to : valueAt(draft.base, path);
     const read = valueAt(server, path);
     // Принятая правка ещё не применилась: сервер отдаёт прежнее значение, и чужим оно не считается
-    const now = was && same(read, was.from) ? was.to : read;
-    if (same(now, value)) return [];
-    return [{ path, from, to: value, ...(!same(now, from) && { theirs: { value: now } }) }];
+    const now = was && sameAt(path, read, was.from) ? was.to : read;
+    if (sameAt(path, now, value)) return [];
+    return [{ path, from, to: value, ...(!sameAt(path, now, from) && { theirs: { value: now } }) }];
   });
 }
 

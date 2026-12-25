@@ -20,8 +20,8 @@ const cameraSchema = {
   },
 };
 const streamSchema = { properties: { res: { type: "string" }, fps: { type: "integer" } } };
-const rows = (result: Record<string, unknown>) =>
-  configRows(camera, cameraSchema, [stream], streamSchema, {}, readReported(result)).map((r) => [
+const rows = (result: Record<string, unknown>, of = camera) =>
+  configRows(of, cameraSchema, [stream], streamSchema, {}, readReported(result)).map((r) => [
     r.unit.uid,
     r.path[1],
     r.from,
@@ -37,4 +37,9 @@ test("сброс: умолчания схемы и потоки из ответ�
 
 test("загрузка: параметры камеры только те, что она сообщила", () => {
   expect(rows({ properties: { sharpness: 20, own: 5 } })).toEqual([["cam", "sharpness", undefined, 20]]);
+});
+
+test("поля, которые сервер закрыл (Unit.writable), в план не идут", () => {
+  const result = { properties: { sharpness: 20, brightness: 60 } };
+  expect(rows(result, { ...camera, writable: ["brightness"] })).toEqual([["cam", "brightness", 70, 60]]);
 });

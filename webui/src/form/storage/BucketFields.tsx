@@ -6,10 +6,12 @@ import { REGIONS, str, type VolumeProps } from "./volume";
 interface Props {
   provider: string;
   value: VolumeProps;
+  /** Поле можно менять */
+  open: (name: string) => boolean;
   onChange: (change: VolumeProps) => void;
 }
 /** Бакет или контейнер облака: у каждого провайдера свой набор полей. */
-export function BucketFields({ provider, value, onChange }: Props) {
+export function BucketFields({ provider, value, open, onChange }: Props) {
   const t = useT();
   const input = (key: string, label: MessageKey, hint?: MessageKey, placeholder?: string) => (
     <Input
@@ -19,6 +21,7 @@ export function BucketFields({ provider, value, onChange }: Props) {
       {...(placeholder && { placeholder })}
       type={key === "secret" ? "password" : key === "port" ? "number" : "text"}
       value={value[key]}
+      disabled={!open(key)}
       onChange={(v) =>
         onChange({ [key]: key === "port" ? Number(v) || undefined : key === "secret" ? v || undefined : v })
       }
@@ -30,6 +33,7 @@ export function BucketFields({ provider, value, onChange }: Props) {
       field={key}
       hint={hint}
       value={str(value[key])}
+      disabled={!open(key)}
       options={ids.map(([id, text]) => ({ id, label: text }))}
       onChange={(v) => onChange({ [key]: v })}
     />

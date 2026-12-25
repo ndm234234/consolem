@@ -4,7 +4,7 @@ import { useT } from "../../core/i18n/I18n";
 import type { MessageKey } from "../../core/i18n/languages";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
-import { fineFields, type FineField, type Settings } from "./family";
+import { canDraw, fineFields, type FineField, type Settings } from "./family";
 import { Help, NumberInput, NumberRow, SwitchRow } from "./rows";
 import { DrawButton } from "./ShapeRows";
 import type { Frame } from "./useFrame";
@@ -79,10 +79,10 @@ interface FineProps {
 }
 function Fine({ field, settings, frame }: FineProps) {
   const t = useT();
-  const { values, set, locked, label } = settings;
+  const { values, set, open, label } = settings;
   const { name, type, byDefault, min = 0, max = 0, step } = field;
   const value = values[name] ?? byDefault;
-  const common = { label: label(name), help: HELP[name] && t(HELP[name]), disabled: locked };
+  const common = { label: label(name), help: HELP[name] && t(HELP[name]), disabled: !open(name) };
   switch (type) {
     case "number":
       return (
@@ -111,7 +111,7 @@ function Fine({ field, settings, frame }: FineProps) {
 function Choice({ field: { name, type, byDefault }, settings }: Omit<FineProps, "frame">) {
   const t = useT();
   const id = useId();
-  const { values, set, locked, label, streams } = settings;
+  const { values, set, open, label, streams } = settings;
   const options =
     type === "stream"
       ? streams.map((s) => [s.id, s.name] as const)
@@ -124,7 +124,7 @@ function Choice({ field: { name, type, byDefault }, settings }: Omit<FineProps, 
       <label htmlFor={id}>{label(name)}</label>
       <select
         id={id}
-        disabled={locked}
+        disabled={!open(name)}
         value={typeof value === "number" || typeof value === "string" ? value : ""}
         onChange={(e) => set(name, options.find(([v]) => String(v) === e.target.value)?.[0], byDefault)}
       >
@@ -142,7 +142,7 @@ function Choice({ field: { name, type, byDefault }, settings }: Omit<FineProps, 
 /** Пара чисел: диапазон, окно в точках. Уходит целиком; обе части пусты — поля нет. */
 function Pair({ field: { name, type, min = 0, max = 500 }, settings }: Omit<FineProps, "frame">) {
   const t = useT();
-  const { values, set, locked, label } = settings;
+  const { values, set, open, label } = settings;
   const { shown, change } = useHalf(
     readPair(type, values[name], max),
     (pair) => set(name, pair && writePair(type, ...pair, values[name])),
@@ -162,7 +162,7 @@ function Pair({ field: { name, type, min = 0, max = 500 }, settings }: Omit<Fine
               {...limits}
               empty={type !== "range"}
               label={t(texts[i])}
-              disabled={locked}
+              disabled={!open(name)}
               value={shown[i]}
               onChange={(n) => change(i, n)}
             />
@@ -187,15 +187,16 @@ function writePair(type: FineField["type"], a: number, b: number, was: unknown) 
   return { ...(was as object | undefined), width: a, height: b };
 }
 
-function Calibration({ settings: { values, set, locked, label }, frame }: { settings: Settings; frame: Frame }) {
+function Calibration({ settings, frame }: { settings: Settings; frame: Frame }) {
   const t = useT();
+  const { values, set, label } = settings;
   const drawn = pointsOf(values["speedCalibArea"]).length > 0;
   return (
     <div className="dw-f">
       <label>{label("speedCalibArea")}</label>
       <div className="dw-row">
         <span className="sub">{t(drawn ? "det.fine.calibSet" : "det.fine.calibNone")}</span>
-        {!locked && (
+        {canDraw(settings) && (
           <>
             <DrawButton frame={frame} what="cal" label={t(drawn ? "det.fine.calibAgain" : "det.fine.calibDraw")} />
             {drawn && (

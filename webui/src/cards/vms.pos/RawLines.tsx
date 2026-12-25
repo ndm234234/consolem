@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import { useIntl } from "react-intl";
 import type { PosRawLines } from "../../core/api/gen/contract.schemas";
 import { useT } from "../../core/i18n/I18n";
-import { useSystem } from "../../core/kinds/SystemProvider";
 import { useProblemText } from "../../core/i18n/useProblemText";
 import { Button } from "../../ui/Button";
 import { Card } from "../../ui/Card";
@@ -15,6 +14,8 @@ import type { PosParse } from "./usePosParse";
 import { NEW_WORD } from "./Words";
 
 type Use = "start" | "end" | "word";
+/** Свойство, которое пополняет строка */
+const FIELDS = { start: "receiptStartWords", end: "receiptEndWords", word: "words" } as const;
 const VIEWS = ["parsed", "raw"] as const;
 
 /** «Строки от кассы»: слова чека и подсветки берут прямо из них. */
@@ -22,7 +23,6 @@ export function RawLines({ pos, raw, parse }: { pos: Pos; raw: ReturnType<typeof
   const t = useT();
   const { rules, words, set } = pos;
   const problemText = useProblemText();
-  const { can } = useSystem();
   const [view, setView] = useState<(typeof VIEWS)[number]>("parsed");
   const came = raw.data?.items ?? [];
   const answer = parse.data;
@@ -38,15 +38,9 @@ export function RawLines({ pos, raw, parse }: { pos: Pos; raw: ReturnType<typeof
     items.map((x) => x.text),
     parsed ? rules : { ...rules, marked: byParser ? { first: -1, last: -1 } : undefined },
   );
-  const uses: readonly Use[] = !can("patchUnit")
-    ? []
-    : byParser
-      ? ["word"]
-      : rules.byStart
-        ? ["start", "word"]
-        : ["start", "end", "word"];
+  const fits: readonly Use[] = byParser ? ["word"] : rules.byStart ? ["start", "word"] : ["start", "end", "word"];
+  const uses = fits.filter((what) => pos.open(FIELDS[what]));
   const use = (what: Use, text: string) => {
-    const name = what === "start" ? "receiptStartWords" : "receiptEndWords";
     const list = what === "word" ? words.map((w) => w.msg) : rules[what];
     if (!text) return;
     if (list.includes(text)) toast(t("pos.raw.taken", { word: text }));
@@ -54,7 +48,7 @@ export function RawLines({ pos, raw, parse }: { pos: Pos; raw: ReturnType<typeof
     else if (what !== "word" && list.length >= MAX_WORDS) toast(t("pos.full", { n: MAX_WORDS }));
     else {
       if (what === "word") set("words", [...words, { msg: text, ...NEW_WORD }]);
-      else set(name, [...list, text]);
+      else set(FIELDS[what], [...list, text]);
       toast(t(`pos.raw.added.${what}`, { word: text }));
     }
   };

@@ -120,13 +120,28 @@ interface SwitchProps {
   list?: boolean;
   /** Подпись у правого края, как у остальных полей */
   apart?: boolean;
+  /** Свойство, к которому приводит отказ сервера (ui/reachField.ts) */
+  field?: string;
   disabled: boolean;
   onChange: (on: boolean) => void;
 }
-export function SwitchRow({ label, short, on, help, list = false, apart = false, disabled, onChange }: SwitchProps) {
+export function SwitchRow({
+  label,
+  short,
+  on,
+  help,
+  list = false,
+  apart = false,
+  field,
+  disabled,
+  onChange,
+}: SwitchProps) {
   const id = useId();
   return (
-    <div className={["dw-f", list ? "dw-lst-f" : !apart && "dw-arc-f", disabled && "dis"].filter(Boolean).join(" ")}>
+    <div
+      className={["dw-f", list ? "dw-lst-f" : !apart && "dw-arc-f", disabled && "dis"].filter(Boolean).join(" ")}
+      data-field={field}
+    >
       <label className="dw-swl">
         <Switch on={on} labelId={id} disabled={disabled} onChange={() => onChange(!on)} />
         {short}

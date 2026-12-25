@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Unit } from "../api/gen/contract.schemas";
-import { edit, plan, pointerPath, shown, toPatch, type Draft } from "./draft";
+import { edit, plan, pointerPath, sameAt, shown, toPatch, type Draft } from "./draft";
 import { drafts, dropApplied, dropEdits, editUnit, startSending } from "./drafts";
 
 const unit = (properties: Unit["properties"], version = "1"): Unit => ({
@@ -42,6 +42,34 @@ test("другой поменял соседнее поле — правка о�
 test("другой поменял то же поле — план говорит, что там теперь", () => {
   const d = must(edit(undefined, unit({ port: 80 }), port, 81));
   expect(plan(d, unit({ port: 90 }, "2"))).toEqual([{ path: port, from: 80, to: 81, theirs: { value: 90 } }]);
+});
+
+const extra = ["properties", "extraArchives"];
+const row = (more: object) => ({ archiveId: "a", retentionDays: 60, ...more });
+
+test("сервер сам обновил состояние и глубину строки хранилища — чужой правкой это не считается", () => {
+  const was = unit({ extraArchives: [row({ state: "running", depthDays: 15 })] });
+  const mine = [row({ retentionDays: 50 })];
+  const d = must(edit(undefined, was, extra, mine));
+  const later = unit({ extraArchives: [row({ state: "waiting", reason: "нет места", depthDays: 16 })] }, "2");
+  expect(plan(d, later)[0]).not.toHaveProperty("theirs");
+  // Сервер принял правку и дописал своё — менять нечего
+  expect(plan(d, unit({ extraArchives: [row({ retentionDays: 50, depthDays: 16 })] }, "3"))).toEqual([]);
+  // Настройку строки поменял другой — спор остаётся
+  expect(plan(d, unit({ extraArchives: [row({ retentionDays: 7, depthDays: 16 })] }, "4"))[0]).toHaveProperty("theirs");
+});
+
+test("строку хранилища только для чтения ведёт сервер: в споре она не участвует", () => {
+  const shared = { archiveId: "b", readOnly: true, recordMode: "always" };
+  const d = must(edit(undefined, unit({ extraArchives: [row({}), shared] }), extra, [row({ retentionDays: 50 })]));
+  expect(plan(d, unit({ extraArchives: [row({})] }, "2"))[0]).not.toHaveProperty("theirs");
+  expect(edit(undefined, unit({ extraArchives: [row({}), shared] }), extra, [row({ depthDays: 1 })])).toBeNull();
+});
+
+test("те же ключи в другом поле — обычные данные", () => {
+  expect(sameAt(["properties", "other"], [{ depthDays: 1 }], [{ depthDays: 2 }])).toBe(false);
+  expect(sameAt(["properties", "ptz", "extraArchives"], [{ state: "a" }], [{ state: "b" }])).toBe(false);
+  expect(sameAt(["properties", "depthDays"], 1, 2)).toBe(false);
 });
 
 test("поле правят, пока применяется прежняя правка, которая сняла ключ объекта: спора нет, а чужая правка видна", () => {

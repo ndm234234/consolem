@@ -78,7 +78,7 @@ const PATH = ["properties", "selfDiag"];
 function SelfDiag({ unit }: { unit: Unit }) {
   const t = useT();
   const id = useId();
-  const locked = useLocked();
+  const locked = useLocked(unit, "selfDiag");
   const draft = useDrafts((s) => s.drafts[unit.uid]);
   const on = shown(unit, draft, PATH) !== false;
   const rules = unit.properties["selfDiagRules"] as Rule[] | undefined;

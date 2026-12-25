@@ -85,7 +85,7 @@ function InterfaceField({ unit }: { unit: Unit }) {
   const text = useText();
   const { kinds } = useSystem();
   const id = useId();
-  const locked = useLocked();
+  const locked = useLocked(unit, "networkInterface");
   const draft = useDrafts((s) => s.drafts[unit.uid]);
   const list = (unit.properties["networkInterfaces"] ?? []) as { name: string; ip?: string }[];
   const now = shown(unit, draft, INTERFACE);

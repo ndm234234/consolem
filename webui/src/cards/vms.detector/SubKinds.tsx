@@ -2,7 +2,7 @@ import { useId } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { Direction } from "../../form/detectors/Conditions";
 import { Help, NumberInput, NumberRow, SegRow, SwitchRow } from "../../form/detectors/rows";
-import { extraFull, hasExclusions, type Sub, type SubRules } from "../../form/detectors/shapes";
+import { canDrawSub, extraFull, hasExclusions, type Sub, type SubRules } from "../../form/detectors/shapes";
 import { DrawButton, ShapeRows } from "../../form/detectors/ShapeRows";
 import type { Frame } from "../../form/detectors/useFrame";
 import { isLine, lineOf } from "../../form/detectors/zones";
@@ -14,10 +14,10 @@ interface Props {
   sub: Sub;
   frame: Frame;
   rules: SubRules;
-  locked: boolean;
 }
 /** Области и исключения поддетектора: у линии и полосы — только исключения. */
-export function SubAreas({ sub, frame, rules, locked }: Props) {
+export function SubAreas({ sub, frame, rules }: Props) {
+  const locked = !canDrawSub(sub);
   const t = useT();
   const kind = sub.values["subdetectorKind"];
   const own = frame.shapes.filter((s) => s.owner === sub.id && (!isLine(kind) || s.look === "ex"));
@@ -49,15 +49,7 @@ export function SubAreas({ sub, frame, rules, locked }: Props) {
 }
 
 /** Линия и полоса: направление словами, ширина полосы, «Показывать линию в окне наблюдения». */
-export function LineParts({
-  sub: { values, set },
-  schema,
-  locked,
-}: {
-  sub: Sub;
-  schema: FieldSchema;
-  locked: boolean;
-}) {
+export function LineParts({ sub: { values, set, open }, schema }: { sub: Sub; schema: FieldSchema }) {
   const t = useT();
   const kind = values["subdetectorKind"];
   const fields = schema.properties ?? {};
@@ -68,7 +60,7 @@ export function LineParts({
       value={values["direction"]}
       line={line}
       help={help}
-      disabled={locked}
+      disabled={!open("direction")}
       onChange={(v) => set("direction", v === "both" && kind === "stripe" ? undefined : v)}
     />
   );
@@ -89,7 +81,7 @@ export function LineParts({
               min={fields["width"]?.minimum ?? 0}
               max={fields["width"]?.maximum ?? 100}
               step={0.5}
-              disabled={locked}
+              disabled={!open("width")}
               value={num(values["width"], 5)}
               onChange={(v) =>
                 v !== undefined && set("width", Math.round(v * 2) / 2 === 5 ? undefined : Math.round(v * 2) / 2)
@@ -106,7 +98,7 @@ export function LineParts({
           help={t("det.sub.showLineHelp")}
           apart
           on={values["showLine"] !== false}
-          disabled={locked}
+          disabled={!open("showLine")}
           onChange={(on) => set("showLine", on ? undefined : false)}
         />
       )}
@@ -115,7 +107,7 @@ export function LineParts({
 }
 
 /** Направление перехода между областями. */
-export function A2aDirection({ sub: { values, set }, locked }: { sub: Sub; locked: boolean }) {
+export function A2aDirection({ sub: { values, set, open } }: { sub: Sub }) {
   const t = useT();
   const value = values["direction"] === "ba" || values["direction"] === "both" ? values["direction"] : "ab";
   return (
@@ -123,7 +115,7 @@ export function A2aDirection({ sub: { values, set }, locked }: { sub: Sub; locke
       label={t("det.direction")}
       help={t("det.sub.a2aDirHelp")}
       value={value}
-      disabled={locked}
+      disabled={!open("direction")}
       options={[
         ["ab", t("det.sub.a2a.ab")],
         ["ba", t("det.sub.a2a.ba")],
@@ -136,15 +128,13 @@ export function A2aDirection({ sub: { values, set }, locked }: { sub: Sub; locke
 
 /** «Множество объектов»: в диапазоне или вне, от и до, пауза, кадры подряд. Пределы — схема и trackedObjectsMax детектора. */
 export function MultiParts({
-  sub: { values, set },
+  sub: { values, set, open },
   schema,
   cap,
-  locked,
 }: {
   sub: Sub;
   schema: FieldSchema;
   cap: number | null;
-  locked: boolean;
 }) {
   const t = useT();
   const id = useId();
@@ -161,7 +151,7 @@ export function MultiParts({
           label={t("det.sub.range")}
           help={t(out ? "det.sub.rangeOutHelp" : "det.sub.rangeInHelp")}
           value={out ? "out" : "in"}
-          disabled={locked}
+          disabled={!open("rangeMode")}
           options={[
             ["in", t("det.sub.rangeIn")],
             ["out", t("det.sub.rangeOut")],
@@ -177,7 +167,7 @@ export function MultiParts({
             label={t("det.sub.objFrom")}
             min={fields["minObjects"]?.minimum ?? 1}
             max={limit("minObjects", 100_000)}
-            disabled={locked}
+            disabled={!open("minObjects")}
             value={from}
             onChange={(v) => v !== undefined && set("minObjects", v)}
           />
@@ -188,7 +178,7 @@ export function MultiParts({
               min={fields["maxObjects"]?.minimum ?? 1}
               max={limit("maxObjects", 100_000)}
               empty
-              disabled={locked}
+              disabled={!open("maxObjects")}
               value={to}
               onChange={(v) => set("maxObjects", v)}
             />
@@ -212,7 +202,7 @@ export function MultiParts({
           help={t("det.sub.cooldownHelp")}
           min={fields["cooldownSec"]?.minimum ?? 0}
           max={fields["cooldownSec"]?.maximum ?? 86_400}
-          disabled={locked}
+          disabled={!open("cooldownSec")}
           value={num(values["cooldownSec"], 1)}
           onChange={(v) => v !== undefined && set("cooldownSec", v === 1 ? undefined : v)}
         />
@@ -223,7 +213,7 @@ export function MultiParts({
           help={t("det.sub.framesHelp")}
           min={fields["confirmFrames"]?.minimum ?? 1}
           max={fields["confirmFrames"]?.maximum ?? 1000}
-          disabled={locked}
+          disabled={!open("confirmFrames")}
           value={num(values["confirmFrames"], 1)}
           onChange={(v) => v !== undefined && set("confirmFrames", v === 1 ? undefined : v)}
         />

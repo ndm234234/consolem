@@ -3,6 +3,7 @@ import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useKept } from "../../../core/kept";
 import { useT } from "../../../core/i18n/I18n";
 import { denialOf } from "../../../core/kinds/rights";
+import { canEditField } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Icon } from "../../../ui/Icon";
 import { useOptionEdits } from "../plan";
@@ -40,7 +41,7 @@ interface Props {
 }
 function DomainMaps({ domain, domains, target, onDomain }: Props) {
   const t = useT();
-  const { can } = useSystem();
+  const system = useSystem();
   const { edited } = useOptionEdits();
   const maps = useMaps(domain);
   const [chosen, setChosen] = useKept<ProviderId | "">(`maps.provider.${domain.uid}`, "");
@@ -66,7 +67,7 @@ function DomainMaps({ domain, domains, target, onDomain }: Props) {
     if (page.current) page.current.scrollTop = 0;
   };
   const offline = isOffline(domain);
-  const readOnly = offline || !can("patchUnit") || !!denialOf(domain, "edit");
+  const readOnly = offline || !canEditField(system, domain, "mapProviders") || !!denialOf(domain, "edit");
   return (
     <>
       <div className="sc op-page mp-page" ref={page}>

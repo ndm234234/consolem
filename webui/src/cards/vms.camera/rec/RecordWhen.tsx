@@ -80,7 +80,7 @@ function Schedule({ recording, editing }: { recording: Recording; editing: boole
         <select
           id={field}
           title={picked?.name}
-          disabled={!editing}
+          disabled={!editing || !recording.open("recordScheduleId")}
           value={picked?.id ?? ""}
           onChange={(e) => {
             if (e.target.value !== NEW) setProp("recordScheduleId", e.target.value);

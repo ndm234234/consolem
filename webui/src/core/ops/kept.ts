@@ -1,5 +1,5 @@
 import type { OperationItemRequest, Unit } from "../api/gen/contract.schemas";
-import { editsOf, same, valueAt, type Edit } from "../draft/draft";
+import { editsOf, sameAt, valueAt, type Edit } from "../draft/draft";
 import { queue, rowState, type Job, type JobRow } from "./queue";
 
 /** Чего ждёт принятый шаг: значения, которые сервер запишет, и версия объекта до них. */
@@ -32,7 +32,7 @@ const isWritten = (unit: Unit, { version, values }: Want) =>
   values.every(({ path, value }) =>
     path[0] === "properties" && unit.secrets?.[path[1] ?? ""] !== undefined
       ? unit.version !== version
-      : same(valueAt(unit, path), value),
+      : sameAt(path, valueAt(unit, path), value),
   );
 
 /** Объекты, чьи принятые шаги сервер ещё не применил. */

@@ -1,12 +1,10 @@
 import { useState } from "react";
 import type { Point } from "../frame/geometry";
 import type { Settings } from "./family";
-import { moveMark, type Grab } from "./marks";
-
-const MARK = /^(rod|human|people|water)(:|$)/;
+import { canMove, moveMark, type Grab } from "./marks";
 
 /** Рейки, рамка человека, сектора и шкала на кадре: что выбрано и что тянут. */
-export function useMarks({ values, set }: Settings) {
+export function useMarks({ values, set, open }: Settings) {
   const [selected, select] = useState<string | null>(null);
   const [humanAt, setHumanAt] = useState<Point>([0.3, 0.96]);
   const [count, setCount] = useState(0);
@@ -24,7 +22,7 @@ export function useMarks({ values, set }: Settings) {
     },
     /** true — взяли фигуру */
     down: (from: Point, hit: string | null): boolean => {
-      if (!hit || !MARK.test(hit)) {
+      if (!hit || !canMove({ open }, hit)) {
         select(null);
         return false;
       }

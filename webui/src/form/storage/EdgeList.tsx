@@ -4,6 +4,7 @@ import { unitQuery } from "../../core/units/queries";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
+import { canEditField } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
 import { Icon } from "../../ui/Icon";
@@ -35,7 +36,7 @@ export function EdgeList({ archive }: { archive: Unit }) {
 
 function OnServer({ archive, serverId }: { archive: Unit; serverId: string }) {
   const t = useT();
-  const { can } = useSystem();
+  const system = useSystem();
   const volume = useEdgeVolume();
   const go = useNav((s) => s.go);
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set());
@@ -57,10 +58,11 @@ function OnServer({ archive, serverId }: { archive: Unit; serverId: string }) {
       </>
     );
   const picked = list.filter(({ edge }) => checked.has(edge.uid));
+  const open = picked.filter(({ edge }) => canEditField(system, edge, "replication"));
   const toggle = (uids: string[], on: boolean) =>
     setChecked(new Set(on ? [...checked, ...uids] : [...checked].filter((uid) => !uids.includes(uid))));
   const setAll = (mode: string) => {
-    for (const { edge } of picked)
+    for (const { edge } of open)
       editUnit(edge, ["properties", "replication"], {
         ...(draftValues(edge, drafts[edge.uid])["replication"] as object | undefined),
         mode,
@@ -69,7 +71,7 @@ function OnServer({ archive, serverId }: { archive: Unit; serverId: string }) {
     toast(
       t("edge.list.planned", {
         mode: t(mode === "all" ? "rec.edge.all" : "rec.edge.none").toLowerCase(),
-        n: picked.length,
+        n: open.length,
       }),
     );
     setChecked(new Set());
@@ -84,7 +86,7 @@ function OnServer({ archive, serverId }: { archive: Unit; serverId: string }) {
         <select
           aria-label={t("edge.constant")}
           value=""
-          disabled={!picked.length || !can("patchUnit")}
+          disabled={!open.length}
           onChange={(e) => setAll(e.target.value)}
         >
           <option value="">{t("edge.constant")}…</option>
@@ -176,10 +178,10 @@ function OnServer({ archive, serverId }: { archive: Unit; serverId: string }) {
       <p className="sub" style={{ marginBlockStart: 10 }}>
         {t("edge.list.hint")}
       </p>
-      {can("listRules") && (
+      {system.can("listRules") && (
         <div className="nt er-rules-nt" style={{ marginBlockStart: 10 }}>
           {t("edge.rulesNote")}{" "}
-          {can("createRule") && (
+          {system.can("createRule") && (
             <button type="button" className="lk lk-act" onClick={() => pullRule("rgap")}>
               {t("edge.newRule")}
             </button>

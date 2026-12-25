@@ -4,6 +4,7 @@ import { shown } from "../../../core/draft/draft";
 import { editUnit, useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
 import { useKept } from "../../../core/kept";
+import { canEditField } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import type { FieldSchema } from "../../../form/schema";
 import { Button } from "../../../ui/Button";
@@ -65,7 +66,7 @@ const maxItems = (p: FieldSchema & { maxItems?: number }) => p.maxItems ?? 8;
 function CircleEditor({ unit, streams, player, max }: Omit<Props, "schema"> & { max: number }) {
   const t = useT();
   const { video, modes, caption, offline } = useFrameVideo(player, unit);
-  const { can } = useSystem();
+  const system = useSystem();
   const value = useDrafts((s) => shown(unit, s.drafts[unit.uid], PATH));
   const [picked, setPicked] = useKept<string | null>(`cam.circle.${unit.uid}`, null);
   const [drag, setDrag] = useState<{ from: Point; was: Circle; resize: boolean } | null>(null);
@@ -75,7 +76,7 @@ function CircleEditor({ unit, streams, player, max }: Omit<Props, "schema"> & { 
   const own = list.find((c) => c.streamId === streamId);
   const circle = own ?? { streamId, ...INSCRIBED };
   const rest = list.filter((c) => c !== own);
-  const canEdit = can("patchUnit");
+  const canEdit = canEditField(system, unit, "fisheyeCircles");
   const set = (next: Partial<Circle>) => {
     if (!own && list.length >= max) {
       toast(t("cam.circle.many", { n: max }));

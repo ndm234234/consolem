@@ -34,7 +34,7 @@ export function AreaFrame({ pos, cameraId, area, lines, onChange }: Props) {
   const tooSmall = overflows(visible, pos.lineHeight, { x, y, w, h });
 
   const down = (e: PointerEvent<HTMLElement>) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || !pos.open("overlays")) return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     const corner = e.target instanceof Element ? e.target.getAttribute("data-grip") : null;

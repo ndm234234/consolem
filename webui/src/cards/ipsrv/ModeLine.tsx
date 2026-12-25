@@ -4,6 +4,7 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import { shown, valueAt } from "../../core/draft/draft";
 import { drafts, editUnit, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
+import { canEditField } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { hasSendMode, SEND_PATH, streamDeviceEdits } from "../../form/deviceEdits";
 import { Switch } from "../../form/Field";
@@ -16,7 +17,8 @@ export function ModeLine({ unit, cameras }: { unit: Unit; cameras: readonly Unit
   const t = useT();
   const id = useId();
   const { touch } = useBlock("send");
-  const { can, kinds } = useSystem();
+  const system = useSystem();
+  const { kinds } = system;
   const [asked, setAsked] = useState(false);
   const on = useDrafts((s) => shown(unit, s.drafts[unit.uid], SEND_PATH) === "console");
   const { vendor } = unit.properties;
@@ -47,7 +49,7 @@ export function ModeLine({ unit, cameras }: { unit: Unit; cameras: readonly Unit
         <Switch
           on={on}
           labelId={id}
-          disabled={!can("patchUnit")}
+          disabled={!canEditField(system, unit, "streamsMode")}
           onChange={() => {
             if (on) turnOff();
             else setAsked(true);

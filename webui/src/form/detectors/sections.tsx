@@ -6,18 +6,18 @@ import { useNav } from "../../core/nav/nav";
 import { unitQuery } from "../../core/units/queries";
 import { asFields } from "../schema";
 import { Button } from "../../ui/Button";
-import { SIZED, type Settings } from "./family";
+import { isShut, SIZED, type Settings } from "./family";
 import { ClassChips, Help, Section, SizeRows, SwitchRow } from "./rows";
 import { isWhole, sizeOf } from "./size";
 
 export type Props = { settings: Settings };
 
-export function ClassSection({ settings: { family, values, has, set, locked } }: Props) {
+export function ClassSection({ settings: { family, values, has, set, open } }: Props) {
   const t = useT();
   if ((family !== "linecross" && family !== "neural") || !has("classes")) return null;
   return (
     <Section title={t("det.classes")}>
-      <ClassChips value={values["classes"]} disabled={locked} onChange={(v) => set("classes", v)} />
+      <ClassChips value={values["classes"]} disabled={!open("classes")} onChange={(v) => set("classes", v)} />
       <Help>{t("det.classes.help")}</Help>
     </Section>
   );
@@ -31,7 +31,7 @@ interface SizeProps extends Props {
 export const hasSize = ({ family, has }: Settings) => SIZED.includes(family) && has("objectSize");
 export function SizeSection({ settings, shown = false, onShow }: SizeProps) {
   const t = useT();
-  const { values, set, locked } = settings;
+  const { values, set, open } = settings;
   if (!hasSize(settings)) return null;
   return (
     <Section
@@ -52,7 +52,7 @@ export function SizeSection({ settings, shown = false, onShow }: SizeProps) {
       <div className="dw-f">
         <SizeRows
           size={sizeOf(values["objectSize"])}
-          disabled={locked}
+          disabled={!open("objectSize")}
           onChange={(size) => set("objectSize", isWhole(size) ? undefined : size)}
         />
         <Help>{t(shown ? "det.size.drag" : "det.size.help")}</Help>
@@ -62,7 +62,8 @@ export function SizeSection({ settings, shown = false, onShow }: SizeProps) {
 }
 
 /** Архив и показ: что сервер записывает и что видит оператор. */
-export function ArchiveSection({ settings: { family, values, has, set, locked, label, domainId, fresh } }: Props) {
+export function ArchiveSection({ settings }: Props) {
+  const { family, values, has, set, open, label, domainId, fresh } = settings;
   const t = useT();
   const go = useNav((s) => s.go);
   const { apps, kinds } = useSystem();
@@ -90,7 +91,11 @@ export function ArchiveSection({ settings: { family, values, has, set, locked, l
         )}
         help={t(`det.arc.${name}`)}
         on={on(name, byDefault)}
-        disabled={locked || (name === "showTrackLifespan" && !tracks)}
+        disabled={
+          !open(name) ||
+          (name === "showTrackLifespan" && !tracks) ||
+          (name === "showTracks" && isShut(settings, "showTrackLifespan"))
+        }
         onChange={(v) => {
           set(name, v, byDefault);
           // Без треков времени жизни не видно

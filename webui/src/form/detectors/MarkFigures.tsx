@@ -3,6 +3,7 @@ import { useT } from "../../core/i18n/I18n";
 import { HEIGHT, WIDTH, type Point } from "../frame/geometry";
 import type { Settings } from "./family";
 import {
+  canMove,
   gaugeOf,
   hasHuman,
   hasRods,
@@ -33,13 +34,14 @@ export function MarkFigures({ settings, marks: { selected, humanAt }, handles }:
   const human = hasHuman(settings) ? humanOf(values) : null;
   const people = family === "people" ? peopleOf(values) : null;
   const gauge = family === "water" ? gaugeOf(values) : null;
-  const common = { selected, handles };
+  const common = (kind: string) => ({ selected, handles: handles && canMove(settings, kind) });
   return (
     <>
-      {hasRods(settings) && rodsOf(values).map((rod, i) => <RodFigure key={i} rod={rod} index={i} {...common} />)}
-      {human && <HumanFigure size={human} at={humanAt} handles={handles} />}
-      {people && <PeopleFigure zone={people} {...common} />}
-      {gauge && <GaugeFigure gauge={gauge} {...common} />}
+      {hasRods(settings) &&
+        rodsOf(values).map((rod, i) => <RodFigure key={i} rod={rod} index={i} {...common("rod")} />)}
+      {human && <HumanFigure size={human} at={humanAt} handles={common("human").handles} />}
+      {people && <PeopleFigure zone={people} {...common("people")} />}
+      {gauge && <GaugeFigure gauge={gauge} {...common("water")} />}
     </>
   );
 }

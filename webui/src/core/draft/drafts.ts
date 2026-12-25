@@ -4,7 +4,7 @@ import type { OperationItemRequest, ProblemError, Unit } from "../api/gen/contra
 import {
   edit,
   pointerPath,
-  same,
+  sameAt,
   samePath,
   stored,
   valueAt,
@@ -140,7 +140,7 @@ export function dropApplied(uid: string, rows: readonly PlanRow[]) {
     rows.map((r) => r.path),
   );
   const edits = drafts.getState().drafts[uid]?.edits ?? [];
-  const isNewer = ({ path, to }: PlanRow) => edits.some((e) => samePath(e.path, path) && !same(e.value, to));
+  const isNewer = ({ path, to }: PlanRow) => edits.some((e) => samePath(e.path, path) && !sameAt(path, e.value, to));
   for (const { path, to } of rows.filter(isNewer)) keepMine(uid, path, to);
   dropPaths(
     uid,
@@ -161,7 +161,7 @@ export function startSending(uid: string, rows: readonly PlanRow[]): () => void 
       (path) =>
         !isSending(sending, uid, path) &&
         !isAccepted(accepted, uid, path) &&
-        was?.edits.some((e) => samePath(e.path, path) && same(valueAt(was.base, path), e.value)),
+        was?.edits.some((e) => samePath(e.path, path) && sameAt(path, valueAt(was.base, path), e.value)),
     );
     if (back.length) dropPaths(uid, back);
   };
@@ -186,7 +186,7 @@ function takenAt(accepted: readonly Accepted[] = [], path: Path): Accepted | nul
 /** Правку сервер уже принял и применит сам: применять её ещё раз не нужно. */
 export function isTaken(accepted: readonly Accepted[] | undefined, { path, value }: Edit): boolean {
   const last = takenAt(accepted, path);
-  return last !== null && same(last.to, value);
+  return last !== null && sameAt(path, last.to, value);
 }
 /** Черновики без принятых правок: что ещё применять. Принятое — в base: новые правки идут поверх него. */
 export const openDrafts = ({ drafts: all, accepted }: Pick<Drafts, "drafts" | "accepted">): Drafts["drafts"] =>
@@ -221,10 +221,10 @@ export function acceptLater(unit: Unit, rows: readonly PlanRow[], unread = false
       ...(unread && { unread }),
     }))
     // Возврат к тому, что на сервере сейчас: ждать нечего
-    .filter(({ from, to }) => !same(from, to));
+    .filter(({ path, from, to }) => !sameAt(path, from, to));
   if (!fresh.length) return;
   // Прежняя принятая правка того же поля ждёт дальше: сервер применит её раньше новой
-  const isRepeat = (a: Accepted) => fresh.some((f) => samePath(f.path, a.path) && same(f.to, a.to));
+  const isRepeat = (a: Accepted) => fresh.some((f) => samePath(f.path, a.path) && sameAt(a.path, f.to, a.to));
   drafts.setState((s) => ({
     accepted: { ...s.accepted, [uid]: [...(s.accepted[uid] ?? []).filter((a) => !isRepeat(a)), ...fresh] },
   }));
@@ -254,13 +254,13 @@ export function settleAccepted(unit: Unit): boolean {
     // Секрет сервер не отдаёт ни до, ни после: что его сменили, видно только по версии
     const [top, key = ""] = path;
     const hidden = top === "properties" && unit.secrets?.[key] !== undefined && unit.version !== version;
-    if (same(now, from) && !hidden) continue;
+    if (sameAt(path, now, from) && !hidden) continue;
     forgetAccepted(uid, [path]);
     const edit = all[uid]?.edits.find((e) => samePath(e.path, path));
     if (!edit) continue;
-    if (!same(edit.value, to)) keepMine(uid, path, to);
+    if (!sameAt(path, edit.value, to)) keepMine(uid, path, to);
     // Там третье значение — его записал другой: решает человек
-    else if (hidden || same(now, stored(to))) dropPaths(uid, [path]);
+    else if (hidden || sameAt(path, now, stored(to))) dropPaths(uid, [path]);
   }
   return !drafts.getState().accepted[uid];
 }

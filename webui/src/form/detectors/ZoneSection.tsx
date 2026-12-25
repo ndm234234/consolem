@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { Button } from "../../ui/Button";
 import { toast } from "../../ui/toasts";
-import type { Settings } from "./family";
+import { canDraw, type Settings } from "./family";
 import { DrawButton, ShapeRows } from "./ShapeRows";
 import { Help, Section } from "./rows";
 import { swapAreas } from "./shapes";
@@ -19,7 +19,8 @@ interface Props {
 /** Зоны детектирования: что на кадре и чем рисовать. */
 export function ZoneSection({ settings, frame, shapes }: Props) {
   const t = useT();
-  const { family, locked, values, has } = settings;
+  const { family, values, has } = settings;
+  const locked = !canDraw(settings);
   if (family === "visitors") return <VisitorSection settings={settings} frame={frame} shapes={shapes} />;
   const mode = zoneModeOf(settings);
   if (mode) return <ModeSection settings={settings} frame={frame} shapes={shapes} mode={mode} />;
@@ -59,7 +60,8 @@ export function ZoneSection({ settings, frame, shapes }: Props) {
 
 function VisitorSection({ settings, frame, shapes }: Props) {
   const t = useT();
-  const { locked, has } = settings;
+  const { has } = settings;
+  const locked = !canDraw(settings);
   const both = shapes.length === 2;
   return (
     <Section title={t("det.visit.areas")}>
@@ -98,7 +100,8 @@ function VisitorSection({ settings, frame, shapes }: Props) {
  * нейроклассификатор — прямоугольники и многоугольники; запрещённое направление — линия, направление и область. */
 function ModeSection({ settings, frame, shapes, mode }: Props & { mode: ZoneMode }) {
   const t = useT();
-  const { locked, values, has, set } = settings;
+  const { values, has, set, open } = settings;
+  const locked = !canDraw(settings);
   const areas = shapes.filter((s) => s.look === "in" || s.look === "ex");
   const line = polylineOf(values["zone"]);
   const noArea = !areas.some((s) => s.look === "in");
@@ -129,7 +132,7 @@ function ModeSection({ settings, frame, shapes, mode }: Props & { mode: ZoneMode
           value={values["direction"]}
           line={line}
           help={t("det.zm.dirHelp")}
-          disabled={locked}
+          disabled={!open("direction")}
           onChange={(v) => set("direction", v, "both")}
         />
       )}

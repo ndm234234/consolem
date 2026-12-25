@@ -5,6 +5,7 @@ import { same, shown, valueAt } from "../../../core/draft/draft";
 import { editUnit, useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
 import type { MessageKey } from "../../../core/i18n/languages";
+import { canEditField } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { useNav } from "../../../core/nav/nav";
 import type { FieldSchema } from "../../../form/schema";
@@ -58,7 +59,7 @@ export function MaskEditor({ unit, schema, player, edited, onEdit }: Props) {
   const t = useT();
   const { video, modes, caption, take, offline } = useFrameVideo(player, unit);
   const { look } = useMaskLook(unit);
-  const { can } = useSystem();
+  const system = useSystem();
   const draft = useDrafts((s) => s.drafts[unit.uid]);
   const saved = maskAreas(shown(unit, draft, PATH));
   const [view, setView] = useState(false);
@@ -66,7 +67,7 @@ export function MaskEditor({ unit, schema, player, edited, onEdit }: Props) {
   const field = schema.properties?.["privacyMasks"] as (FieldSchema & Sized) | undefined;
   const limits = { areas: field?.maxItems ?? 16, points: field?.items?.properties?.["points"]?.maxItems ?? 64 };
   const mask = edited ?? openAreas(saved);
-  const canEdit = can("patchUnit");
+  const canEdit = canEditField(system, unit, "privacyMasks");
   const set = (next: Areas) => {
     if (next === mask) return;
     if (next.refusal) toast(t(REFUSAL[next.refusal], limits));

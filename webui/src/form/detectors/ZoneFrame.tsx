@@ -4,13 +4,14 @@ import { same } from "../../core/draft/draft";
 import { useT } from "../../core/i18n/I18n";
 import { isKeyElsewhere } from "../../ui/elsewhere";
 import { Icon } from "../../ui/Icon";
-import { closeArea, context, down, key, move, up } from "../frame/areas";
+import { closeArea, context, down, key, move, up, type Areas } from "../frame/areas";
 import type { Point } from "../frame/geometry";
 import { FrameStage } from "../frame/FrameStage";
 import { LiveVideo } from "../frame/LiveVideo";
 import { Figure, SizeBox, Started, Toward } from "./figures";
 import type { Settings } from "./family";
 import { MarkFigures } from "./MarkFigures";
+import { canMark } from "./marks";
 import type { Size } from "./size";
 import type { Marks } from "./useMarks";
 import { useSizeBoxes } from "./useSizeBoxes";
@@ -23,7 +24,8 @@ interface Props {
   pale?: readonly Shape[];
   /** Рамки размера объекта */
   size?: Size | null;
-  onSize?: (size: Size) => void;
+  /** Нет — рамки только видно */
+  onSize?: ((size: Size) => void) | undefined;
   /** Стоп-кадр */
   frozen?: boolean;
   /** Чьи бледные зоны показать ярче */
@@ -33,6 +35,7 @@ interface Props {
   hidden?: boolean;
   /** Рейки, рамка человека, сектора, шкала */
   marks?: { drawn: Marks; settings: Settings };
+  /** Зоны и линии не правят; рамки размера и отметки закрывают onSize и поля отметок */
   locked: boolean;
   /** Щёлкнули область, не сдвинув */
   onTap?: ((key: string) => void) | undefined;
@@ -59,7 +62,10 @@ export function ZoneFrame(props: Props) {
   const t = useT();
   const hatch = useId();
   const stage = useRef<HTMLDivElement>(null);
-  const { shapes, areas, draw, apply } = frame;
+  const { shapes, areas, draw } = frame;
+  const apply = (next: Areas) => {
+    if (!locked) frame.apply(next);
+  };
   const drawing = draw?.key;
   useEffect(() => {
     // Рисовать начинают кнопкой в панели, а Esc и Enter нужны кадру
@@ -81,11 +87,11 @@ export function ZoneFrame(props: Props) {
   const empty = hidden && !draw;
   const grab = (at: Point, hit: string | null) => {
     if (!draw && marks?.drawn.down(at, hit)) frame.select(null);
-    else if (!boxes.down(at, hit)) apply(down(areas, at, hit, limits));
+    else if (!onSize || !boxes.down(at, hit)) apply(down(areas, at, hit, limits));
   };
-  const active = !locked && (!empty || size !== null);
+  const active = (!locked || !!onSize || (!!marks && canMark(marks.settings))) && (!empty || size !== null);
   const press = (name: string, shiftKey: boolean) => {
-    const next = key(areas, name, shiftKey, limits);
+    const next = locked ? null : key(areas, name, shiftKey, limits);
     if (next) apply(next);
     return next !== null;
   };
@@ -148,7 +154,7 @@ export function ZoneFrame(props: Props) {
           const to = s.toward === undefined ? undefined : shapes.find((x) => x.key === s.toward);
           return to && <Toward key={`${s.key}>`} from={s} to={to} />;
         })}
-      {marks && !empty && <MarkFigures settings={marks.settings} marks={marks.drawn} handles={!draw && !locked} />}
+      {marks && !empty && <MarkFigures settings={marks.settings} marks={marks.drawn} handles={!draw} />}
       {size &&
         (["min", "max"] as const).map((part) => (
           <SizeBox key={part} part={part} at={boxes.at[part]} size={size[part]} label={t(`det.size.${part}On`)} />

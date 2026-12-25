@@ -222,7 +222,13 @@ export interface Sub {
   remove: () => void;
   /** Ещё не создан */
   fresh: boolean;
+  /** Это поле можно менять; поля, которого у вида нет, ничего не закрывает */
+  open: (name: string) => boolean;
+  /** Имя можно менять */
+  canName: boolean;
 }
+/** Фигуры поддетектора на кадре правят (canDraw у детектора). */
+export const canDrawSub = ({ open }: Pick<Sub, "open">) => ["zone", "extraZones", "zoneTo"].every(open);
 /** Что вид поддетектора разрешает: свои области и исключения (extraZones) и их предел. */
 export interface SubRules {
   extra: boolean;

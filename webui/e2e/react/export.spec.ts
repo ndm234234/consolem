@@ -128,6 +128,47 @@ test("ошибки у полей: время, имя, конец раньше н
   await expect(go(page)).toBeDisabled();
 });
 
+test("негодное число: одна ошибка у поля, даже когда сервер поля не назвал", async ({ page, openApp }) => {
+  let refused = 0;
+  await page.route("**/exports/check", async (route) => {
+    const body = route.request().postDataJSON() as { quality?: { maxFps?: number } };
+    if (Number.isInteger(body.quality?.maxFps ?? 1)) return route.fallback();
+    refused++;
+    return route.fulfill({
+      status: 422,
+      contentType: "application/problem+json",
+      body: JSON.stringify({ code: "VALIDATION_FAILED", message: "" }),
+    });
+  });
+  await openApp();
+  await order(page, 1);
+  await page.getByRole("tab", { name: "Специальные опции", exact: true }).click();
+  const fps = page.getByLabel("Прореживание, кадр/с");
+  await fps.fill("12.6");
+  await fps.press("Enter");
+  await expect(page.getByText("Ввести целое число")).toBeVisible();
+  await expect.poll(() => refused).toBeGreaterThan(0);
+  await expect(page.getByText("Есть ошибки: 1")).toBeVisible();
+  await expect(page.locator(".exp-err")).toHaveCount(1);
+  await expect(go(page)).toBeDisabled();
+});
+
+test("другой отказ сервера виден рядом с негодным числом", async ({ page, openApp }) => {
+  await openApp();
+  await order(page, 1);
+  await page.route("**/exports/check", async (route) => {
+    const body = route.request().postDataJSON() as object;
+    const response = await route.fetch({ postData: { ...body, quality: undefined } });
+    const errors = [{ field: "/format", code: "VALIDATION_FAILED", message: "" }];
+    await route.fulfill({ response, json: { ...((await response.json()) as object), errors } });
+  });
+  await page.getByRole("tab", { name: "Специальные опции", exact: true }).click();
+  const fps = page.getByLabel("Прореживание, кадр/с");
+  await fps.fill("12.6");
+  await fps.press("Enter");
+  await expect(page.getByText("Есть ошибки: 2")).toBeVisible();
+});
+
 test("кадр: специальные опции недоступны, «Печать» — задание PDF", async ({ page, openApp, stand }) => {
   await openApp();
   await order(page, 1);

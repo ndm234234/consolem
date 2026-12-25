@@ -11,6 +11,7 @@ import type { Frame } from "../../form/detectors/useFrame";
 import { Switch } from "../../form/Field";
 import { Button } from "../../ui/Button";
 import { Chevron } from "../../ui/Chevron";
+import { keyOf } from "../../ui/fieldFocus";
 import { Icon } from "../../ui/Icon";
 import { SubEditor } from "./SubEditor";
 import type { Subs } from "./useDetector";
@@ -54,7 +55,6 @@ export function SubTab({ settings, frame, list, sub, onTab, onOpen }: Props) {
       color={subColor(list.subs.indexOf(s))}
       type={typeOf(s)}
       open={s === sub}
-      locked={settings.locked}
       onOpen={() => onOpen(s === sub ? null : s.id)}
     >
       {s === sub && (
@@ -89,7 +89,6 @@ export function SubTab({ settings, frame, list, sub, onTab, onOpen }: Props) {
       )}
       {typeof tracked === "number" && <p className="sub dw-help">{t("det.sub.tracked", { n: tracked })}</p>}
       {list.kinds.length > 0 &&
-        !settings.locked &&
         (adding ? (
           <NewSub
             list={list}
@@ -131,11 +130,10 @@ interface RowProps {
   color: string;
   type: string;
   open: boolean;
-  locked: boolean;
   onOpen: () => void;
   children: React.ReactNode;
 }
-function SubRow({ sub, color, type, open, locked, onOpen, children }: RowProps) {
+function SubRow({ sub, color, type, open, onOpen, children }: RowProps) {
   const t = useT();
   const id = useId();
   const on = sub.values["enabled"] !== false;
@@ -158,7 +156,10 @@ function SubRow({ sub, color, type, open, locked, onOpen, children }: RowProps) 
         <span className="dw-sub-n">
           {sub.fresh ? t("det.sub.fresh") : sub.values["subdetectorKind"] === "mask" && t("det.sub.noEvents")}
         </span>
-        <Switch on={on} labelId={id} disabled={locked} onChange={() => sub.set("enabled", !on)} />
+        {/* Метка с uid: «Включён» есть и у самого детектора */}
+        <span style={{ display: "flex" }} data-field={keyOf(sub.id, ["properties", "enabled"])}>
+          <Switch on={on} labelId={id} disabled={!sub.open("enabled")} onChange={() => sub.set("enabled", !on)} />
+        </span>
       </div>
       {children && <div className="dw-sub-b">{children}</div>}
     </div>

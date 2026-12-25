@@ -7,11 +7,15 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { allPages } from "../../core/units/queries";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
+import { isShut } from "./family";
 import { Help, Section, SwitchRow } from "./rows";
 import { type Props } from "./sections";
 
 /** Проверка по спискам лиц или номеров. */
-export function ListSection({ settings: { family, values, has, set, locked, label, domainId } }: Props) {
+export function ListSection({ settings }: Props) {
+  const { family, values, has, set, label, domainId } = settings;
+  // Переключатель снимает и выбранные списки
+  const locked = isShut(settings, "checkLists", "lists");
   const t = useT();
   const intl = useIntl();
   const { kinds } = useSystem();
@@ -83,10 +87,18 @@ export function ListSection({ settings: { family, values, has, set, locked, labe
                       onChange={(e) => setQuery(e.target.value)}
                     />
                   </div>
-                  <Button small onClick={() => put([...new Set([...chosen, ...found.map((l) => l.uid)])])}>
+                  <Button
+                    small
+                    disabled={locked}
+                    onClick={() => put([...new Set([...chosen, ...found.map((l) => l.uid)])])}
+                  >
                     {t("det.lists.mark")}
                   </Button>
-                  <Button small onClick={() => put(chosen.filter((id) => !found.some((l) => l.uid === id)))}>
+                  <Button
+                    small
+                    disabled={locked}
+                    onClick={() => put(chosen.filter((id) => !found.some((l) => l.uid === id)))}
+                  >
                     {t("det.lists.unmark")}
                   </Button>
                 </div>

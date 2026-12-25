@@ -3,6 +3,7 @@ import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useKept } from "../../../core/kept";
 import { useT } from "../../../core/i18n/I18n";
 import { useText } from "../../../core/i18n/useText";
+import { canEditField } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Button } from "../../../ui/Button";
 import { Dialog } from "../../../ui/Dialog";
@@ -30,7 +31,7 @@ interface Props {
 }
 function DomainTemplate({ domain, domains, onDomain }: Props) {
   const t = useT();
-  const { can } = useSystem();
+  const system = useSystem();
   const { edited } = useOptionEdits();
   const editing = useTemplate(domain);
   const [selected, setSelected] = useState<BoxId>("frame");
@@ -41,7 +42,7 @@ function DomainTemplate({ domain, domains, onDomain }: Props) {
   const orientation =
     text(editing.schema?.properties?.orientation?.["x-enum-labels"]?.[editing.now.orientation]) ||
     editing.now.orientation;
-  const readOnly = offline || !can("patchUnit");
+  const readOnly = offline || !canEditField(system, domain, "export");
   const sheet = <Sheet editing={editing} selected={selected} onSelect={setSelected} readOnly={readOnly} />;
   const position = !readOnly && <Position editing={editing} selected={selected} onSelect={setSelected} />;
   const form = <TemplateForm domain={domain} editing={editing} readOnly={readOnly} />;

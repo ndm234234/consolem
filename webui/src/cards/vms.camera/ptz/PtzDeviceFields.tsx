@@ -3,6 +3,8 @@ import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { shown } from "../../../core/draft/draft";
 import { editUnit, useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
+import { canEditField } from "../../../core/kinds/abilities";
+import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Switch } from "../../../form/Field";
 import type { FieldSchema } from "../../../form/schema";
 import { NumberDone } from "../../../ui/NumberDone";
@@ -12,6 +14,8 @@ import { asPort, portKey, portOf, usePorts } from "./usePorts";
 export function PtzDeviceFields({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
   const t = useT();
   const id = useId();
+  const system = useSystem();
+  const shut = (name: string) => !canEditField(system, unit, name);
   const draft = useDrafts((s) => s.drafts[unit.uid]);
   const get = (name: string) => shown(unit, draft, ["properties", name]);
   const address = get("ptzAddress");
@@ -33,7 +37,7 @@ export function PtzDeviceFields({ unit, schema }: { unit: Unit; schema: FieldSch
   const setPort = (key: string) => {
     set("ptzPort", portOf(key) ?? (unit.properties["ptzPort"] === undefined ? undefined : null));
     // Умолчания у протокола нет, а без него устройство на линии не ответит
-    if (key && !protocol && known[0]) set("ptzProtocol", known[0]);
+    if (key && !protocol && known[0] && !shut("ptzProtocol")) set("ptzProtocol", known[0]);
   };
   const sources = [
     ...(unit.properties["ptz"] === true ? [{ value: "self", label: t("cam.ptz.self"), on: !byPort }] : []),
@@ -41,11 +45,11 @@ export function PtzDeviceFields({ unit, schema }: { unit: Unit; schema: FieldSch
   ];
   return (
     <>
-      <div className="ptz-sw">
-        <Switch on={on} labelId={id} onChange={() => choose("ptzEnabled", !on, true)} />
+      <div className="ptz-sw" data-field="ptzEnabled">
+        <Switch on={on} labelId={id} disabled={shut("ptzEnabled")} onChange={() => choose("ptzEnabled", !on, true)} />
         <span id={id}>{t("cam.ptz.enable")}</span>
       </div>
-      <div className="ptz-fld">
+      <div className="ptz-fld" data-field="ptzSource">
         <label id={`${id}t`}>{t("cam.ptz.telemetry")}</label>
         <div className="ptz-rbs" role="radiogroup" aria-labelledby={`${id}t`}>
           {sources.map((s) => (
@@ -54,6 +58,7 @@ export function PtzDeviceFields({ unit, schema }: { unit: Unit; schema: FieldSch
                 type="radio"
                 name={`${id}s`}
                 checked={s.on}
+                disabled={shut("ptzSource")}
                 onChange={() => choose("ptzSource", s.value, "self")}
               />
               {s.label}
@@ -66,7 +71,13 @@ export function PtzDeviceFields({ unit, schema }: { unit: Unit; schema: FieldSch
           <div className="g ptz-g">
             <div>
               <label htmlFor={`${id}p`}>{t("cam.ptz.port")}</label>
-              <select id={`${id}p`} value={portKey(chosen)} onChange={(e) => setPort(e.target.value)}>
+              <select
+                id={`${id}p`}
+                data-field="ptzPort"
+                value={portKey(chosen)}
+                disabled={shut("ptzPort")}
+                onChange={(e) => setPort(e.target.value)}
+              >
                 <option value="">{t("cam.ptz.pickPort")}</option>
                 {ports.map((p) => (
                   <option key={p.key} value={p.key}>
@@ -77,7 +88,13 @@ export function PtzDeviceFields({ unit, schema }: { unit: Unit; schema: FieldSch
             </div>
             <div>
               <label htmlFor={`${id}r`}>{t("cam.ptz.protocol")}</label>
-              <select id={`${id}r`} value={protocol} onChange={(e) => set("ptzProtocol", e.target.value)}>
+              <select
+                id={`${id}r`}
+                data-field="ptzProtocol"
+                value={protocol}
+                disabled={shut("ptzProtocol")}
+                onChange={(e) => set("ptzProtocol", e.target.value)}
+              >
                 {!protocol && <option value="">{t("cam.ptz.pickProtocol")}</option>}
                 {protocols.map((p) => (
                   <option key={p}>{p}</option>
@@ -88,6 +105,8 @@ export function PtzDeviceFields({ unit, schema }: { unit: Unit; schema: FieldSch
               <label htmlFor={`${id}a`}>{t("cam.ptz.address")}</label>
               <NumberDone
                 id={`${id}a`}
+                data-field="ptzAddress"
+                disabled={shut("ptzAddress")}
                 min={0}
                 max={255}
                 value={typeof address === "number" ? address : 1}

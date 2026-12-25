@@ -45,7 +45,9 @@ interface Props {
 /** Настройки составного детектора: что искать, признак, время, проверка через VLM. Зона и порог — общие поля детектора. */
 export function PipelineForm({ settings, schema, saved: stored, errors: refused, zones, zoned }: Props) {
   const t = useT();
-  const { values, set, has, locked } = settings;
+  const { values, set, has, open } = settings;
+  // Настройки детектора — одно свойство pipeline
+  const locked = !open("pipeline");
   const field = schema.properties?.["pipeline"];
   const p = pipelineOf(values["pipeline"]);
   const saved = pipelineOf(stored);
@@ -102,7 +104,7 @@ export function PipelineForm({ settings, schema, saved: stored, errors: refused,
             unit=" %"
             min={confidence?.minimum ?? 10}
             max={confidence?.maximum ?? 99}
-            disabled={locked}
+            disabled={!open("confidence")}
             value={typeof values["confidence"] === "number" ? values["confidence"] : 60}
             onChange={(v) => set("confidence", v, 60)}
           />

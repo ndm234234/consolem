@@ -8,7 +8,7 @@ const EXAMPLES = ["det.meta.exampleEn1", "det.meta.exampleEn2", "det.meta.exampl
 /** Запрос не латиницей: нейросеть понимает только английский (модель Florence-2). */
 const notLatin = (q: string) => /[^ -~]/.test(q);
 /** Мета-детектор: ищет на кадре то, что описали словами. mode — «Режим» между условиями и поиском. */
-export function MetaSections({ settings: { values, set, locked, label }, mode }: Props & { mode?: ReactNode }) {
+export function MetaSections({ settings: { values, set, open, label }, mode }: Props & { mode?: ReactNode }) {
   const t = useT();
   const saved = Array.isArray(values["metaQueries"]) ? values["metaQueries"].map(String) : [];
   const count = saved.filter((q) => q.trim()).length;
@@ -28,7 +28,7 @@ export function MetaSections({ settings: { values, set, locked, label }, mode }:
               value={saved[i] ?? ""}
               placeholder={t(example)}
               aria-label={t("det.meta.query", { n: i + 1 })}
-              disabled={locked}
+              disabled={!open("metaQueries")}
               onChange={(e) => {
                 const next = EXAMPLES.map((_, j) => (j === i ? e.target.value : (saved[j] ?? "")));
                 // Пустые в конце не храним; пустая в середине держит место, пока её не заполнят
@@ -84,7 +84,7 @@ export function MetaSections({ settings: { values, set, locked, label }, mode }:
           unit="%"
           min={1}
           max={100}
-          disabled={locked}
+          disabled={!open("metaThreshold")}
           value={num("metaThreshold", 20)}
           onChange={(v) => set("metaThreshold", v, 20)}
         />
@@ -94,7 +94,7 @@ export function MetaSections({ settings: { values, set, locked, label }, mode }:
           unit={t("det.frames")}
           min={10}
           max={100}
-          disabled={locked}
+          disabled={!open("metaFrames")}
           value={num("metaFrames", 15)}
           onChange={(v) => set("metaFrames", v, 15)}
         />
@@ -105,7 +105,7 @@ export function MetaSections({ settings: { values, set, locked, label }, mode }:
           min={0.016}
           max={100}
           step={0.001}
-          disabled={locked}
+          disabled={!open("metaFps")}
           value={num("metaFps", 1)}
           onChange={(v) => set("metaFps", v, 1)}
         />
@@ -116,7 +116,7 @@ export function MetaSections({ settings: { values, set, locked, label }, mode }:
           label={label("metaSearch")}
           help={t("det.meta.searchHelp")}
           on={search}
-          disabled={locked}
+          disabled={!open("metaSearch")}
           onChange={(v) => set("metaSearch", v, false)}
         />
         <div className={search ? "mq-sub" : "mq-sub off"}>
@@ -124,7 +124,7 @@ export function MetaSections({ settings: { values, set, locked, label }, mode }:
             label={label("metaSkipSimilar")}
             help={t("det.meta.skipHelp")}
             on={skip}
-            disabled={locked || !search}
+            disabled={!open("metaSkipSimilar") || !search}
             onChange={(v) => set("metaSkipSimilar", v, true)}
           />
           {search && skip && (
@@ -134,7 +134,7 @@ export function MetaSections({ settings: { values, set, locked, label }, mode }:
               unit="%"
               min={0}
               max={100}
-              disabled={locked}
+              disabled={!open("metaDiff")}
               value={num("metaDiff", 25)}
               onChange={(v) => set("metaDiff", v, 25)}
             />
