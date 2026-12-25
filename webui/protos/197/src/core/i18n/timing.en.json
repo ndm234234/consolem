@@ -1,7 +1,7 @@
 {
   "arc.held.everySpan": "at intervals of {every}",
   "rules.after.branches": "branches",
-  "rules.after.fork": "with branches",
+  "rules.after.fork": "different actions: finished and not finished",
   "rules.ask.wait": "wait for the answer",
   "rules.bad.interval": "Set an interval from 1 second to 7 days.",
   "rules.bad.waitNoEvent": "Select an event. If only a time wait is necessary, replace the step.",

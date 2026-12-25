@@ -1,7 +1,7 @@
 {
   "arc.held.everySpan": "с интервалом {every}",
   "rules.after.branches": "ветки",
-  "rules.after.fork": "с ветками",
+  "rules.after.fork": "разные действия: закончился и не закончился",
   "rules.ask.wait": "ждать ответа",
   "rules.bad.interval": "Укажите интервал от 1 секунды до 7 дней.",
   "rules.bad.waitNoEvent": "Выберите событие. Если нужно ждать только время, замените шаг.",

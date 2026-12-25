@@ -173,7 +173,7 @@ test("F278: у «Дождаться конца» — ветки и ожидан�
   await openWith(page, stand.url, "Конец шага", { steps: [wait(5), { control: "after", sec: 60 }] });
   const step = stepOf(page, 2);
   await step.getByRole("spinbutton", { name: "не дольше" }).fill("1:30");
-  await step.getByRole("checkbox", { name: "с ветками" }).check();
+  await step.getByRole("checkbox", { name: "разные действия: закончился и не закончился" }).check();
   await expect(main(page).getByText("если закончился", { exact: true })).toBeVisible();
   await expect(main(page).getByText("если не закончился вовремя", { exact: true })).toBeVisible();
   await main(page).getByLabel("Добавить действие").nth(0).selectOption("Ждать");
@@ -298,7 +298,9 @@ test("система не объявила новых признаков — и�
     ],
   });
   await expect(main(page).getByRole("checkbox", { name: "без ограничения" })).toHaveCount(0);
-  await expect(main(page).getByRole("checkbox", { name: "с ветками" })).toHaveCount(0);
+  await expect(main(page).getByRole("checkbox", { name: "разные действия: закончился и не закончился" })).toHaveCount(
+    0,
+  );
   await expect(stepOf(page, 3).getByLabel("Добавить событие")).toHaveCount(0);
   await time(page, "Интервал").fill("00:20:00");
   await apply(page);

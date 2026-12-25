@@ -135,7 +135,9 @@ test("запись не закончилась за полторы минуты 
   await record(page, 1, camera);
   await act(page, { label: "Дождаться конца предыдущего шага" });
   await window(page, "Новый шаг 2").getByRole("spinbutton", { name: "не дольше" }).fill("1:30");
-  await window(page, "Новый шаг 2").getByRole("checkbox", { name: "с ветками" }).check();
+  await window(page, "Новый шаг 2")
+    .getByRole("checkbox", { name: "разные действия: закончился и не закончился" })
+    .check();
   await add(page, 2);
   const main = page.locator("#main");
   await expect(main.getByText("если не закончился вовремя")).toBeVisible();
