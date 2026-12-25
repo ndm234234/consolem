@@ -3393,7 +3393,7 @@
     const rec = await rule({ script: "backup-config", args: "--full" });
     assert.status(rec, 201, undefined, "правило с именем файла и параметрами запуска");
     const fire = await env.ok("POST", `/rules/${rec.body.id}/run`, { idempotencyKey: ApiTest.key() });
-    assert.eq(fire.steps.map((x) => [x.action.action, x.state]), [["script", "ok"]], "шаг выполнен");
+    assert.eq(fire.steps.map((x) => [x.action.action, ApiTest.outcome(x)]), [["script", "ok"]], "шаг выполнен");
     assert.status(await env.call("POST", `${U(uid)}/actions/script`, { params: { script: "backup-config" } }), 404, undefined, "прямого вызова у действия нет: только шаг правила");
   }, { needs: ["runUnitAction", "createRule", "kind:server", "action:server/scripts.list"], layer: "profile:vms.server/1", since: "1.14" });
 

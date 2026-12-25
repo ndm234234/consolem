@@ -1,4 +1,4 @@
-import { type Api, expect, openConsole, test, type Unit, wait } from "./goal.ts";
+import { type Api, expect, may, openConsole, test, type Unit, wait } from "./goal.ts";
 import {
   apply as applyPlan,
   complete,
@@ -469,6 +469,11 @@ async function detectorOf(api: Api, kind: string, has: string[] = []): Promise<U
   throw new Error(kind);
 }
 const SIMPLE = KINDS.slice(0, 7);
+/** Эти поля сервер даёт менять у детектора; нет — пропуск */
+const needEdit = (api: Api, det: Unit, ...fields: string[]) => {
+  const closed = fields.filter((f) => !may(det, f));
+  api.absent(closed.length > 0, `сервер не даёт менять у детектора: ${closed.join(", ")} (Unit.writable)`);
+};
 async function create(api: Api, kind: string, parent: Unit, properties: Record<string, unknown>): Promise<Unit> {
   const res = await api.send<{ done?: { units?: Unit[] }[]; failed?: unknown[] }>("POST", "/units", {
     idempotencyKey: crypto.randomUUID(),
@@ -614,6 +619,8 @@ test.describe("поля детекторов", () => {
       await api.need("patchUnit");
       const det = await detectorOf(api, kind);
       const schema = await unitSchema(api, det);
+      const mine = writable(schema).filter((at) => may(det, at.split(".")[0] ?? at));
+      api.absent(!mine.length, `сервер не даёт менять детектор «${kind}» (Unit.writable)`);
       await keepUnit(api, det.uid);
       await openConsole(page, stand.url, `#node=${det.uid}`);
       const main = page.locator("main");
@@ -635,7 +642,7 @@ test.describe("поля детекторов", () => {
             await scope.getByRole("button", { name: "Добавить файл классификации" }).click();
         },
       });
-      complete(UNTESTED, kind, writable(schema), saved, unknown);
+      complete(UNTESTED, kind, mine, saved, unknown);
     });
 
   for (const kind of chosen(Object.keys(SUBS)))
@@ -702,6 +709,7 @@ test.describe("поля детекторов", () => {
       await api.need("patchUnit");
       const fields = Object.keys(shapes).map((at) => at.replace(/\..*/, ""));
       const det = await detectorOf(api, kind, fields);
+      needEdit(api, det, ...fields);
       await keepUnit(api, det.uid);
       await openConsole(page, stand.url, `#node=${det.uid}`);
       const { saved, unknown } = await walkCard({
@@ -731,6 +739,9 @@ test.describe("поля детекторов", () => {
     test("область калибровки скорости: lpr", async ({ page, api, stand }) => {
       await api.need("patchUnit");
       const det = await detectorOf(api, "lpr");
+      const { properties } = await unitSchema(api, det);
+      api.absent(!properties?.["speedCalibArea"], "у детектора номеров нет области калибровки скорости");
+      needEdit(api, det, "speedCalibArea");
       await keepUnit(api, det.uid);
       const others = rest(api, det, "speedCalibArea");
       const was = await others();
@@ -775,6 +786,7 @@ test.describe("поля детекторов", () => {
     test(`с какими списками сверять: ${kind}`, async ({ page, api, stand }) => {
       await api.need("patchUnit");
       const det = await detectorOf(api, kind);
+      needEdit(api, det, "checkLists", "lists");
       const lists = (await api.units(`kind=${kind === "lpr" ? "platelist" : "facelist"}`)).filter(
         (u) => u.domainId === det.domainId,
       );

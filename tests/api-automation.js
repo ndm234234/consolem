@@ -47,8 +47,10 @@
   test("Цель события: хранилище целиком — область archive, вид хранилища archive.*; камера в этой области — ошибка", async () => {
     const units = FX.units || [];
     const st = units.find((u) => /^archive\./.test(u.kind) && units.some((v) => v.kind === "volume" && v.parentId === u.uid));
-    if (!st || !(ref.ruleTargets.areas || []).includes("archive")) return assert.ok(true, "в наборе нет хранилища с томами или области archive");
+    if (!st) ApiTest.skip("в наборе нет хранилища с томами");
     const env = await makeEnv();
+    // Области называет система, а не набор
+    if (!(await env.ok("GET", "/reference")).ruleTargets.areas.includes("archive")) ApiTest.skip("система не объявила область archive (reference.ruleTargets.areas)");
     const trig = (target) => ({ source: "unit", kinds: ["volume"], event: "volume.error", target, match: {} });
     const rule = (target) => blank({ start: "event", runMode: "always", triggers: [trig(target)] });
     const made = await env.ok("POST", "/rules", rule(area("archive", st.uid)));
@@ -61,7 +63,7 @@
       const old = await env.call("POST", "/rules", rule(area("domain", shared.uid)));
       assert.ok(old.status === 422 && JSON.stringify(old.body).includes("rule.targetGone"), "вид domain.shared в области domain — битая цель, как раньше");
     }
-  }, { needs: ["kind:camera", "kind:volume"] });
+  }, { needs: ["kind:camera", "kind:volume", "ruleEvent:volume.volume.error"] });
 
   test("Каталог: включённое вне каталога — 422 NOT_SUPPORTED с полем и причиной, выключенное хранится и читается", async () => {
     const env = await makeEnv({ fixturePatch: noAction("preset") });
@@ -390,7 +392,7 @@
     const made = await env.ok("POST", "/rules", blank({ steps: [detect({ params: "{\"limit\":3}" }, dev(c.id)), scan({ beforeSec: 30, afterSec: 90, archive: c.archiveId }, dev(c.id))] }));
     assert.eq([made.steps[1].params.beforeSec, made.steps[1].params.afterSec, made.steps[0].params.params], [30, 90, "{\"limit\":3}"], "поля");
     const f = await env.ok("POST", `/rules/${made.id}/run`, { idempotencyKey: ApiTest.key() });
-    assert.eq(f.steps.map((s) => [s.action.action, s.state]), [["detect", "ok"], ["scan", "ok"]], "трасса");
+    assert.eq(f.steps.map((s) => [s.action.action, ApiTest.outcome(s)]), [["detect", "ok"], ["scan", "ok"]], "трасса");
   }, { needs: ["kind:camera", "ruleAction:camera.detect", "ruleAction:camera.scan"] });
 
   test("Детектор на время и проверка архива: границы и пустое окно — 422 RULE_INVALID, выключенное хранится", async () => {
@@ -466,11 +468,13 @@
     if (!c2) return;
     const s = at_(step, dev(c2.id));
     const free = await env.ok("POST", "/rules", blank({ steps: [s] }));
-    assert.eq((await env.ok("POST", `/rules/${free.id}/run`, { idempotencyKey: ApiTest.key() })).steps[0].state, "ok", "от имени системы — без ограничений");
+    const [ran] = (await env.ok("POST", `/rules/${free.id}/run`, { idempotencyKey: ApiTest.key() })).steps;
+    assert.eq(ApiTest.outcome(ran), "ok", "от имени системы — без ограничений");
     const made = await env.ok("POST", "/rules", blank({ runAsRoleId: weak.id, steps: [s] }));
     assert.eq(made.runAsRoleId, weak.id, "роль, которой у автора нет, выбрать можно");
     const f = await env.ok("POST", `/rules/${made.id}/run`, { idempotencyKey: ApiTest.key() });
-    assert.eq([f.steps[0].state, f.steps[0].reason.code, f.steps[0].reason.params.roleId], ["fail", "role.denied", weak.id], "у роли нет права — шаг не выполнен");
+    // Система без трассы (fire.noTrace) отказ шага не назовёт
+    if (ran.state === "ok") assert.eq([f.steps[0].state, f.steps[0].reason.code, f.steps[0].reason.params.roleId], ["fail", "role.denied", weak.id], "у роли нет права — шаг не выполнен");
     const none = await env.call("POST", "/rules", blank({ runAsRoleId: "80000099-0000-4000-8000-000000000000" }));
     assert.status(none, 422, "VALIDATION_FAILED");
     assert.eq(none.body.field, "runAsRoleId", "поле");
@@ -873,7 +877,7 @@
     assert.eq([f.result, f.checks.filter((c) => !c.ok).length], ["skip", 1], "all: одно из двух условий не выполнено — запуск пропущен");
     const any = await mk({ conditions: [armed(true), armed(false)], condLogic: "any" });
     f = await run(any);
-    assert.eq([any.condLogic, f.result, f.steps.map((s) => s.state)], ["any", "ok", ["ok"]], "any: одно из двух выполнено — запуск идёт");
+    assert.eq([any.condLogic, f.result, f.steps.map(ApiTest.outcome)], ["any", "ok", ["ok"]], "any: одно из двух выполнено — запуск идёт");
     assert.ok(f.checks.length > 0 && f.checks.every((c) => c.ok), "в проверках — выполненное");
     const state = await env.ok("GET", `/units/${camA.id}`);
     const isArmed = !!((state.status && state.status.observed) || {}).armed || !!(state.properties || {}).armed;
@@ -1035,7 +1039,7 @@
     const env = await makeEnv();
     const made = await env.ok("POST", "/rules", blank({ steps: [step, { control: "after", sec: 30 }, recB()] }));
     const f = await env.ok("POST", `/rules/${made.id}/run`, { idempotencyKey: ApiTest.key() });
-    assert.eq(f.steps.map((s) => [s.path, s.control, s.state]), [["0", false, "ok"], ["1", true, "ok"], ["2", false, "ok"]], "шаги идут по порядку");
+    assert.eq(f.steps.map((s) => [s.path, s.control, ApiTest.outcome(s)]), [["0", false, "ok"], ["1", true, "ok"], ["2", false, "ok"]], "шаги идут по порядку");
     assert.eq([f.steps[1].label.code, f.steps[1].label.params.sec], ["ctl.after", 30], "подпись");
     assert.status(await env.call("POST", "/rules", blank({ steps: [step, { control: "after", sec: 0 }] })), 422, "VALIDATION_FAILED", "sec от 1");
     assert.status(await env.call("POST", "/rules", blank({ steps: [step, { control: "after", sec: 3601 }] })), 422, "VALIDATION_FAILED", "sec до 3600");
@@ -1287,20 +1291,20 @@
       act("record", dev(camA.id), { duration: "min", minutes: 5, preSec: 5, fps: 12 }), act("preset", dev(camA.id), { preset: 1, speed: 50, holdSec: 10 })];
     const made = await env.ok("POST", "/rules", blank({ steps }));
     let f = await env.ok("POST", `/rules/${made.id}/run`, { idempotencyKey: ApiTest.key() });
-    assert.eq(f.steps.map((s) => [s.action.action, s.state]), steps.map((s) => [s.action, "ok"]), "команды камеры в журнале запуска");
+    assert.eq(f.steps.map((s) => [s.action.action, ApiTest.outcome(s)]), steps.map((s) => [s.action, "ok"]), "команды камеры в журнале запуска");
     assert.status(await env.call("POST", "/rules", blank({ steps: [act("record", dev(camA.id), { duration: "min", minutes: 5, fps: 500 })] })), 422, "RULE_INVALID", "fps вне предела");
     const srv = (FX.units || []).find((u) => u.kind === "server");
     if (srv && (await kindsAct("server")).some((a) => a.id === "program")) {
       const s2 = [act("program", dev(srv.uid), { path: "/usr/bin/true", args: "-q" }), act("service", dev(srv.uid), { state: "off", service: "ntp" })];
       const r2 = await env.ok("POST", "/rules", blank({ steps: s2 }));
       f = await env.ok("POST", `/rules/${r2.id}/run`, { idempotencyKey: ApiTest.key() });
-      assert.eq(f.steps.map((s) => [s.action.action, s.state]), [["program", "ok"], ["service", "ok"]], "команды сервера");
+      assert.eq(f.steps.map((s) => [s.action.action, ApiTest.outcome(s)]), [["program", "ok"], ["service", "ok"]], "команды сервера");
     }
     const spk = (FX.units || []).find((u) => u.kind === "spk");
     if (spk && (await kindsAct("spk")).some((a) => a.id === "play")) {
       const r3 = await env.ok("POST", "/rules", blank({ steps: [act("play", dev(spk.uid), { file: "siren.wav" })] }));
       f = await env.ok("POST", `/rules/${r3.id}/run`, { idempotencyKey: ApiTest.key() });
-      assert.eq(f.steps.map((s) => [s.action.action, s.state]), [["play", "ok"]], "звук на динамике");
+      assert.eq(f.steps.map((s) => [s.action.action, ApiTest.outcome(s)]), [["play", "ok"]], "звук на динамике");
     }
     // Действия системы: справочник объявляет, поля с перечнем проверяются
     const have = (s, a) => ref.ruleActions.find((x) => x.source === s && x.action === a);
@@ -1310,7 +1314,7 @@
       { source: "client", action: "view", view: "map", roleId: role }, { source: "client", action: "program", path: "/bin/true", roleId: role }, { source: "net", action: "http", method: "PUT", url: "http://x.test/a", auth: "bearer", headers: "X: 1", body: "{}" }];
     const r4 = await env.ok("POST", "/rules", blank({ steps: [step, ...sys.filter((x) => have(x.source, x.action))] }));
     f = await env.ok("POST", `/rules/${r4.id}/run`, { idempotencyKey: ApiTest.key() });
-    assert.ok(f.steps.length > 1 && f.steps.every((s) => s.state === "ok"), "действия системы пишутся в журнал запуска");
+    assert.ok(f.steps.length > 1 && f.steps.every((s) => ApiTest.outcome(s) === "ok"), "действия системы пишутся в журнал запуска");
     const badAttach = await env.call("POST", "/rules", blank({ steps: [{ source: "ntf", action: "push", to: "ops", subject: "x", attach: "audio" }] }));
     assert.status(badAttach, 422, "VALIDATION_FAILED", "attach вне перечня");
     const noSubj = await env.call("POST", "/rules", blank({ steps: [{ source: "ntf", action: "push", to: "ops" }] }));

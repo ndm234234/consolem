@@ -1263,6 +1263,11 @@
     assert.ok(!plain.body.notApplied, "сама роль пишется одной записью");
   }, { needs: ["kind:camera"] });
 
+  // failedObjects — необязательное: нет поля или пусто — дошли все или система этого не сообщает. Встроенный сервер — без поля
+  const none = (env, x) => (env.builtin ? !("failedObjects" in x) : !(x.failedObjects || []).length);
+  // Строки нет нигде: ни в итоге, ни в снимке. Есть хотя бы в одном месте — система о них сообщает, и тест судит дальше
+  const untold = async (env, x) => !env.builtin && none(env, x) && none(env, x.access) && none(env, await env.ok("GET", "/access"));
+  const UNTOLD = "система не сообщает о правах, которые не дошли до объекта (failedObjects)";
   test("Права на объект, чей сервер без связи (0.94.0): запись остаётся, failedObjects называет объект, повтор, доставка при появлении связи; прочие запросы — без поля", async () => {
     const env = await makeEnv();
     const servers = (await env.pages("/units?kind=server")).filter((x) => x.status && x.status.link);
@@ -1275,25 +1280,26 @@
     if (!far || !near) ApiTest.skip("в наборе нет камер на сервере без связи и на сервере со связью");
     const far2 = cams.find((c) => c.properties.serverId === far.server && c.uid !== far.cam);
     const a = await env.ok("GET", "/access");
-    assert.ok(!("failedObjects" in a), "ничего не ждёт — поля нет");
+    assert.ok(none(env, a), "ничего не ждёт — поля нет");
     const roleId = a.roles.find((r) => !r.global.unr).id;
     const put = (objectId, levels) => ({ kind: "roleObject", id: roleId, op: "set", value: { objectId, levels } });
     const send = async (over) => env.ok("POST", "/access/apply", Object.assign({ version: (await env.ok("GET", "/access")).version, changes: [], history: [], cellHistory: [] }, over));
     const fine = await send({ changes: [put(near.cam, { cam: "MON" })] });
-    assert.ok(!("failedObjects" in fine) && !("failedObjects" in fine.access), "сервер на связи — поля нет");
+    assert.ok(none(env, fine) && none(env, fine.access), "сервер на связи — поля нет");
     const empty = await send({ changes: [put(far.cam, null)] });
-    assert.ok(!("failedObjects" in empty) && !("failedObjects" in empty.access), "исключения не было и нет — доставлять нечего");
+    assert.ok(none(env, empty) && none(env, empty.access), "исключения не было и нет — доставлять нечего");
     await send({ dryRun: true, changes: [put(far.cam, { cam: "MON" })] });
-    assert.ok(!("failedObjects" in (await env.ok("GET", "/access"))), "проверка ничего не записывает");
+    assert.ok(none(env, await env.ok("GET", "/access")), "проверка ничего не записывает");
     const res = await send({ changes: [put(far.cam, { cam: "MON" }), put(near.cam, { cam: "FULL" })] });
     const row = (x) => [x.roleId, x.objectId, x.code];
-    assert.eq([res.applied, res.failedObjects.map(row)], [true, [[roleId, far.cam, "SERVER_OFFLINE"]]], "не дошёл один объект");
     const rows = await env.pages(`/access/roles/${roleId}/objects`);
-    assert.eq([far.cam, near.cam].map((id) => rows.find((x) => x.objectId === id).levels.cam), ["MON", "FULL"], "записаны оба");
+    assert.eq([res.applied].concat([far.cam, near.cam].map((id) => rows.find((x) => x.objectId === id).levels.cam)), [true, "MON", "FULL"], "записаны оба");
+    if (await untold(env, res)) ApiTest.skip(UNTOLD);
+    assert.eq(res.failedObjects.map(row), [[roleId, far.cam, "SERVER_OFFLINE"]], "не дошёл один объект");
     const now = await env.ok("GET", "/access");
     assert.eq(now.failedObjects.map(row), [[roleId, far.cam, "SERVER_OFFLINE"]], "снимок помнит");
     const other = await send({ changes: [put(near.cam, null)] });
-    assert.ok(!("failedObjects" in other) && other.access.failedObjects.length === 1, "чужой запрос: в итоге поля нет, в снимке строка осталась");
+    assert.ok(none(env, other) && other.access.failedObjects.length === 1, "чужой запрос: в итоге поля нет, в снимке строка осталась");
     const again = await send({ retryObjects: [{ roleId, objectId: far.cam }, { roleId, objectId: near.cam }].concat(far2 ? [{ roleId, objectId: far2.uid }] : []) });
     assert.eq(again.failedObjects.map(row), [[roleId, far.cam, "SERVER_OFFLINE"]], "повтор: связи всё ещё нет; пара, которая не ждала, строки не создаёт");
     const drop = await send({ changes: [put(far.cam, null)] });
@@ -1305,7 +1311,7 @@
     stop();
     assert.eq(seen, [[drop.access.version, true]], "доставка — событие состояния с прежней версией");
     const healed = await env.ok("GET", "/access");
-    assert.ok(!("failedObjects" in healed) && healed.version === drop.access.version, "связь появилась — права дошли, версия прежняя");
+    assert.ok(none(env, healed) && healed.version === drop.access.version, "связь появилась — права дошли, версия прежняя");
   }, { needs: ["kind:camera", "kind:server"] });
 
   test("Права на объект, которые не дошли (0.94.0): отказ без потери связи, удаление роли убирает строку, повторяет только тот, кто применяет права", async () => {
@@ -1315,16 +1321,19 @@
     const role = Object.assign({}, a.roles.find((r) => !r.global.unr), { id: NEW_ID, name: "Роль для отказа" });
     const body = (version, over) => Object.assign({ version, changes: [], history: [], cellHistory: [] }, over);
     const made = await env.ok("POST", "/access/apply", body(a.version, { changes: [{ kind: "role", id: NEW_ID, op: "set", value: role }, { kind: "roleObject", id: NEW_ID, op: "set", value: { objectId: cam, levels: { cam: "MON" } } }] }));
+    // Отказ ставит stand.refuseObjects: стенд бэкенда может его не уметь
+    if (await untold(env, made)) ApiTest.skip(`${UNTOLD}, или стенд не умеет stand.refuseObjects`);
     assert.eq(made.failedObjects.map((x) => [x.roleId, x.objectId, x.code]), [[NEW_ID, cam, "PERMISSION_DENIED"]], "сервер объекта отказал");
     const setup = (id) => { const r = made.access.roles.find((x) => x.id === id); return !r || r.global.unr || r.global.feat.includes("USERS_RIGHTS_SETUP"); };
     const groups = await env.pages("/access/groups");
     const plain = (await env.pages("/access/users")).find((u) => u.enabled && !u.expiresDate && u.roleIds.length && !u.roleIds.some(setup) && !groups.some((g) => g.memberIds.includes(u.id) && g.roleIds.some(setup)));
+    if (!env.builtin && !plain) ApiTest.skip("в наборе нет пользователя без права USERS_RIGHTS_SETUP");
     const me = (await env.ok("GET", "/me")).login;
     await env.ok("POST", "/test/act-as", { login: plain.login });
     assert.status(await env.call("POST", "/access/apply", body(made.access.version, { retryObjects: [{ roleId: NEW_ID, objectId: cam }] })), 403, "PERMISSION_DENIED", "без права не повторяет");
     await env.ok("POST", "/test/act-as", { login: me });
     const gone = await env.ok("POST", "/access/apply", body(made.access.version, { changes: [{ kind: "role", id: NEW_ID, op: "delete" }] }));
-    assert.ok(!("failedObjects" in gone.access), "роли нет — строки нет");
+    assert.ok(none(env, gone.access), "роли нет — строки нет");
   }, { needs: ["kind:camera", "testActAs"] });
 
   /* Политика паролей и входа (0.46.0, пункты D23, D24, F306, F334): GET/PATCH /access/policy, блокировка пользователя.

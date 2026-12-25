@@ -196,6 +196,7 @@ test.describe("поставщики карт", () => {
     test(`«${label}»: добавить, задать каждое поле и ключ, удалить`, async ({ page, api, stand }) => {
       test.setTimeout(wait(90_000));
       await api.need("patchUnit");
+      await api.needSection("settings");
       api.absent(
         !Object.keys(await mapsSchema(api)).length,
         "система не знает поставщиков карт (vms.domain.maps/1 1.1)",

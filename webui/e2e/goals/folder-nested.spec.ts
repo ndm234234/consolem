@@ -1,4 +1,4 @@
-import { applyPlan, expect, test, type Unit } from "./goal.ts";
+import { applyPlan, expect, may, test, type Unit } from "./goal.ts";
 
 // Цель пользователя: «завести вложенную папку, назвать её как надо и положить туда камеру» (встреча 2026-12-17:
 // переименование вложенной папки ломалось). Итог на сервере: папка внутри папки, с новым именем, камера в ней; на экране
@@ -6,7 +6,13 @@ import { applyPlan, expect, test, type Unit } from "./goal.ts";
 
 test("вложенная папка: создать, переименовать, положить камеру", async ({ page, api, go }) => {
   await api.need("createUnits", "patchUnit", "deleteObjects");
-  const folder = await api.pick("folder", (u) => !!u.domainId);
+  // Нет списка writable — имя решает возможность вида rename
+  const renames = (await api.kinds()).find((k) => k.kind === "folder")?.capabilities?.includes("rename");
+  const folder = await api.pick(
+    "folder",
+    (u) => !!u.domainId && (!!u.writable || !!renames) && may(u, "name"),
+    "на сервере нет папки, которую можно переименовать (Unit.writable, rename)",
+  );
   const cam = await api.pick("camera", (u) => u.domainId === folder.domainId && !u.parentId?.startsWith("unalloc:"));
   const folders = () => api.units(`kind=folder&domainId=${encodeURIComponent(folder.domainId ?? "")}&limit=1000`);
   // Уборка идёт с конца: сначала вернуть камере папки, потом удалить свою подпапку (её имя несёт метку цели)

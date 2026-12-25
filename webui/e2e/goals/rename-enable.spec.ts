@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { type Api, applyPlan, expect, type Kind, openConsole, strict, test, type Unit, wait } from "./goal.ts";
+import { type Api, applyPlan, expect, type Kind, may, openConsole, strict, test, type Unit, wait } from "./goal.ts";
 
 // Ц-3 (docs/tests-reorg.md, раздел 10): «переименование работает у каждого объекта», «включить и выключить можно у каждого
 // объекта». Виды и объекты — с сервера цели (GET /kinds, возможности rename и enable), не из нашего набора: на чужом
@@ -34,12 +34,6 @@ const skip = (notes: string[], why: string): Checked => {
   return "skipped";
 };
 
-/** Объект, который можно трогать: размещённый, не «нераспределённый» из поиска в сети, без запретов и с правом на поле
- * (Unit.writable; нет списка — всё, что объявил вид), как судит консоль (core/kinds/abilities.ts). */
-const may = (u: Unit, field: string) =>
-  !u.parentId?.startsWith("unalloc:") &&
-  !u.denied?.length &&
-  (!u.writable || u.writable.includes(field) || u.writable.includes(`properties.${field}`));
 /** Первый объект, который на связи сам и чей родитель на связи: без связи сервер правку не применит (SERVER_OFFLINE). */
 async function reachable(api: Api, units: readonly Unit[]) {
   const offline = (u: Unit | null) => u?.status?.link === "offline";

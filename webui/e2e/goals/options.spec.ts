@@ -515,6 +515,7 @@ function initialOf(f: Field, defaults: State): Value | undefined {
 
 test.describe("опции", () => {
   test.skip(!night, "ночной сценарий: GOALS_FIELDS=1 (test-map.yml)");
+  test.beforeEach(({ api }) => api.needSection("settings"));
   test("в таблице — каждое поле контракта и каждое значение списка", async ({ api }) => {
     test.skip(foreign, "сверка с контрактом этого репозитория — на своём стенде");
     const missing: string[] = [];

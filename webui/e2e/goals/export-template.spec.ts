@@ -138,6 +138,7 @@ async function place(scope: Locator, block: string, to: Box) {
 /** Страница шаблона и домен, чей шаблон правят. Записи на сервер — в writes */
 async function open(page: Page, api: Api, url: string) {
   await api.need("patchUnit");
+  await api.needSection("settings");
   api.absent(!(await exportSchema(api)).properties, "у домена нет шаблона экспорта (vms.domain.export/1)");
   const online = (await api.units("implements=core.domain/1")).filter((d) => !offline(d));
   const [domain] = online;

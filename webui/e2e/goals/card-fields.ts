@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
-import { type Api, expect, type Kind, type Unit, wait } from "./goal.ts";
+import { type Api, expect, type Kind, strict, type Unit, wait } from "./goal.ts";
 import { diff, filled, isTree, type Schema, type Tree } from "./options-state.ts";
 
 // Поля карточки объекта (Ц-6, часть 3) — для сценариев detector-fields.spec.ts и camera-params.spec.ts. Сценарий читает
@@ -729,7 +729,8 @@ export function complete(file: string, kind: string, fields: string[], saved: Se
       .filter((at) => !under(at, saved) && !own.has(at) && !any.has(at))
       .map((at) => `${kind}: карточка не сохраняет ${at}, в ${file} его нет`),
     ...[...own]
-      .filter((at) => under(at, saved) || !fields.includes(at))
+      // Список — о наборе demo: у другого сервера и набора вид бывает короче
+      .filter((at) => under(at, saved) || (strict && !fields.includes(at)))
       .map((at) => `${kind}: ${under(at, saved) ? "карточка сохраняет" : "у вида больше нет"} ${at}: снимите поле`),
     ...[...any].filter((at) => under(at, saved)).map((at) => `${kind}: карточка сохраняет ${at}: снимите поле`),
   ];

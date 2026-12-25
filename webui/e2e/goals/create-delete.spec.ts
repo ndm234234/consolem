@@ -1,7 +1,19 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Request } from "@playwright/test";
-import { Api, expect, foreign, type Kind, openConsole, skipCountdown, strict, test, type Unit, wait } from "./goal.ts";
+import {
+  Api,
+  expect,
+  foreign,
+  type Kind,
+  may,
+  openConsole,
+  skipCountdown,
+  strict,
+  test,
+  type Unit,
+  wait,
+} from "./goal.ts";
 
 // Ц-4, часть 3 (docs/tests-reorg.md, раздел 10): объект каждого вида создают и удаляют из консоли. Виды — с сервера цели:
 // все, у кого есть и create, и delete. Путь создания у видов разный (мастер устройств, мастер хранилища, окно по схеме…),
@@ -84,6 +96,11 @@ function called(k: KindFull, ...keys: string[]): string {
   return (typeof k.label === "string" ? k.label : k.label.text) ?? k.kind;
 }
 const isOf = (k: KindFull, profile: string) => k.implements?.includes(profile) === true;
+/** Поле, которое сервер принимает: есть в схеме вида и не только для чтения */
+const settable = (k: KindFull, field: string) => {
+  const p = k.schema?.properties?.[field];
+  return !!p && !p.readOnly;
+};
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const main = (page: Page) => page.getByRole("main");
 const dialog = (page: Page) => page.getByRole("dialog").last();
@@ -444,7 +461,9 @@ const PATHS: Path[] = [
     how: "«Поток» в карточке камеры",
     fits: (k) => isOf(k, "vms.stream/1"),
     make: async (c) => {
-      const camera = await c.parent("camera", { streamsMode: "console" });
+      // Потоки ведёт консоль, а не камера. Поля нет в схеме — система такого выбора не даёт
+      const kind = c.kinds.find((k) => k.kind === "camera");
+      const camera = await c.parent("camera", kind && settable(kind, "streamsMode") ? { streamsMode: "console" } : {});
       await c.open(camera.uid, "&tab=vid");
       await press(main(c.page), "Поток");
       const box = dialog(c.page);
@@ -757,7 +776,13 @@ async function lifeOf(kind: KindFull, how: Path, base: Omit<Ctx, "kind" | "name"
               : atRoot(k)
                 ? { domainId: domain.uid }
                 : { parentId: base.server.uid }),
-            properties: { ...required(k, api.tag), ...(isOf(k, "vms.camera/1") && CAMERA), ...rest },
+            properties: {
+              ...required(k, api.tag),
+              ...(isOf(k, "vms.camera/1") && CAMERA),
+              // Без хранилища камера встаёт на названный сервер: бэкенд NGP иначе её не создаёт
+              ...(isOf(k, "vms.camera/1") && settable(k, "serverId") && { serverId: base.server.uid }),
+              ...rest,
+            },
             ...(children && { children }),
           },
         ],
@@ -789,7 +814,12 @@ async function lifeOf(kind: KindFull, how: Path, base: Omit<Ctx, "kind" | "name"
     const [made] = await find();
     if (!made) throw new Error("объект пропал сразу после создания");
     const { uid } = made;
-    expect({ name: made.name, parentId: made.parentId, properties: made.properties }).toMatchObject({ ...want });
+    // Имя, которого у объекта не изменить (Unit.writable), сервер даёт сам: NGP имени потока не хранит
+    const { name, ...rest } = want;
+    expect({ name: made.name, parentId: made.parentId, properties: made.properties }).toMatchObject({
+      ...rest,
+      ...(name !== undefined && may(made, "name") && { name }),
+    });
     expect(made.name.trim(), "у объекта есть имя").not.toBe("");
     const units = await api.units("limit=1000");
     const byId = new Map(units.map((u) => [u.uid, u]));

@@ -38,7 +38,8 @@ export interface Unit {
   folders?: string[];
   /** Что этот объект правит; нет — всё, что объявил вид (Unit.writable) */
   writable?: string[] | null;
-  denied?: unknown[] | null;
+  /** Чего вошедшему с ним нельзя из-за прав (Unit.denied) */
+  denied?: { ability: string; fields?: string[]; except?: string[] }[] | null;
   properties: Record<string, unknown>;
   /** link — связь с объектом: offline — сервер не применит правку */
   status?: { link?: string } | null;
@@ -49,14 +50,24 @@ export interface Kind {
   capabilities?: string[];
   /** Профили вида: vms.volume/1 */
   implements?: string[];
-  events?: { id: string }[];
-  actions?: { id: string; params?: { properties?: Record<string, { enum?: string[] }> } }[];
+  /** rule: false — событие только для журнала, правило его не ждёт */
+  events?: { id: string; rule?: boolean }[];
+  actions?: { id: string; ruleAction?: boolean; params?: { properties?: Record<string, { enum?: string[] }> } }[];
   createParents?: string[];
   schema?: { properties?: Record<string, { readOnly?: boolean }> };
 }
+/** Поле, которое сервер даёт менять у этого объекта: размещённого, не «нераспределённого» из поиска в сети, без запрета
+ * на правку поля (Unit.denied) и с правом на него (Unit.writable; нет списка — всё, что объявил вид). Так же судит
+ * консоль: core/kinds/rights.ts, abilities.ts */
+export const may = (u: Unit, field: string) =>
+  !u.parentId?.startsWith("unalloc:") &&
+  !u.denied?.some((d) => d.ability === "edit" && (d.fields ? d.fields.includes(field) : !d.except?.includes(field))) &&
+  (!u.writable || u.writable.includes(field) || u.writable.includes(`properties.${field}`));
 interface Reference {
-  capabilities: { operations: string[]; features?: string[] };
+  capabilities: { operations: string[]; features?: string[]; sections?: { id: string }[] };
+  ruleActions?: { source: string; action: string; fields?: { id: string }[] }[];
   ruleTargets?: { fromEvent?: boolean };
+  templateVars?: { name: string }[];
 }
 interface Page$<T> {
   items: T[];
@@ -144,10 +155,19 @@ export class Api {
     for (const op of operations) if (!(await this.can(op))) missing.push(op);
     this.absent(missing.length > 0, `сервер не объявил: ${missing.join(", ")}`);
   }
+  /** Раздела нет у сервера (capabilities.sections), и консоль его не показывает — пропуск (api.absent). */
+  async needSection(id: string) {
+    const { sections = [] } = (await this.reference()).capabilities;
+    this.absent(!sections.some((s) => s.id === id), `сервер не объявил раздел ${id}`);
+  }
   /** Первый объект вида, который подходит; нет — пропуск (api.absent). */
-  async pick(kind: string, fits: (u: Unit) => boolean = () => true): Promise<Unit> {
+  async pick(
+    kind: string,
+    fits: (u: Unit) => boolean = () => true,
+    why = `на сервере нет подходящего объекта вида ${kind}`,
+  ): Promise<Unit> {
     const found = (await this.units(`kind=${encodeURIComponent(kind)}&limit=200`)).find(fits);
-    this.absent(!found, `на сервере нет подходящего объекта вида ${kind}`);
+    this.absent(!found, why);
     return found as Unit;
   }
   /** Правка объекта по контракту, с его версией (PATCH /units/{uid}, If-Match). */

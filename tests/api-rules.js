@@ -175,7 +175,7 @@
     assert.status(res, 201);
     const f = res.body;
     assert.eq([f.ruleId, f.by, f.events.length], [r1.id, "manual", 0], "запуск вручную, без событий");
-    assert.ok(f.steps.length && f.steps.every((s) => (s.action || s.label) && ["ok", "fail", "skip", "would"].includes(s.state)), "шаги: действие или подпись кодом, исход");
+    assert.ok(f.steps.length && f.steps.every((s) => (s.action || s.label) && ["ok", "fail", "skip", "would"].includes(ApiTest.outcome(s))), "шаги: действие или подпись кодом, исход");
     if (r1.steps.some((s) => s.control)) assert.ok(f.steps.some((s) => s.control && s.label.code === "ctl.waitEvent"), "шаг хода выполнения — кодом");
     assert.ok((await env.list(`/rules/${r1.id}/fires`)).some((x) => x.id === f.id), "в журнале запусков");
     const off = rule("Обрыв потока — писать соседнюю");

@@ -1,5 +1,5 @@
 import type { Locator } from "@playwright/test";
-import { type Api, expect, openConsole, test, type Unit, wait } from "./goal.ts";
+import { type Api, expect, foreign, may, openConsole, strict, test, type Unit, wait } from "./goal.ts";
 import { complete, keepUnit, type Row, unitSchema, untestedIn, walkCard } from "./card-fields.ts";
 import type { Schema } from "./options-state.ts";
 
@@ -230,6 +230,7 @@ test.describe("параметры камер", () => {
   test.skip(!RUN, "ночной сценарий: GOALS_FIELDS=1 (test-map.yml)");
 
   test("каждый параметр камеры из контракта есть в сценарии", async ({ api }) => {
+    test.skip(foreign, "сверка с контрактом этого репозитория — на своём стенде");
     const schema = (await cameraSchema(api)) as Schema;
     const all = Object.keys(params(schema));
     const proved = new Set(Object.values(SUBJECTS).flatMap((x) => x.proves.split(" ")));
@@ -264,14 +265,27 @@ test.describe("параметры камер", () => {
       const mine = circles.find((c) => c.streamId === streamId) ?? { streamId, ...INSCRIBED };
       const first = {
         // Консоль шлёт настройки устройству: иначе их разделы только для чтения. У канала это решает регистратор
-        ...(!String(camera.properties["driver"]).endsWith("-channel") && { streamsMode: "console" }),
-        ...(circles.length && { [CIRCLE]: [...rest, mine] }),
+        ...(!String(camera.properties["driver"]).endsWith("-channel") &&
+          may(camera, "streamsMode") &&
+          (await unitSchema(api, camera)).properties?.["streamsMode"] && { streamsMode: "console" }),
+        ...(circles.length && may(camera, CIRCLE) && { [CIRCLE]: [...rest, mine] }),
       };
       if (Object.keys(first).length) await api.patch(camera.uid, { properties: first });
       // Уборка идёт с конца: сначала вернёт поля, потом режим, без которого они только для чтения
       await keepUnit(api, camera.uid);
       const groups = params(await cameraSchema(api));
-      const own = params(await unitSchema(api, camera));
+      // Схема и права камеры зависят от режима: читаем их после правки
+      const now = await api.unit(camera.uid);
+      const schema = await unitSchema(api, now);
+      const own = params(schema);
+      const editable = (at: string) => may(now, at.split(".")[0] ?? at);
+      // У другого сервера параметров бывает меньше: проверяем те, что он описал и даёт менять
+      const described = (at: string) => {
+        const p = schema.properties?.[at] as { readOnly?: boolean } | undefined;
+        return at in own || (!!p && !p.readOnly);
+      };
+      const proves = subject.proves.split(" ").filter((at) => strict || (described(at) && editable(at)));
+      api.absent(!proves.length, `сервер не даёт менять параметры этой камеры: ${subject.proves}`);
       const tabs = [...new Set(Object.values(own).map((p) => text(p["x-ui-tab"])))];
       const main = page.locator("main");
       const open = (tab: string) => async (): Promise<Locator> => {
@@ -300,6 +314,6 @@ test.describe("параметры камер", () => {
         },
         pages: tabs.map((tab) => ({ open: open(tab) })),
       });
-      complete(UNTESTED, name, [...new Set([...Object.keys(own), ...subject.proves.split(" ")])], saved, unknown);
+      complete(UNTESTED, name, [...new Set([...Object.keys(own).filter(editable), ...proves])], saved, unknown);
     });
 });

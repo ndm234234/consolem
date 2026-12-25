@@ -37,6 +37,30 @@ async function choose(page: Page, inside: string, unit: Unit) {
   await pick.getByRole("button", { name: "Готово" }).click();
   await expect(window(page, inside)).toContainText(unit.name);
 }
+/** Из чего собирают правило цели: событие вида камеры и действие каталога с этими полями. Не объявлено — пропуск */
+async function offered(api: Api, camera: Unit, event: string, action?: string, fields: string[] = []) {
+  const kind = (await api.kinds()).find((k) => k.kind === camera.kind);
+  api.absent(!kind?.events?.some((e) => e.id === event && e.rule !== false), `нет события правила ${event}`);
+  if (!action) return;
+  const { ruleActions = [] } = await api.reference();
+  const has = ruleActions.find((a) => `${a.source}.${a.action}` === action)?.fields?.map((f) => f.id);
+  api.absent(!has || fields.some((f) => !has.includes(f)), `нет действия ${action} с полями: ${fields.join(", ")}`);
+}
+/** То же для действия объекта: вид unit объявил его действием правила с этими полями */
+async function offeredBy(api: Api, unit: Unit, action: string, fields: string[]) {
+  const kind = (await api.kinds()).find((k) => k.kind === unit.kind);
+  const has = kind?.actions?.find((a) => a.id === action && a.ruleAction)?.params?.properties;
+  api.absent(
+    !has || fields.some((f) => !(f in has)),
+    `нет действия ${unit.kind}.${action} с полями: ${fields.join(", ")}`,
+  );
+}
+/** Переменные текста, которые система объявила (Reference.templateVars) */
+async function variables(api: Api, ...names: string[]) {
+  const { templateVars = [] } = await api.reference();
+  const lacks = names.filter((n) => !templateVars.some((v) => v.name === n));
+  api.absent(lacks.length > 0, `нет переменных текста: ${lacks.join(", ")}`);
+}
 /** Вставить переменную в текст кнопкой «{…}»: в списке её ищут по пояснению */
 async function insert(page: Page, field: RegExp, name: string) {
   await page
@@ -96,6 +120,8 @@ test("камера распознала номер — охране уходит
   const other = alone(cameras, (u) => u.uid !== source?.uid);
   api.absent(!source || !other, "нет двух камер с неповторимыми именами");
   if (!source || !other) return;
+  await offered(api, source, "lpr", "ntf.email", ["to", "subject", "attach", "attachCameraId"]);
+  await variables(api, "plate");
   const name = await start(page, api, go, "Номер на въезде", "Детектор: номер", source);
   await act(page, "s:ntf.email");
   await input(page, /^Кому/).fill("ohrana@example.com");
@@ -123,6 +149,8 @@ test("у камеры пропала связь — дежурному уход�
   const via = await api.pick("sms", (u) => u.properties["enabled"] !== false && !!u.properties["gateway"]);
   api.absent(!camera, "нет камеры с неповторимым именем");
   if (!camera) return;
+  await offered(api, camera, "device.lost", "ntf.sms", ["to", "text", "notifier"]);
+  await variables(api, "камера");
   const name = await start(page, api, go, "Камера без связи", "Камера: нет связи", camera);
   await act(page, "s:ntf.sms");
   await box(page, "Оповещатель").selectOption(via.uid);
@@ -148,6 +176,8 @@ test("движение — динамик говорит записанную ф
   const sound = speaker && soundsOf(speaker)[0];
   api.absent(!camera || !sound, "нет камеры с неповторимым именем или динамика со звуками");
   if (!camera || !speaker || !sound) return;
+  await offered(api, camera, "motion");
+  await offeredBy(api, speaker, "play", ["file", "until", "seconds"]);
   const name = await start(page, api, go, "Голос на складе", "Детектор: движение", camera);
   await act(page, "u:play");
   await choose(page, "Новый шаг 1", speaker);
@@ -171,6 +201,10 @@ test("движение — видео само сохраняется в фай�
   const agent = await api.pick("export");
   api.absent(!camera, "нет камеры с неповторимым именем");
   if (!camera) return;
+  await offered(api, camera, "motion");
+  await offeredBy(api, camera, "export", ["exportAgent", "fileName"]);
+  await variables(api, "cameraName", "startTime");
+  api.absent(!(await api.reference()).ruleTargets?.fromEvent, "нет цели «объект события» (ruleTargets.fromEvent)");
   const name = await start(page, api, go, "Сохранить видео", "Детектор: движение", camera);
   // Чьё видео, не спрашивают: шаг сам берёт камеру события
   await act(page, "u:export");

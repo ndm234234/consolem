@@ -694,9 +694,12 @@
   // часах и 15,3 с при идущих (замер 2026-12-02). С ?clock=real тест сам ждёт итог до 60 с (until) и операцию до 100 с
   // (runOperation): предел выше, чтобы провал называл то, чего не дождались, а не предел
   const TEST_LIMIT_SEC = Number(params.get("testLimit")) || 120;
+  // Исход шага запуска. Чужая система вправе не сообщать ход правила: шаг остаётся waiting с note fire.noTrace (0.78.0) —
+  // судить по нему нечего, и тест проверяет остальное. Встроенный сервер ход сообщает всегда
+  const outcome = (s) => (apiBase && apiBase !== "loopback" && s.state === "waiting" && s.note && s.note.code === "fire.noTrace" ? "ok" : s.state);
   const settle = () => new Promise((r) => setTimeout(r, apiBase ? 400 : 20));
   // Профили механизма: область системы и папка (с 0.28.0; vms.domain/1, vms.folder/1 сняты в 0.32.0)
   const AREA = "core.domain/1", FOLDER = "core.folder/1";
 
-  window.ApiTest = { test, skip, prefixLayers, fileLayer, registry, layers: ConsolemTestLayers, loaded, run, makeEnv, assert, key, subscribeForTest, settle, FX, spec, can, caps: () => CAPS, frozen, fixtureName, external: Boolean(apiBase), AREA, FOLDER };
+  window.ApiTest = { test, skip, prefixLayers, fileLayer, registry, layers: ConsolemTestLayers, loaded, run, makeEnv, assert, key, subscribeForTest, settle, outcome, FX, spec, can, caps: () => CAPS, frozen, fixtureName, external: Boolean(apiBase), AREA, FOLDER };
 })();

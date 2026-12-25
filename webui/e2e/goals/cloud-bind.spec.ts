@@ -13,6 +13,7 @@ const cloudOf = (u: Unit) => (u.status as { observed?: { cloud?: Cloud } } | nul
 test.beforeEach(async ({ api }) => {
   test.skip(foreign, "нужен настоящий токен облака");
   await api.need("runUnitAction");
+  await api.needSection("settings");
   const kind = (await api.kinds()).find((k) => k.implements?.includes("vms.cloud/1"));
   api.absent(!kind?.actions?.some((a) => a.id === "cloud.bind"), "вид домена без команды cloud.bind");
 });
