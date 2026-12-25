@@ -43,7 +43,7 @@ export function StorageRow({ recording, row, editing, onDrop }: Props) {
     row,
     field: (key) => (row.main ? key : `${extra}.${key}`),
     edit: editing,
-    open: (key) => editing && recording.open(row.main ? key : "extraArchives"),
+    open: (key) => editing && recording.open(row.main ? key : "extraArchives") && !recording.locked(row, key),
     onChange: (change) => recording.set(changeRow(recording.rows, row.archiveId, change, recording.context)),
   };
   if (row.readOnly)
@@ -73,7 +73,7 @@ export function StorageRow({ recording, row, editing, onDrop }: Props) {
           {row.main && `${t("rec.main")} · `}
           <Retention recording={recording} row={row} />
         </div>
-        {!row.main && (
+        {!row.main && recording.has(row, "labels") && (
           <Labels
             row={row}
             options={serverLabels(system)}
@@ -229,7 +229,7 @@ function Depth({ recording, row, field, open, onChange }: PartProps) {
             hint: row.main ? undefined : t("rec.preRecord.hint", { n: main }),
           },
         ]),
-  ];
+  ].filter(({ name }) => recording.has(row, name));
   return (
     <div className="ca-depth">
       {fields.map(({ name, label, empty, ...more }) => (

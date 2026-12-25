@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { clickApply, expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
@@ -142,4 +143,79 @@ test("сервер сам обновил глубину хранилища, по
   await expect(open).toBeVisible();
   await days.fill("50");
   await expect(open).toHaveCount(0);
+});
+
+// Поля строки и режимы называет схема самой камеры. Бэкенд NGP не хранит «Глубину не меньше» (у камеры поле закрыто и
+// пусто, в строках extraArchives его нет), а «По движению» включает только при создании камеры (И-128, И-129).
+// Наш сервер умеет всё — меняем его ответ
+type Fields = Record<string, { enum?: unknown[]; readOnly?: boolean; items?: { properties: Fields } }>;
+async function narrow(page: Page, change: (own: Fields, extra: Fields) => void) {
+  await page.route(`**/units/${CAMERA}/schema`, async (route) => {
+    const response = await route.fetch({ maxRetries: 2 });
+    const schema = (await response.json()) as { properties: Fields };
+    change(schema.properties, schema.properties["extraArchives"]?.items?.properties ?? {});
+    await route.fulfill({ response, json: schema });
+  });
+}
+function without(fields: Fields, mode: string) {
+  const field = fields["recordMode"];
+  if (!field?.enum?.includes(mode)) throw new Error(`в схеме нет режима ${mode}`);
+  field.enum = field.enum.filter((m) => m !== mode);
+}
+
+test("камера, «Архив»: чего нет в схеме камеры, того нет в строках хранилищ", async ({ page, openApp, stand }) => {
+  await narrow(page, (own, extra) => {
+    without(own, "motion");
+    without(extra, "motion");
+    own["minDepthDays"] = { ...own["minDepthDays"], readOnly: true };
+    own["preRecordSec"] = { ...own["preRecordSec"], readOnly: true };
+    for (const name of ["minDepthDays", "labels", "replicaOnDemand"]) Reflect.deleteProperty(extra, name);
+  });
+  await openApp(`#node=${CAMERA}&tab=rec`);
+  const storages = page.getByRole("region", { name: "Хранилища и запись" });
+  await storages
+    .getByLabel("Привязать к хранилищу")
+    .selectOption({ label: "Сетевое хранилище — Долгосрочный · сетевое" });
+  const modes = storages.getByLabel("Режим записи");
+  await expect(modes).toHaveCount(2);
+  for (const mode of await modes.all()) {
+    await expect(mode.getByRole("option", { name: "Всегда" })).toHaveCount(1);
+    await expect(mode.getByRole("option", { name: "По движению" })).toHaveCount(0);
+  }
+  await expect(storages.getByLabel("Срок, дней")).toHaveCount(2);
+  await expect(storages.getByRole("group", { name: /^Метки серверов/ })).toHaveCount(0);
+  // Закрытое поле со значением видно, но не меняется; закрытое и пустое не показано
+  await expect(storages.getByLabel("Глубина не меньше, дней")).toHaveCount(1);
+  await expect(storages.getByLabel("Глубина не меньше, дней")).toHaveValue("14");
+  await expect(storages.getByLabel("Глубина не меньше, дней")).toBeDisabled();
+  await expect(storages.getByLabel("Предзапись, с")).toHaveCount(1);
+  await expect(storages.getByLabel("Предзапись, с")).toBeEnabled();
+
+  // Забор из хранилища: «Когда забирать» — поле, которого у этой камеры нет
+  await modes.nth(1).selectOption({ label: "Репликация" });
+  await storages.getByLabel("Откуда забирать").selectOption({ index: 1 });
+  await expect(storages.getByLabel("Когда забирать")).toHaveCount(0);
+
+  await storages.getByLabel("Срок, дней").nth(1).fill("7");
+  await page.getByRole("button", { name: /Показать план/ }).click();
+  await clickApply(page.getByRole("dialog").getByRole("button", { name: /Применить/ }));
+  expect((await read(stand.url)).properties["extraArchives"]).toMatchObject([
+    { retentionDays: 7, recordMode: "replica" },
+  ]);
+});
+
+test("камера, «Архив»: режим, который уже стоит, остаётся в списке и без схемы — к нему можно вернуться", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  const now = String((await read(stand.url)).properties["recordMode"]);
+  await narrow(page, (own) => without(own, now));
+  await openApp(`#node=${CAMERA}&tab=rec`);
+  const mode = page.getByRole("region", { name: "Хранилища и запись" }).getByLabel("Режим записи").first();
+  await expect(mode).toHaveValue(now);
+  await mode.selectOption({ label: "Только по правилу" });
+  await expect(page.getByRole("button", { name: /Показать план/ })).toBeVisible();
+  await mode.selectOption(now);
+  await expect(page.getByRole("button", { name: /Показать план/ })).toHaveCount(0);
 });

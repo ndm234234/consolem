@@ -27,7 +27,7 @@ export function RecTab({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
   const system = useSystem();
   const { can } = system;
   const siblings = useChildList(unit.parentId).filter((c) => isOf(system, c.kind, "vms.camera/1")).length;
-  const recording = useRecording(unit);
+  const recording = useRecording(unit, schema);
   const draft = useDrafts((d) => d.drafts[unit.uid]);
   const { detectors } = recording;
   // Детектор из плана движения уже считается

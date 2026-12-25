@@ -8,14 +8,28 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import { useNames } from "../../../form/RefField";
 import { alarmAfter } from "../../../form/storage/alarmArchive";
 import { takesNew } from "../../../form/storage/archive";
+import type { FieldSchema } from "../../../form/schema";
 import { draftValues } from "../../../form/useUnitSchema";
 import { useChildList, useEdgeStorage, useStreams } from "../useChildren";
-import { isRecordMode, RECORD_MODES, rowsOf, toProps, type Context, type Row, withRule } from "./recording";
+import {
+  isRecordMode,
+  RECORD_MODES,
+  rowsOf,
+  toProps,
+  type Context,
+  type RecordMode,
+  type Row,
+  withRule,
+} from "./recording";
 
 const MAIN_STREAM = "main";
 
-/** Запись камеры: строки хранилищ с черновиком и всё, из чего их выбирают. */
-export function useRecording(unit: Unit) {
+/** Описание полей строки: у основной — свойства камеры, у других — строка extraArchives. undefined — схема молчит. */
+const rowSchema = (schema: FieldSchema, main: boolean) =>
+  main ? schema.properties : schema.properties?.["extraArchives"]?.items?.properties;
+
+/** Запись камеры: строки хранилищ с черновиком и всё, из чего их выбирают. schema — схема этой камеры. */
+export function useRecording(unit: Unit, schema: FieldSchema) {
   const system = useSystem();
   const { can, kinds, limits } = system;
   const draft = useDrafts((s) => s.drafts[unit.uid]);
@@ -56,18 +70,28 @@ export function useRecording(unit: Unit) {
   // Хранилища сервера камеры, за ними сетевые: у них сервера нет
   const reach = server ? [...all.filter((a) => a.parentId === server), ...all.filter((a) => a.parentId === null)] : all;
 
+  const saved = rowsOf(unit.properties, unit);
+  // Хранилище режим умеет, а у этой камеры система его не включит: об этом говорит только схема камеры (NGP и «По
+  // движению»). Режим, который уже стоит, остаётся в списке: к нему возвращаются
+  const takes = (id: string, main: boolean, mode: RecordMode) => {
+    const named = rowSchema(schema, main)?.["recordMode"]?.enum;
+    if (!named || named.includes(mode)) return true;
+    return saved.some((r) => r.main === main && (main || r.archiveId === id) && r.recordMode === mode);
+  };
   const context: Context = {
     hasEdge: edge !== undefined,
     mainStream: streams[0]?.id ?? MAIN_STREAM,
     isSource: (id) => specOf(id)?.replicaSource === true,
-    modes: (id) => {
+    modes: (id, main = true) => {
       const spec = specOf(id);
-      if (!spec) return withRule([...RECORD_MODES]);
-      return spec.admits ? withRule(spec.recordModes.filter(isRecordMode)) : [];
+      if (spec && !spec.admits) return [];
+      return withRule(spec ? spec.recordModes.filter(isRecordMode) : [...RECORD_MODES]).filter((m) =>
+        takes(id, main, m),
+      );
     },
   };
   const license = licenses.data?.items.find((l) => l.kind === "archiveReplication");
-  const replicates = rowsOf(unit.properties, unit).some((r) => r.recordMode === "replica");
+  const replicates = saved.some((r) => r.recordMode === "replica");
   return {
     unit,
     props,
@@ -84,7 +108,7 @@ export function useRecording(unit: Unit) {
     choices: (main: boolean) =>
       reach
         .filter((a) => takesNew(a))
-        .filter((a) => context.modes(a.uid).some((m) => !main || m !== "backup"))
+        .filter((a) => context.modes(a.uid, main).some((m) => !main || m !== "backup"))
         .map((a) => a.uid),
     schedules: schedules.data?.filter((s) => !s.owner) ?? [],
     /** Лицензии на репликацию заняты: новой не включить */
@@ -105,6 +129,15 @@ export function useRecording(unit: Unit) {
     },
     /** Поле камеры можно менять: сервер закрывает и по одному (Unit.writable) */
     open: (name: string) => canEditField(system, unit, name),
+    /** Поле строки есть у этой камеры. Поля нет в её схеме или оно закрыто и пусто — сервер его не хранит */
+    has: (row: Row, name: keyof Row) => {
+      const fields = rowSchema(schema, row.main);
+      if (!fields) return true;
+      const field = fields[name];
+      return field !== undefined && !field["x-hidden"] && !(field.readOnly && row[name] === undefined);
+    },
+    /** Схема камеры закрыла поле строки: его только показывают */
+    locked: (row: Row, name: string) => rowSchema(schema, row.main)?.[name]?.readOnly === true,
     setProp: (name: string, value: unknown) => editUnit(unit, ["properties", name], value),
   };
 }

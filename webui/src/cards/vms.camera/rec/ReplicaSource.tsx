@@ -60,19 +60,21 @@ export function ReplicaSource({ recording, row, field, edit, open, onChange }: P
         <div className="bk-hint">{t("rec.when.edge")}</div>
       ) : (
         <>
-          <Labelled className="ca-src" label={t("rec.when")} field={field("replicaOnDemand")}>
-            {(id) => (
-              <select
-                id={id}
-                disabled={!open("replicaOnDemand")}
-                value={row.replicaOnDemand ? "demand" : "always"}
-                onChange={(e) => onChange({ replicaOnDemand: e.target.value === "demand" })}
-              >
-                <option value="always">{t("rec.when.always")}</option>
-                <option value="demand">{t("rec.when.demand")}</option>
-              </select>
-            )}
-          </Labelled>
+          {recording.has(row, "replicaOnDemand") && (
+            <Labelled className="ca-src" label={t("rec.when")} field={field("replicaOnDemand")}>
+              {(id) => (
+                <select
+                  id={id}
+                  disabled={!open("replicaOnDemand")}
+                  value={row.replicaOnDemand ? "demand" : "always"}
+                  onChange={(e) => onChange({ replicaOnDemand: e.target.value === "demand" })}
+                >
+                  <option value="always">{t("rec.when.always")}</option>
+                  <option value="demand">{t("rec.when.demand")}</option>
+                </select>
+              )}
+            </Labelled>
+          )}
           {row.replicaOnDemand && (
             <>
               <div className="bk-hint">{t("rec.when.hint")}</div>

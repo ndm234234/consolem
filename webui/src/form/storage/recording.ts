@@ -126,13 +126,14 @@ export interface Context {
   mainStream: string;
   /** Из этого хранилища можно забирать */
   isSource: (archiveId: string) => boolean;
-  /** Режимы записи, которые умеет хранилище */
-  modes: (archiveId: string) => RecordMode[];
+  /** Режимы записи, которые умеет хранилище; main — для основной строки камеры или для дополнительной */
+  modes: (archiveId: string, main?: boolean) => RecordMode[];
 }
 /** Встроенное хранилище как источник. */
 export const EDGE = "";
 
-const modesOf = (row: Row, context: Context) => context.modes(row.archiveId).filter((m) => !row.main || m !== "backup");
+const modesOf = (row: Row, context: Context) =>
+  context.modes(row.archiveId, row.main).filter((m) => !row.main || m !== "backup");
 export const modeChoices = modesOf;
 
 /** Откуда строка может забирать. Источник, который сам забирает у этой строки, не годится: был бы круг. */
@@ -197,8 +198,8 @@ export function changeRow(rows: readonly Row[], archiveId: string, change: Chang
 
 /** Привязать хранилище: основного ещё нет и хранилище им годится — основным. */
 export function addRow(rows: readonly Row[], archiveId: string, context: Context): Row[] {
-  const modes = context.modes(archiveId);
-  const main = !rows.some((r) => r.main) && modes.some((m) => m !== "backup");
+  const main = !rows.some((r) => r.main) && context.modes(archiveId, true).some((m) => m !== "backup");
+  const modes = context.modes(archiveId, main);
   const row: Row = {
     archiveId,
     recordMode: modes.find((m) => !main || m !== "backup") ?? "always",

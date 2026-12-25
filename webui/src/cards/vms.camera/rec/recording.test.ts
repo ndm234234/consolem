@@ -1,5 +1,16 @@
 import { describe, expect, test } from "vitest";
-import { addRow, changeRow, dropRow, EDGE, rowsOf, sourcesOf, toProps, type Context, type Row } from "./recording";
+import {
+  addRow,
+  changeRow,
+  dropRow,
+  EDGE,
+  rowsOf,
+  sourcesOf,
+  toProps,
+  type Context,
+  type RecordMode,
+  type Row,
+} from "./recording";
 
 const context: Context = {
   hasEdge: false,
@@ -86,4 +97,11 @@ test("сменили хранилище на то, что не умеет реж
   expect(changeRow(rows, "b", { archiveId: "backup2" }, { ...context, modes: () => ["sched"] })[1]?.recordMode).toBe(
     "sched",
   );
+});
+
+test("режимы основной и дополнительной строки различаются — новое хранилище берёт свои", () => {
+  const own = { ...context, modes: (_: string, main?: boolean): RecordMode[] => (main ? ["sched"] : ["motion"]) };
+  const main = addRow([], "a", own);
+  expect(main[0]).toMatchObject({ main: true, recordMode: "sched" });
+  expect(addRow(main, "b", own)[1]).toMatchObject({ main: false, recordMode: "motion" });
 });
