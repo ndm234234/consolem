@@ -134,7 +134,7 @@ export function useTreeDrag(props: Props) {
     const place = { id, kind, domainId };
     const to = { row, name, domainId: domainId ?? id, path: folder?.path ?? [] };
     if (item.folder) {
-      const key = placeRefusal(system, first, place) ?? (folder?.path.includes(first.uid) ? "tree.cut.self" : null);
+      const key = placeRefusal(system, first, { ...place, path: folder?.path, onServer: folder?.onServer });
       if (key) return no(t(dragWords(key)), row);
       return { row, no: false, text: t("tree.drag.one", { who, name }), go: { ...to, edits: null } };
     }

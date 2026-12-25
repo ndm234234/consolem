@@ -2,6 +2,7 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import type { MessageKey } from "../../core/i18n/languages";
 import { isFoldered, isMovableFolder, isOf } from "../../core/kinds/abilities";
 import type { System } from "../../core/kinds/system";
+import { parentOf } from "../../core/units/folderParents";
 import { foldersOf } from "../movedUnits";
 import type { NodeRow, Row } from "../rows";
 
@@ -11,23 +12,29 @@ export interface Place {
   id: string;
   kind: string;
   domainId: string | null | undefined;
-  /** Папка и папки над ней */
+  /** Папка и папки над ней: с черновиком и на сервере */
   path?: readonly string[] | undefined;
+  onServer?: readonly string[] | undefined;
 }
-type Moved = Pick<Unit, "uid" | "kind" | "parentId" | "domainId">;
 
 /** Почему это сюда не положить; null — можно. Одно правило для «Вставить сюда» и для переноса мышью. */
-export function placeRefusal(system: Kinds, first: Moved, { id, kind, domainId }: Place): MessageKey | null {
+export function placeRefusal(
+  system: Kinds,
+  first: Unit,
+  { id, kind, domainId, path, onServer }: Place,
+): MessageKey | null {
   const isFolder = (k: string) => isOf(system, k, "core.folder/1");
   const other = domainId !== undefined && domainId !== first.domainId;
   if (!isFolder(first.kind)) return !isFolder(kind) ? "tree.menu.onlyFolder" : other ? "tree.cut.other" : null;
   if (isOf(system, kind, "core.domain/1")) {
     if (id !== first.domainId) return "tree.cut.other";
-    return (first.parentId ?? id) === id ? "tree.cut.root" : null;
+    return (parentOf(first) ?? id) === id ? "tree.cut.root" : null;
   }
   if (!isFolder(kind)) return "tree.cut.onlyPlace";
-  if (first.parentId === id) return "tree.cut.here";
-  return first.uid === id || other ? "tree.cut.self" : null;
+  if (parentOf(first) === id) return "tree.cut.here";
+  if (first.uid === id || other || path?.includes(first.uid)) return "tree.cut.self";
+  // В плане папка-цель уже не внутри переносимой, а на сервере — ещё там: без того переноса сервер этот не примет
+  return onServer?.includes(first.uid) ? "tree.move.applyFirst" : null;
 }
 
 /** Что из взятого переносят: объекты папок или одну папку. grabbed — строка, которую тянут; pathOf — папка и папки над

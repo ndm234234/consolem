@@ -11,6 +11,7 @@ import { nodePlace } from "../core/nav/usualTab";
 import { unitsByIds } from "../core/units/lists";
 import { toast } from "../ui/toasts";
 import { flashRows } from "./drag/dragStore";
+import { parentOf } from "../core/units/folderParents";
 import { UNDO_SECS, useMoveFolder } from "./useMoveFolder";
 import { foldersOf, setFolders } from "./movedUnits";
 import { TargetList } from "./TargetList";
@@ -25,7 +26,7 @@ export interface FolderTask {
 }
 const DONE = { move: "folder.done.move", add: "folder.done.add", put: "folder.done.put" } as const;
 
-/** Разложить объекты по папкам — в черновик; папку — перенести в другую папку или в домен сразу. Ответ — вышло ли. */
+/** Разложить объекты по папкам, папку — перенести в другую папку или в домен. Всё ждёт в плане. Ответ — вышло ли. */
 export function useFolderMove() {
   const t = useT();
   const system = useSystem();
@@ -44,7 +45,7 @@ export function useFolderMove() {
     try {
       const items = await unitsByIds(ids, system.limits.idsMax);
       const [folder] = items;
-      if (folder && isOf(system, folder.kind, "core.folder/1")) return await moveFolder(folder, target);
+      if (folder && isOf(system, folder.kind, "core.folder/1")) return moveFolder(folder, target);
       const to = all?.find((f) => f.uid === target);
       const name = to?.name.split(" / ").at(-1) ?? "";
       const edits = items.map((unit) => {
@@ -145,13 +146,13 @@ export function FolderDialog({ task, onClose }: { task: FolderTask; onClose: () 
   const folder = items.length > 0 && items.every((u) => isOf(system, u.kind, "core.folder/1"));
   // Где лежат уже все
   const isHere = (uid: string) =>
-    items.every((u) => (folder ? (u.parentId ?? u.domainId) === uid : foldersOf(u).includes(uid)));
+    items.every((u) => (folder ? (parentOf(u) ?? u.domainId) === uid : foldersOf(u).includes(uid)));
   // «Переместить» ещё и уберёт из других папок
   const leaves = (uid: string) =>
     !folder && task.how === "move" && items.some((u) => foldersOf(u).some((f) => f !== uid));
   const list = all.filter(
-    // Папку нельзя положить в себя
-    (f) => domain && f.domainId === domain.uid && !f.path.some((uid) => task.ids.includes(uid)),
+    // Папку нельзя положить в себя: и по плану, и на сервере
+    (f) => domain && f.domainId === domain.uid && ![...f.path, ...f.onServer].some((uid) => task.ids.includes(uid)),
   );
   const root = folder && domain ? [{ uid: domain.uid, name: t("folder.root", { name: domain.name }) }] : [];
   const who = items.length === 1 ? `«${items[0]?.name ?? ""}»` : t("bulk.title", { n: items.length });

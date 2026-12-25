@@ -3,6 +3,7 @@ import type { Unit } from "../../core/api/gen/contract.schemas";
 import { hasProfile } from "../../core/kinds/system";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { schedulesQuery } from "../../core/schedules";
+import { useMovedFolders, withParents } from "../../core/units/folderParents";
 import { unitsQuery } from "../../core/units/lists";
 import type { ComboOption } from "../../ui/Combo";
 import { takesNew, useArchiveWords } from "../storage/archive";
@@ -49,6 +50,7 @@ export function useFacts(domainId: string): Facts {
     ...unitsQuery({ implements: "core.folder/1", domainId }),
     enabled: on && hasProfile(kinds, "core.folder/1"),
   }).data;
+  const moved = useMovedFolders();
   const domainName = useNames(on ? [domainId] : []).get(domainId) ?? "";
   const schedules = useQuery({ ...schedulesQuery, enabled: on && can("listSchedules"), staleTime: 60_000 }).data;
   const list = servers ?? [];
@@ -71,7 +73,7 @@ export function useFacts(domainId: string): Facts {
         sub: [words.kind(kind), list.find((x) => x.uid === parentId)?.name ?? domainName].filter(Boolean).join(" · "),
       })),
     archiveServer: (archiveId) => archives?.find((a) => a.uid === archiveId)?.parentId ?? "",
-    folders: folderOptions(folders ?? []),
+    folders: folderOptions(withParents(folders ?? [], moved)),
     modes: (archiveId) => {
       const kind = archives?.find((a) => a.uid === archiveId)?.kind ?? "";
       const named = kinds.get(kind)?.["x-archive"]?.recordModes.filter(isRecordMode);

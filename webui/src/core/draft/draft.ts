@@ -2,6 +2,8 @@ import type { Unit, UnitPatch } from "../api/gen/contract.schemas";
 
 /** Место правки в объекте: ["name"], ["properties", "port"], ["properties", "ptz", "idleSec"]. */
 export type Path = readonly string[];
+/** Место папки: папка над ней, null — корень домена. Отправляют отдельным шагом (apply.ts, moveOf) */
+export const PARENT: Path = ["parentId"];
 /** Блок карточки, в котором сделали правку. */
 export interface BlockRef {
   /** uid объекта карточки */

@@ -98,6 +98,20 @@ describe("перенос мышью", () => {
     expect(placeRefusal(system, folder, place("s", "server"))).toBe("tree.cut.onlyPlace");
   });
 
+  it("папку нельзя положить в себя: по плану и на сервере — разные причины", () => {
+    const place = (path: string[], onServer: string[]) => ({
+      id: "sub",
+      kind: "folder",
+      domainId: "d",
+      path,
+      onServer,
+    });
+    expect(placeRefusal(system, folder, place(["x", "sub"], ["x", "sub"]))).toBeNull();
+    expect(placeRefusal(system, folder, place(["a", "sub"], ["a", "sub"]))).toBe("tree.cut.self");
+    expect(placeRefusal(system, folder, place(["a", "sub"], ["x", "sub"]))).toBe("tree.cut.self");
+    expect(placeRefusal(system, folder, place(["x", "sub"], ["a", "sub"]))).toBe("tree.move.applyFirst");
+  });
+
   it("папку переносят одну и отдельно от объектов", () => {
     const pick = (units: Unit[], grabbed: string) => pickMovable(system, units, grabbed, (id) => PATHS[id] ?? [id]);
     expect(pick([folder], "a")).toMatchObject({ folder: true });

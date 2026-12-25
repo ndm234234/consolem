@@ -2,6 +2,7 @@ import { notifyManager, QueryClient, QueryObserver } from "@tanstack/react-query
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Operation, OperationItem, Unit } from "../api/gen/contract.schemas";
 import { ApiError } from "../api/problem";
+import { unitsQuery } from "../units/lists";
 import { unitQuery } from "../units/queries";
 import { createApply, editFailed, parentsFirst } from "./apply";
 import { draftRows, plan } from "./draft";
@@ -277,4 +278,29 @@ test("операцию отклонили с несколькими полями
   await expect(apply({ units: [of("a"), of("b")], steps: [] })).rejects.toThrow("422");
   const fields = (uid: string) => drafts.getState().errors[uid]?.map((e) => e.field);
   expect([fields("a"), fields("b")]).toEqual([["/properties/port", "/name"], ["/name"]]);
+});
+
+test("перенос папки — свой шаг после правок; несколько переносов — сверху вниз по итоговому дереву", async () => {
+  const folder = (uid: string, parentId: string | null) => ({ ...cam(), uid, kind: "folder", name: uid, parentId });
+  // На сервере a → b и c → d; по плану d в корне, a в d, c в b
+  const all = [folder("a", null), folder("b", "a"), folder("c", null), folder("d", "c")];
+  const client = new QueryClient();
+  client.setQueryData(unitsQuery({ implements: "core.folder/1" }).queryKey, all);
+  const move = (uid: string, to: string | null) => ({
+    unit: all.find((f) => f.uid === uid) ?? cam(),
+    rows: [{ path: ["parentId"], from: null, to }],
+  });
+  const a = move("a", "d");
+  const named = { ...a, rows: [{ path: ["name"], from: "a", to: "А" }, ...a.rows] };
+  server.createOperation.mockRejectedValue(new ApiError(409, { code: "BUSY", message: "" }));
+  const apply = createApply(client, { can: () => true, feature: () => false }, () => Promise.reject(new Error()));
+  await expect(apply({ units: [named, move("c", "b"), move("d", null)], steps: [] })).rejects.toThrow("409");
+  expect(server.createOperation.mock.lastCall?.[0]).toMatchObject({
+    items: [
+      { uid: "a", patch: { name: "А" } },
+      { uid: "d", move: null },
+      { uid: "a", move: "d" },
+      { uid: "c", move: "b" },
+    ],
+  });
 });

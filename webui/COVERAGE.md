@@ -120,6 +120,7 @@
 | Отчёт: общий итог, «Вернуть выполненное», «Узнать итог», отказ удаления                      | `shell/queue/`, `form/useGiveBack.ts`, `core/ops/giveBack.ts`           | `e2e/react/return-done.spec.ts`                     |
 | Отсчёт удаления: уведомление, строка дерева, карточка только для чтения                      | `shell/DeleteToasts.tsx`, `shell/DeleteNote.tsx`                        | `e2e/react/menu.spec.ts`                            |
 | Дерево: перенос объектов и папок мышью, «Отменить»                                           | `tree/drag/`, `ui/dragStep.ts`                                          | `e2e/react/tree-drag.spec.ts`                       |
+| Дерево: папка ждёт в плане — новое место, «Удалить папку пока нельзя»                        | `tree/folderMoves.ts`, `tree/movedUnits.ts`                             | `e2e/react/folder-plan.spec.ts`                     |
 | Дерево: путь к открытому объекту во всех папках, метки строк                                 | `tree/useReveal.ts`, `tree/TreeRow.tsx`                                 | `e2e/react/tree.spec.ts`                            |
 | Видеокарта сервера: строка дерева и страница                                                 | `tree/gpu.ts`, `shell/GpuPage.tsx`                                      | `e2e/react/gpu.spec.ts`                             |
 | Календари и расписания — в часовом поясе системы                                             | `core/zone.ts`                                                          | `core/zone.test.ts`                                 |
@@ -290,6 +291,7 @@
 | ЦП-41                      | `give-back`           |
 | ЦП-42, ЦП-43               | `script`              |
 | ЦП-44                      | `plugin-switch`       |
+| ЦП-45                      | `folder-remove`       |
 | ЦП-22                      | `rename-enable`       |
 | ЦП-23                      | `create-delete`       |
 | ЦП-24                      | `fields`              |

@@ -7,6 +7,7 @@ import { isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { useNav } from "../core/nav/nav";
 import { pagePlace } from "../core/nav/rulesPage";
+import { useMovedFolders, withParents } from "../core/units/folderParents";
 import { findUnits, unitsByIds, unitsQuery } from "../core/units/lists";
 import { unitNode } from "../core/units/queries";
 import { searchKinds, setPicked, setStatus, statusKinds, useTreeFilter } from "../tree/filter";
@@ -80,6 +81,7 @@ export function useObjectTargets(q: string, open: boolean): ObjectTargets {
     ...unitsQuery({ implements: "core.folder/1" }),
     enabled: open && q.length > 1 && elsewhere.some(isFolder),
   }).data;
+  const moved = useMovedFolders();
   const asked = elsewhere.filter((k) => !isFolder(k));
   const max = status ? HIDDEN : FOUND;
   const read = useQuery({
@@ -106,7 +108,7 @@ export function useObjectTargets(q: string, open: boolean): ObjectTargets {
   const all =
     (q
       ? found &&
-        [...found.filter((u) => !inSight(u)), ...byPath(q, folders ?? [])]
+        [...found.filter((u) => !inSight(u)), ...byPath(q, withParents(folders ?? [], moved))]
           .filter((u) => (!hardware || !inRows.includes(u.uid)) && !favorites.some((f) => f.id === u.uid))
           .toSorted((a, b) => rank(a) - rank(b))
       : recent) ?? [];

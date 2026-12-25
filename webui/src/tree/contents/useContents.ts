@@ -10,6 +10,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { allUnits } from "../../core/units/lists";
 import { branchQuery, unitNode, type BranchRef } from "../../core/units/queries";
 import { useNames } from "../../form/RefField";
+import { useFolderPlan, type FolderMove } from "../folderMoves";
 import { useMoved, withMoved } from "../movedUnits";
 import { groupId } from "../shape";
 import { itemOf, type Item } from "./items";
@@ -31,6 +32,8 @@ interface Todo {
   domainId?: string | undefined;
 }
 
+type Nested = Awaited<ReturnType<typeof readNested>>;
+
 /** Содержимое страницами; дальше — по «Показать ещё». */
 export function useContents(source: Source) {
   const t = useT();
@@ -41,20 +44,24 @@ export function useContents(source: Source) {
   const nested = source.type === "folder" && source.nested;
   const nofolder = source.type === "nofolder";
   const units = source.type === "units" ? source.params : null;
+  const moves = useFolderPlan()?.moves ?? NO_MOVES;
   const direct = useInfiniteQuery({
     ...branchQuery(branchOf(source)),
     enabled: !nested && !units,
   });
   const deep = useInfiniteQuery({
-    queryKey: ["units", "nested", branch],
+    // Папка с содержимым переехала в плане — это другой список
+    queryKey: ["units", "nested", branch, moves.map((m) => [m.folder.uid, m.to])],
     enabled: nested,
     staleTime: 0,
     initialPageParam: {
       branches: [{ id: branch }],
       domainId: source.type === "folder" ? source.domainId : undefined,
     },
-    queryFn: ({ pageParam }) => readNested(system, pageParam),
-    getNextPageParam: (page) => page.next,
+    // Перенос той же папки таблицу не гасит: на экране прежние строки, пока консоль читает новые
+    placeholderData: (was, query) => (query?.queryKey[2] === branch ? was : undefined),
+    queryFn: ({ pageParam }): Promise<Nested> => readNested(system, pageParam, moves),
+    getNextPageParam: (page: Nested) => page.next,
   });
   const listed = useInfiniteQuery({
     queryKey: ["units", "contents", units],
@@ -71,7 +78,7 @@ export function useContents(source: Source) {
       ? listed.data?.pages.flatMap((p) => p.items.map((u) => ({ node: unitNode(u), at: u.folders?.[0] ?? null })))
       : direct.data?.pages.flatMap((p) => p.items.map((node) => ({ node, at: nofolder ? null : branch })));
   const moved = useMoved();
-  const here = found && withDrafts(source, found, moved);
+  const here = found && withDrafts(source, found, moved, nested ? NO_MOVES : moves);
   const shown = here?.filter(({ node }) => source.type === "units" || !isService(system, node.kind));
   const servers = [...new Set(shown?.map(({ node }) => node.unit?.brief?.["serverId"]))].filter(
     (id) => typeof id === "string",
@@ -100,9 +107,10 @@ function branchOf(source: Source): BranchRef {
   const { domainId } = source;
   return { layout, id: groupId("nofolder", domainId), units: { domainId, noFolder: true } };
 }
-/** Объекты, которые черновик переложил: из этой папки или в неё. */
-function withDrafts(source: Source, found: Found[], moved: readonly Draft[]): Found[] {
-  if (source.type === "units" || !moved.length) return found;
+const NO_MOVES: readonly FolderMove[] = [];
+/** Объекты и папки, которые черновик переложил: из этой папки или в неё. */
+function withDrafts(source: Source, found: Found[], moved: readonly Draft[], moves: readonly FolderMove[]): Found[] {
+  if (source.type === "units" || (!moved.length && !moves.length)) return found;
   const nofolder = source.type === "nofolder";
   // Со всеми вложенными: строки своих папок, новые — только у самой папки
   const places = nofolder
@@ -114,6 +122,7 @@ function withDrafts(source: Source, found: Found[], moved: readonly Draft[]): Fo
       place,
       found.filter((f) => f.at === at(place)).map((f) => f.node),
       moved,
+      moves,
     ).map((node) => ({ node, at: at(place) })),
   );
   const loose = nofolder ? [] : found.filter((f) => f.at === null);
@@ -129,7 +138,7 @@ const uniq = (found: Found[] | undefined) =>
 
 /** Устройства папки со всеми вложенными: ветка за веткой, пока не наберётся страница. По folders и loose поток событий
  *  узнаёт, что страница устарела (core/units/liveTables.ts) */
-async function readNested(system: System, { branches, domainId }: Todo) {
+async function readNested(system: System, { branches, domainId }: Todo, moves: readonly FolderMove[]) {
   const found: Found[] = [];
   const folders: string[] = [];
   const left = [...branches];
@@ -139,8 +148,10 @@ async function readNested(system: System, { branches, domainId }: Todo) {
     const page = await getTreeChildren({ layout: "folders", parentId: id, limit: PAGE, ...(cursor && { cursor }) });
     if (page.nextCursor) left.unshift({ id, cursor: page.nextCursor });
     for (const node of page.items)
-      if (isOf(system, node.kind, "core.folder/1")) left.push({ id: node.id });
-      else found.push({ node, at: id });
+      if (!isOf(system, node.kind, "core.folder/1")) found.push({ node, at: id });
+      else if (!moves.some((m) => m.folder.uid === node.id)) left.push({ id: node.id });
+    // Переносимая папка — там, где она по плану
+    if (!cursor) left.push(...moves.filter((m) => m.to === id).map((m) => ({ id: m.folder.uid })));
     if (found.length >= PAGE) break;
   }
   if (left.length) return { found, folders, next: { branches: left, domainId } };

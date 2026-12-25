@@ -4,6 +4,7 @@ import { useT } from "../../../core/i18n/I18n";
 import { useText } from "../../../core/i18n/useText";
 import { isOf } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
+import { useMovedFolders, withParents } from "../../../core/units/folderParents";
 import { unitsQuery } from "../../../core/units/lists";
 import { unitNode } from "../../../core/units/queries";
 import { nodeStatus } from "../../../tree/nodeStatus";
@@ -49,9 +50,11 @@ function useRows(
   const system = useSystem();
   const of = (params: Parameters<typeof unitsQuery>[0]) => unitsQuery({ ...params, domainId });
   const servers = useQuery(of({ implements: "vms.server/1" })).data;
-  const folders = useQuery(of({ implements: "core.folder/1" })).data;
+  const served = useQuery(of({ implements: "core.folder/1" })).data;
+  const moved = useMovedFolders();
   const newcomers = useNewcomers(domainId, candidates, devices, partly);
-  if (!servers || !ready || !folders) return undefined;
+  if (!servers || !ready || !served) return undefined;
+  const folders = withParents(served, moved);
 
   const byId = new Map([...parents, ...servers, ...devices, ...folders].map((u) => [u.uid, u]));
   const pathOf = (uid: string): string => {

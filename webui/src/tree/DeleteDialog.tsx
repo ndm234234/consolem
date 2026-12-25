@@ -20,8 +20,11 @@ import { unitsByIds } from "../core/units/lists";
 import { presentUnits } from "../core/units/present";
 import { uuid } from "../core/uuid";
 import { useShowReport } from "../form/useShowReport";
+import { Button } from "../ui/Button";
 import { Confirm } from "../ui/Confirm";
+import { Dialog } from "../ui/Dialog";
 import { toast } from "../ui/toasts";
+import { readHolding, useLeaving } from "./folderMoves";
 import { useStorageDelete } from "./useStorageDelete";
 import { DeleteLines, useGoneDetRules } from "./DeleteLines";
 import { dropGoneRules } from "../form/detectors/detRule";
@@ -73,6 +76,9 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
   const label = one ? `«${one.name}»` : t("delete.count", { n: units.length });
   const storage = useStorageDelete(one);
   const detRules = useGoneDetRules(units);
+  const foldersIn = (list: readonly Unit[]) =>
+    list.filter((u) => isOf(system, u.kind, "core.folder/1")).map((u) => u.uid);
+  const { held, error: heldError } = useLeaving(foldersIn(units));
   const edited = drafts.getState().drafts;
   const lost = units.reduce((sum, u) => sum + (edited[u.uid]?.edits.length ?? 0), 0);
 
@@ -96,8 +102,19 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
     for (const u of now?.units ?? []) left.set(u.uid, e);
   };
   /** Удалить list. Ответ — причина по каждому, кого сервер не удалил; undefined — удалён ли он, неизвестно. */
-  const send = async (list: readonly Unit[]): Promise<Map<string, unknown>> => {
-    const left = new Map<string, unknown>(list.map((u) => [u.uid, undefined]));
+  const send = async (asked: readonly Unit[]): Promise<Map<string, unknown>> => {
+    const left = new Map<string, unknown>(asked.map((u) => [u.uid, undefined]));
+    let list = asked;
+    try {
+      // За время отсчёта подпапку могли вынести в плане, а на сервере она ещё внутри
+      const holding = await readHolding(client, foldersIn(asked));
+      for (const uid of holding) left.set(uid, { code: "FOLDER_LEAVING" });
+      list = asked.filter((u) => !holding.has(u.uid));
+    } catch (e) {
+      for (const u of asked) left.set(u.uid, e);
+      return left;
+    }
+    if (!list.length) return left;
     if (system.can("deleteObjects")) {
       try {
         const { done, failed } = await deleteAll({
@@ -224,14 +241,33 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
     return dropped;
   };
 
-  if (read.error) {
+  const failed = read.error ?? heldError;
+  if (failed) {
     return (
       <Confirm title={t("delete.title")} action={t("common.close")} onConfirm={onClose} onClose={onClose}>
-        {problemText(read.error)}
+        {problemText(failed)}
       </Confirm>
     );
   }
-  if (!read.data) return null;
+  if (!read.data || !held) return null;
+  if (held.length) {
+    return (
+      <Dialog
+        cross={false}
+        title={t("delete.folder.applyFirst.title")}
+        onEnter={onClose}
+        onClose={onClose}
+        foot={
+          <Button primary onClick={onClose}>
+            {t("common.close")}
+          </Button>
+        }
+      >
+        <p>{t("delete.folder.applyFirst", { names: held.map((f) => `«${f.name}»`).join(", "), n: held.length })}</p>
+        <p>{t("delete.folder.applyFirst.how")}</p>
+      </Dialog>
+    );
+  }
   if (!units.length) {
     return (
       <Confirm title={t("delete.title")} action={t("common.close")} onConfirm={onClose} onClose={onClose}>

@@ -3,6 +3,7 @@ import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { isOf } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import type { System } from "../../../core/kinds/system";
+import { useMovedFolders, withParents } from "../../../core/units/folderParents";
 import { unitsByIds, unitsQuery } from "../../../core/units/lists";
 
 const isDevice = (system: System, { kind }: Unit) =>
@@ -55,7 +56,8 @@ export function useOwners(list: readonly Unit[]) {
 /** Полное имя папки по uid: «Этаж 1 / Холл». */
 export function useFolderNames(): (uid: string) => string {
   const { data = [] } = useQuery(unitsQuery({ implements: "core.folder/1" }));
-  const all = new Map(data.map((u) => [u.uid, u]));
+  const moved = useMovedFolders();
+  const all = new Map(withParents(data, moved).map((u) => [u.uid, u]));
   return (uid) => {
     const names: string[] = [];
     for (let at = all.get(uid); at && names.length < 50; at = all.get(at.parentId ?? "")) names.unshift(at.name);

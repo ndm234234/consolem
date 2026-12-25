@@ -5,6 +5,7 @@ import { compareText } from "../i18n/compare";
 import { useSystem } from "../kinds/SystemProvider";
 import { hasProfile } from "../kinds/system";
 import { once } from "../once";
+import { useMovedFolders, withParents } from "./folderParents";
 import { unitsQuery } from "./lists";
 
 const PROFILE = "core.folder/1";
@@ -12,20 +13,21 @@ const NONE: readonly Unit[] = [];
 /** «Без папки» домена: id тот же, что у группы в дереве. */
 export const noFolderId = (domainId: string) => `nofolder:${domainId}`;
 
-/** Папки системы и путь к каждой. on = false — не читать. */
+/** Папки системы и путь к каждой, на местах из черновика, как в дереве. on = false — не читать. */
 export function useFolders(on = true) {
   const { kinds } = useSystem();
   const has = hasProfile(kinds, PROFILE);
   const { data, error, refetch } = useQuery({ ...unitsQuery({ implements: PROFILE }), enabled: on && has });
+  const moved = useMovedFolders();
   return useMemo(
     () => ({
-      ...foldersOf(data ?? NONE),
+      ...foldersOf(withParents(data ?? NONE, moved)),
       /** Прочитаны; папок в системе нет — читать нечего */
       ready: !has || data !== undefined,
       error,
       retry: () => void refetch(),
     }),
-    [data, has, error, refetch],
+    [data, moved, has, error, refetch],
   );
 }
 

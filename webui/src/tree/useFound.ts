@@ -15,6 +15,7 @@ import { layoutOf } from "../core/kinds/system";
 import { unitNode } from "../core/units/queries";
 import { searchKinds, statusKinds, useTreeFilter, type Picked } from "./filter";
 import { hasStatus } from "./nodeStatus";
+import { useFolderPlan } from "./folderMoves";
 import { flatRows, foundRows } from "./found";
 import { groupId } from "./shape";
 import { ownGroupOf } from "./useReveal";
@@ -47,13 +48,14 @@ function treeOrder(client: QueryClient, layout: string): Map<string, TreeNode> {
 export function useFoundPlaces(slice: string): string[] {
   const client = useQueryClient();
   const q = useTreeFilter((s) => s.q);
+  const plan = useFolderPlan();
   // Поиск закончился — места прочитаны
   useIsFetching({ queryKey: ["units", "found"] });
   return client
     .getQueriesData<InfiniteData<Page>>({ queryKey: ["units", "found", slice] })
     .filter(([key]) => (key.at(-1) as { q: string }).q === q)
     .flatMap(([, data]) => data?.pages ?? [])
-    .flatMap((p) => p.chains.flatMap(([, chains]) => chains.flat().map((s) => s.id)));
+    .flatMap((p) => p.chains.flatMap(([, chains]) => chains.flatMap((c) => plan?.rechain(c) ?? c).map((s) => s.id)));
 }
 
 /** Найденное в срезе. null — дерево не сужено. */
@@ -132,6 +134,7 @@ export function useFound({ slice, group }: ReturnType<typeof useTreeView>) {
     });
   }, []);
   const pages = found.data?.pages;
+  const plan = useFolderPlan();
   const { hits, rows } = useMemo(() => {
     const nodes = pages?.flatMap((p) => p.nodes) ?? [];
     const isPlace = (s: TreePathStep) =>
@@ -147,20 +150,19 @@ export function useFound({ slice, group }: ReturnType<typeof useTreeView>) {
       return [domain, { id: groupId(group, domain.id), kind: group, name: t(`tree.group.${group}`) }, ...rest];
     };
     const grouped = slice === "all" || slice === "cam" || slice === "acfa";
-    const chains = new Map(
-      pages?.flatMap((p) => p.chains.map(([id, c]): [string, TreePathStep[][]] => [id, grouped ? c.map(inGroup) : c])),
-    );
+    // Папка ждёт переноса в плане: найденное стоит там же, где в дереве
+    const served = pages?.flatMap((p) => p.chains) ?? [];
+    const paths = plan ? served.map(([id, c]): [string, TreePathStep[][]] => [id, c.map(plan.rechain)]) : served;
+    const chains = new Map(grouped ? paths.map(([id, c]) => [id, c.map(inGroup)]) : paths);
     const counted = nodes.filter((n) => !ownDetectors || !n.implements?.includes("vms.detector/1"));
     const hits = new Set(counted.map((n) => n.id));
     // Найдено не всё или много — списком, иначе деревом
     const flat = pages?.at(-1)?.next != null || hits.size > limits.idsMax;
     return {
       hits,
-      rows: flat
-        ? flatRows(counted, new Map(pages?.flatMap((p) => p.chains)))
-        : foundRows(nodes, chains, closed, treeOrder(client, layout)),
+      rows: flat ? flatRows(counted, new Map(paths)) : foundRows(nodes, chains, closed, treeOrder(client, layout)),
     };
-  }, [pages, closed, client, layout, system, slice, ownDetectors, limits, t]);
+  }, [pages, plan, closed, client, layout, system, slice, ownDetectors, limits, t]);
 
   const [asked, setAsked] = useState({ key: "", want: 0 });
   const want = asked.key === key ? asked.want : PAGE;

@@ -6,6 +6,7 @@ import { useT } from "../core/i18n/I18n";
 import { isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { useNames } from "../form/RefField";
+import { useFolderPlan } from "../tree/folderMoves";
 
 /** Где лежит объект, словами: путь папок; у хранилища — его сервер или домен. */
 export function usePlaceOf(units: readonly Unit[]): (unit: Unit) => string {
@@ -23,13 +24,15 @@ export function usePlaceOf(units: readonly Unit[]): (unit: Unit) => string {
     staleTime: 60_000,
     queryFn: () => getTreePaths({ layout, ids: ids.join(",") }),
   }).data?.items;
+  const plan = useFolderPlan();
   return (u) => {
     if (is(u, "core.domain/1") || is(u, "vms.server/1")) return t("search.infra");
     if (isStorage(u)) {
       const domain = domains.find((d) => d.uid === (u.parentId ?? u.domainId));
       return domain ? t("search.network", { domain: domain.name }) : (names.get(u.parentId ?? "") ?? "");
     }
-    const chains = paths?.find((p) => p.id === u.uid)?.chains ?? [];
+    const served = paths?.find((p) => p.id === u.uid)?.chains ?? [];
+    const chains = plan ? served.map(plan.rechain) : served;
     const home = u.folders?.[0];
     const chain = chains.find((c) => c.some((s) => s.id === home)) ?? chains[0] ?? [];
     const above = chain.filter((s) => s.id !== u.uid);

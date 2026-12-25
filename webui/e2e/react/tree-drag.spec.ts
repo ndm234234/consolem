@@ -159,14 +159,22 @@ test("перенос мышью: папка — в другую папку и в
   await openApp();
   const parent = async (id: string) => (await server<{ parentId: string | null }>(stand.url, id)).parentId;
   await dragTo(page, row(page, "Ночной обход"), row(page, "Прочие площадки"));
-  await expect(page.getByText("Папка перемещена в «Прочие площадки»: «Ночной обход»")).toBeVisible();
-  expect(await parent(NIGHT)).toBe(OTHER_SITES);
-  // Дерево перечитало ветки: прежней строки больше нет
+  await expect(page.getByText("Перенос в «Прочие площадки» ждёт в плане: папка «Ночной обход»")).toBeVisible();
+  // Прежней строки больше нет, а сервер ещё ничего не менял
   await expect(row(page, "Ночной обход", 3)).toBeVisible();
-  await dragTo(page, row(page, "Ночной обход"), row(page, "Домен 1"));
-  await expect(page.getByText("Папка перемещена в корень домена: «Ночной обход»")).toBeVisible();
+  await expect(row(page, "Ночной обход", 2)).toHaveCount(0);
+  await expect(tree(page).locator(".n.acc-flash")).toContainText("Ночной обход");
   expect(await parent(NIGHT)).toBeNull();
+  await apply(page);
+  expect(await parent(NIGHT)).toBe(OTHER_SITES);
+  await expect(row(page, "Ночной обход", 3)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await dragTo(page, row(page, "Ночной обход"), row(page, "Домен 1"));
+  await expect(page.getByText("Перенос в корень домена ждёт в плане: папка «Ночной обход»")).toBeVisible();
   await expect(row(page, "Ночной обход", 2)).toBeVisible();
+  await apply(page);
+  expect(await parent(NIGHT)).toBeNull();
+  await page.keyboard.press("Escape");
 
   await open(page, "Офис на Тверской");
   await open(page, "Главное здание");
@@ -201,7 +209,11 @@ test("перенос мышью: галочка у папки отмечает �
   await page.waitForTimeout(900);
   await expect(page.locator(".tip:visible")).toHaveCount(0);
   await page.mouse.up();
-  await expect(page.getByText("Папка перемещена в «Прочие площадки»: «Входные группы»")).toBeVisible();
+  await expect(page.getByText("Перенос в «Прочие площадки» ждёт в плане: папка «Входные группы»")).toBeVisible();
+  // Выбор держит отмеченные камеры, а план — у папки
+  await page.keyboard.press("Escape");
+  await row(page, "Входные группы").click();
+  await apply(page);
   expect((await server<{ parentId: string | null }>(stand.url, ENTRY)).parentId).toBe(OTHER_SITES);
   expect(await folders(stand.url, BACK)).toEqual(was);
 });
@@ -316,7 +328,7 @@ test("перенос мышью: папка под своим же курсор�
   await page.mouse.up();
 });
 
-test("перенос мышью: сервер не перенёс папку — на новом месте консоль её не ищет", async ({ page, openApp, stand }) => {
+test("перенос мышью: сервер не перенёс папку — перенос остаётся в плане", async ({ page, openApp, stand }) => {
   await openApp();
   await page.route(/\/operations(\?|$)/, (route) =>
     route.request().method() === "POST"
@@ -324,10 +336,15 @@ test("перенос мышью: сервер не перенёс папку —
       : route.fallback(),
   );
   await dragTo(page, row(page, "Ночной обход"), row(page, "Прочие площадки"));
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Применить/ })
+    .click();
   await expect(page.getByRole("status").filter({ hasText: /\S/ }).first()).toBeVisible();
-  await expect(page.getByText(/^Папка перемещена/)).toHaveCount(0);
-  await expect(row(page, "Ночной обход", 2)).toBeVisible();
-  await expect(tree(page).locator(".acc-flash")).toHaveCount(0);
+  await expect(page.getByText(/Правки остались в плане/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(row(page, "Ночной обход", 3)).toContainText("не применено");
   expect((await server<{ parentId: string | null }>(stand.url, NIGHT)).parentId).toBeNull();
 });
 

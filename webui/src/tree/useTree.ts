@@ -13,12 +13,15 @@ import { useDetectorFilter } from "./detectors/useDetectorFilter";
 import { ALL, useDetectorKind, useDetectors, useInputs } from "./detectors/useDetectors";
 import { isOf } from "../core/kinds/abilities";
 import { gpuModel, useGpuCameras } from "./gpu";
-import { moveNodes, useMoved } from "./movedUnits";
+import { useFolderPlan } from "./folderMoves";
+import { fillWith, moveNodes, useMoved } from "./movedUnits";
 import { buildRows, type Pinned } from "./rows";
 import { treeShape } from "./shape";
 import { ALL_SLICES, isOpen, treeState } from "./treeState";
 import { useWait } from "../ui/useWait";
 import { useServerList, useArchiveList } from "./useSliceCounts";
+import { sliceUnits } from "./sliceUnits";
+import { useAllFolders } from "./useAllFolders";
 import { useSliceFill, useSliceFilling } from "./useSliceFill";
 
 /** Срез и группировка: из места, затем прежний выбор, затем первая из возможных. */
@@ -46,13 +49,20 @@ export function useTreeRows({ slice, group, view }: ReturnType<typeof useTreeVie
   const [reader] = useState(() => createBranchReader(client));
   const read = useSyncExternalStore(reader.subscribe, reader.get);
   const moved = useMoved();
-  const branches = useMemo(() => moveNodes(read, moved), [read, moved]);
+  const folders = useFolderPlan()?.moves;
+  const branches = useMemo(() => moveNodes(read, moved, folders), [read, moved, folders]);
   const saved = useStore(treeState, (s) => s.open[view]);
   const domain = useDomainChoice();
   const areas = useDomains().data;
   const servers = useServerList();
   const archives = useArchiveList();
-  const fill = useSliceFill(slice, group);
+  const served = useSliceFill(slice, group);
+  const { all } = useAllFolders();
+  const fill = useMemo(() => {
+    const own = sliceUnits(system.kinds, slice)?.kinds;
+    const pathOf = (uid: string) => all?.find((f) => f.uid === uid)?.path ?? [uid];
+    return fillWith(served, moved, folders ?? [], pathOf, (kind) => own?.includes(kind) === true);
+  }, [served, moved, folders, all, system, slice]);
   const filling = useWait(useSliceFilling(slice, group));
   const gpuCameras = useGpuCameras(saved?.some((id) => id.startsWith(gpuId(""))) === true);
   const gpus = useMemo(() => new Map(servers?.flatMap((s) => gpuModel(s))), [servers]);
