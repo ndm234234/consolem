@@ -1,4 +1,4 @@
-import type { ObjectMode, Rule, RuleContent, RuleStep } from "../../../core/api/gen/contract.schemas";
+import type { ObjectMode, Rule, RuleContent, RuleRunWork, RuleStep } from "../../../core/api/gen/contract.schemas";
 import type { useT } from "../../../core/i18n/I18n";
 import type { IconName } from "../../../ui/Icon";
 import { systemKey } from "../catalog";
@@ -208,6 +208,13 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
     ];
   };
 
+  const taskName = (item: RuleRunWork): string => {
+    if (!item.kind) return t("rules.work.notChosen");
+    if (typeof words.gone === "function" && words.gone(item.kind)) return t("rules.goneShort");
+    if (typeof words.unit === "function") return words.unit(item.kind);
+    return words.step(item);
+  };
+
   const stepMetaById = new Map<string, { num: string; label: string }>();
   const indexSteps = (list: readonly RuleStep[], prefix = "") => {
     list.forEach((item, i) => {
@@ -217,7 +224,7 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
         const ext = asExtendedRunWork(item);
         const sid = ext.stepId?.trim();
         if (sid) {
-          const title = words.step(item);
+          const title = taskName(item);
           stepMetaById.set(sid, { num: n, label: n ? `${n}. ${title}` : title });
         }
       }
@@ -339,7 +346,9 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
       ...(stepId && { stepId }),
       ...(resumeTo && { resumeTo, resumeLabel }),
       icon: resumeTo ? "rotate-ccw" : icon,
-      text: resumeTo ? t("agt.work.schemeResume") : [words.step(s), target].filter(Boolean).join(" · "),
+      text: resumeTo
+        ? t("agt.work.schemeResume")
+        : [isTask(s) ? taskName(s) : words.step(s), target].filter(Boolean).join(" · "),
       exits: branches.map(([key, list]) => {
         const label = words.branchName(s, key);
         return {

@@ -586,6 +586,37 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
     expect(html).toContain("rch-node resume");
   });
 
+  test("В режиме «Схема» узлы заданий отображают название задания без префикса «Задание»", () => {
+    const content = {
+      start: "work",
+      triggers: [],
+      conditions: [],
+      steps: [
+        { control: "runWork", kind: "job-step-ai-bug-diagnose", stepId: "bug-work" },
+        { control: "runWork", kind: "job-step-ai-bug-diagnose", stepId: "bug-retry", resumeFromStep: "bug-work" },
+      ],
+    } as unknown as RuleContent;
+
+    const words = {
+      step: (s: RuleStep) => ("control" in s && s.control === "runWork" ? "Задание «Диагностика и фикс бага»" : ""),
+      unit: (uid: string) => (uid === "job-step-ai-bug-diagnose" ? "Диагностика и фикс бага" : uid),
+      gone: () => false,
+      target: () => "",
+      checkKinds: () => [],
+      isBroken: () => false,
+      branchName: (_s: RuleStep, k: string) => k,
+      hasRule: () => false,
+    } as unknown as RuleWords;
+
+    const tFn = ((id: string) => MESSAGES[id] ?? id) as unknown as Parameters<typeof ruleScheme>[1]["t"];
+    const items = ruleScheme(content, { t: tFn, words, time: () => "" });
+    const html = renderWithProviders(<Scheme items={items} />);
+
+    expect(html).toContain("Диагностика и фикс бага");
+    expect(html).toContain("1. Диагностика и фикс бага");
+    expect(html).not.toContain("Задание «");
+  });
+
   test("hasAiModelInParams распознаёт x-ui-source: ai_models / ai_model, а OWN исключает дублирующую секцию aiModels", () => {
     expect(OWN).toContain("aiModels");
     expect(hasAiModelInParams(undefined)).toBe(false);
