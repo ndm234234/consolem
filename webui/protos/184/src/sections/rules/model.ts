@@ -42,7 +42,7 @@ export const isSystemStep = (s: RuleStep): s is SystemStep => !isControl(s) && !
 export const hasBranches = (s: RuleStep): s is BranchStep => isControl(s) && "yes" in s;
 
 /** Ветка шага: ответ, исход работы, тело цикла */
-export type BranchKey = "yes" | "no" | keyof RuleRunWorkOn | "steps" | "onExhausted";
+export type BranchKey = "yes" | "no" | keyof RuleRunWorkOn | "steps" | "onExhausted" | "onMaxReturns";
 /** Ветки шага по порядку, со вложенными шагами. */
 export function branchesOf(s: RuleStep): [key: BranchKey, steps: RuleStep[]][] {
   if (hasBranches(s))
@@ -51,7 +51,12 @@ export function branchesOf(s: RuleStep): [key: BranchKey, steps: RuleStep[]][] {
       ["no", s.no],
     ];
   if (!isControl(s)) return [];
-  if (s.control === "runWork") return Object.entries(s.on ?? {}) as [keyof RuleRunWorkOn, RuleStep[]][];
+  if (s.control === "runWork") {
+    const out: [BranchKey, RuleStep[]][] = Object.entries(s.on ?? {}) as [keyof RuleRunWorkOn, RuleStep[]][];
+    const onMax = (s as unknown as { onMaxReturns?: RuleStep[] }).onMaxReturns;
+    if (Array.isArray(onMax)) out.push(["onMaxReturns", onMax]);
+    return out;
+  }
   if ((s as { control: string }).control === "parallel") {
     const inner = (s as unknown as { steps?: RuleStep[] }).steps;
     return [["steps", Array.isArray(inner) ? inner : []]];

@@ -18,7 +18,16 @@ import { slotOf } from "../stepTree";
 import { goRow, usePage } from "../view";
 import { isStepPath, SchemeEditContext } from "./edit";
 import { SlotView } from "./Slot";
-import { STATE_ICON, type Box, type Exit, type Item, type Jump, type Line, type Node } from "./types";
+import {
+  STATE_ICON,
+  type Box,
+  type Exit,
+  type Item,
+  type Jump,
+  type Line,
+  type Node,
+  type SchemeLinkKind,
+} from "./types";
 
 const classes = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ");
 
@@ -56,16 +65,18 @@ function slotAfter(x: Item, next: Item | undefined) {
   return next ? at : { ...at, index: at.index + 1 };
 }
 
-interface ResumeArrow {
+export interface ResumeArrow {
   id: string;
   d: string;
   title: string;
+  kind: SchemeLinkKind;
 }
 
 interface ResumeSourceEntry {
   el: HTMLElement;
   to: string;
   title: string;
+  kind: SchemeLinkKind;
 }
 
 interface ResumeRegistry {
@@ -132,7 +143,7 @@ function measureResumeArrows(
       const dirY = y2 < y1 ? -1 : 1;
       d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${(gx - r).toFixed(1)} ${y1.toFixed(1)} Q ${gx.toFixed(1)} ${y1.toFixed(1)} ${gx.toFixed(1)} ${(y1 + dirY * r).toFixed(1)} L ${gx.toFixed(1)} ${(y2 - dirY * r).toFixed(1)} Q ${gx.toFixed(1)} ${y2.toFixed(1)} ${(gx - r).toFixed(1)} ${y2.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
     }
-    arrows.push({ id: `${key}-${idx}`, d, title: src.title });
+    arrows.push({ id: `${key}-${idx}`, d, title: src.title, kind: src.kind });
     idx += 1;
   }
   return { width: wrapRect.width, height: wrapRect.height, arrows };
@@ -162,7 +173,10 @@ export function Scheme({ items, nested = false }: { items: readonly Item[]; nest
       prev.width === next.width &&
       prev.height === next.height &&
       prev.arrows.length === next.arrows.length &&
-      prev.arrows.every((a, i) => a.d === next.arrows[i]?.d)
+      prev.arrows.every((a, i) => {
+        const b = next.arrows[i];
+        return b !== undefined && a.d === b.d && a.kind === b.kind;
+      })
         ? prev
         : next,
     );
@@ -249,35 +263,67 @@ export function Scheme({ items, nested = false }: { items: readonly Item[]; nest
       style={{ paddingInlineStart: gutterPx }}
     >
       {overlay.arrows.length > 0 && (
-        <svg
-          className="rch-resume-svg"
+        <ResumeArrowsOverlay
           width={overlay.width}
           height={overlay.height}
-          viewBox={`0 0 ${overlay.width} ${overlay.height}`}
-          aria-hidden="true"
-        >
-          <defs>
-            <marker
-              id={markerId}
-              viewBox="0 0 10 10"
-              refX="8.5"
-              refY="5"
-              markerWidth="6.5"
-              markerHeight="6.5"
-              orient="auto"
-            >
-              <path d="M 1 1.5 L 9 5 L 1 8.5 z" className="rch-resume-arrow-head" />
-            </marker>
-          </defs>
-          {overlay.arrows.map((a) => (
-            <path key={a.id} d={a.d} className="rch-resume-path" markerEnd={`url(#${markerId})`}>
-              <title>{a.title}</title>
-            </path>
-          ))}
-        </svg>
+          arrows={overlay.arrows}
+          markerId={markerId}
+        />
       )}
       <ResumeRegistryContext value={registry}>{list}</ResumeRegistryContext>
     </div>
+  );
+}
+
+export function ResumeArrowsOverlay({
+  width,
+  height,
+  arrows,
+  markerId,
+}: {
+  width: number;
+  height: number;
+  arrows: readonly ResumeArrow[];
+  markerId: string;
+}) {
+  const returnMarkerId = `${markerId}-return`;
+  return (
+    <svg className="rch-resume-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+      <defs>
+        <marker
+          id={markerId}
+          viewBox="0 0 10 10"
+          refX="8.5"
+          refY="5"
+          markerWidth="6.5"
+          markerHeight="6.5"
+          orient="auto"
+        >
+          <path d="M 1 1.5 L 9 5 L 1 8.5 z" className="rch-resume-arrow-head" />
+        </marker>
+        <marker
+          id={returnMarkerId}
+          viewBox="0 0 10 10"
+          refX="8.5"
+          refY="5"
+          markerWidth="7"
+          markerHeight="7"
+          orient="auto"
+        >
+          <path d="M 1 1.5 L 9 5 L 1 8.5 z" className="rch-resume-arrow-head solid" />
+        </marker>
+      </defs>
+      {arrows.map((a) => (
+        <path
+          key={a.id}
+          d={a.d}
+          className={a.kind === "return" ? "rch-resume-path solid" : "rch-resume-path"}
+          markerEnd={`url(#${a.kind === "return" ? returnMarkerId : markerId})`}
+        >
+          <title>{a.title}</title>
+        </path>
+      ))}
+    </svg>
   );
 }
 
@@ -391,20 +437,34 @@ function NodeView({ node: x }: { node: Node }) {
     </>
   );
   const className = classes("rch-node", x.look);
-  const resumeTitle = x.resumeTo ? t("agt.work.schemeResumeArrow", { target: x.resumeLabel ?? x.resumeTo }) : undefined;
+  const linkKind: SchemeLinkKind = x.linkKind ?? "resume";
+  const resumeTitle = x.resumeTo
+    ? t(linkKind === "return" ? "agt.work.schemeReturnArrow" : "agt.work.schemeResumeArrow", {
+        target: x.resumeLabel ?? x.resumeTo,
+      })
+    : undefined;
   const dataAttrs: Record<string, string | undefined> = {
     ...(x.stepId ? { "data-scheme-step-id": x.stepId } : {}),
-    ...(x.resumeTo ? { "data-scheme-resume-to": x.resumeTo, "data-scheme-resume-title": resumeTitle } : {}),
+    ...(x.resumeTo
+      ? {
+          "data-scheme-resume-to": x.resumeTo,
+          "data-scheme-link-kind": linkKind,
+          "data-scheme-resume-title": resumeTitle,
+        }
+      : {}),
   };
   const bindRef = useCallback(
     (el: HTMLElement | null) => {
       if (!registry) return;
       if (x.stepId) registry.setTarget(x.stepId, el);
       if (x.resumeTo) {
-        registry.setSource(sourceKey, el ? { el, to: x.resumeTo, title: resumeTitle ?? x.resumeTo } : null);
+        registry.setSource(
+          sourceKey,
+          el ? { el, to: x.resumeTo, title: resumeTitle ?? x.resumeTo, kind: linkKind } : null,
+        );
       }
     },
-    [registry, sourceKey, x.stepId, x.resumeTo, resumeTitle],
+    [registry, sourceKey, x.stepId, x.resumeTo, resumeTitle, linkKind],
   );
   const at = path ?? row;
   if (edit && x.fill)

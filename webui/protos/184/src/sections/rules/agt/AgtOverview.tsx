@@ -1,12 +1,18 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ApiError } from "../../../core/api/problem";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
+import { useSystem } from "../../../core/kinds/SystemProvider";
+import { useNamedRules } from "../../../core/rules";
+import { unitsQuery } from "../../../core/units/lists";
 import { Button } from "../../../ui/Button";
+import { Confirm } from "../../../ui/Confirm";
 import { Icon } from "../../../ui/Icon";
 import { Card, PageHead, PageTabs } from "../parts";
 import {
   answerQuestion,
+  deleteClosedWork,
   fetchCliSession,
   fetchOverview,
   interruptCliSession,
@@ -29,6 +35,7 @@ import {
   isClosedWork,
   workStateKey,
 } from "./format";
+import { buildScenarioProgress, type ScenarioProgress, type ScenarioStepLabels } from "./scenarioProgress";
 import type { AgtCliSession, AgtKpiRow, AgtOverviewData, AgtQuestion, AgtWork } from "./types";
 import { WorkDetailView } from "./WorkDetailView";
 import "./agt.css";
@@ -44,8 +51,18 @@ export function AgtOverview() {
   const t = useT();
   const problemText = useProblemText();
   const queryClient = useQueryClient();
+  const { can } = useSystem();
   const demo = isDemoMode();
   const demoSnap = useDemoSnapshot();
+  const rulesQuery = useNamedRules();
+  const tasksQuery = useQuery({
+    ...unitsQuery({ kind: "job.task" }),
+    enabled: !demo && can("listUnits"),
+  });
+  const stepDefsQuery = useQuery({
+    ...unitsQuery({ kind: "job.step" }),
+    enabled: !demo && can("listUnits"),
+  });
 
   const liveQuery = useQuery({
     queryKey: ["agt", "overview"],
@@ -65,6 +82,26 @@ export function AgtOverview() {
 
   const data: AgtOverviewData | undefined = demo ? demoSnap.overview : liveQuery.data;
   const answeredLog = demo ? demoSnap.answeredLog : liveAnswered;
+  const scenarioCatalogReady = demo || (!rulesQuery.isLoading && !tasksQuery.isLoading && !stepDefsQuery.isLoading);
+  const stepLabels = useMemo<ScenarioStepLabels>(
+    () => ({
+      loop: (label, max) => t("agt.work.stepLoop", { label, max }),
+      parallel: (label) => t("agt.work.stepParallel", { label }),
+      generic: (n) => t("agt.work.stepGeneric", { n }),
+    }),
+    [t],
+  );
+  const progressByWorkUid = useMemo(() => {
+    const map = new Map<string, ScenarioProgress>();
+    if (!data) return map;
+    const rulesList = demo || !scenarioCatalogReady ? [] : (rulesQuery.data ?? []);
+    const tasksList = demo ? [] : (tasksQuery.data ?? []);
+    const stepDefsList = demo ? [] : (stepDefsQuery.data ?? []);
+    for (const w of data.works) {
+      map.set(w.uid, buildScenarioProgress(w, rulesList, tasksList, stepDefsList, stepLabels));
+    }
+    return map;
+  }, [data, demo, scenarioCatalogReady, rulesQuery.data, tasksQuery.data, stepDefsQuery.data, stepLabels]);
 
   const openedCliId = opened?.kind === "cli" ? opened.id : null;
   const inOverviewSession = openedCliId ? data?.cli_sessions.find((s) => s.id === openedCliId) : undefined;
@@ -169,10 +206,22 @@ export function AgtOverview() {
     await refresh();
   };
 
+  const handleDeleteWork = async (workId: string) => {
+    await deleteClosedWork(workId);
+    setOpened((cur) => {
+      if (cur?.kind !== "work") return cur;
+      const openWork = data.works.find((w) => w.uid === cur.uid);
+      if (!openWork || openWork.id === workId || openWork.uid === workId) return null;
+      return cur;
+    });
+    await refresh();
+  };
+
   const handleTakeoverWork = async (workId: string) => {
     const res = await takeoverWork(workId);
     await refresh();
-    setOpened({ kind: "cli", id: res.session_id });
+    const backUid = opened?.kind === "work" ? opened.uid : undefined;
+    setOpened({ kind: "cli", id: res.session_id, ...(backUid ? { backToWorkUid: backUid } : {}) });
   };
 
   const handleSendTurn = async (sessionId: string, text: string) => {
@@ -259,6 +308,7 @@ export function AgtOverview() {
         {opened?.kind === "work" ? (
           <WorkDetailView
             work={openedWork}
+            progress={openedWork ? progressByWorkUid.get(openedWork.uid) : undefined}
             questions={personQuestions.filter((q) => q.work_uid === opened.uid)}
             runs={data.runs.filter((r) => {
               if (!openedWork) return false;
@@ -266,9 +316,20 @@ export function AgtOverview() {
               return r.work_id === openedWork.id || stepIds.has(r.work_id);
             })}
             kpi={data.kpis.find((k) => (openedWork ? k.work_id === openedWork.id : false))}
-            session={data.cli_sessions.find(
-              (s) => s.work_uid === opened.uid || (openedWork ? s.id === openedWork.id : false),
-            )}
+            session={(() => {
+              const direct = data.cli_sessions.find(
+                (s) => s.work_uid === opened.uid || (openedWork ? s.id === openedWork.id : false),
+              );
+              if (direct || !openedWork) return direct;
+              const stepIds = new Set(openedWork.steps.map((st) => st.id));
+              const stepUids = new Set(openedWork.steps.map((st) => st.uid));
+              return (
+                data.cli_sessions.find(
+                  (s) =>
+                    s.state === "running" && (stepIds.has(s.id) || (s.work_uid ? stepUids.has(s.work_uid) : false)),
+                ) ?? data.cli_sessions.find((s) => stepIds.has(s.id) || (s.work_uid ? stepUids.has(s.work_uid) : false))
+              );
+            })()}
             cliSessions={data.cli_sessions}
             onBack={() => setOpened(null)}
             onOpenCli={(id, draft, backToWorkUid) =>
@@ -282,6 +343,7 @@ export function AgtOverview() {
             onAnswerQuestion={handleAnswer}
             onAction={handleWorkAction}
             onTakeover={handleTakeoverWork}
+            onDelete={handleDeleteWork}
           />
         ) : opened?.kind === "cli" ? (
           cliSessionLoading ? (
@@ -343,6 +405,7 @@ export function AgtOverview() {
             {tab === "running" && (
               <RunningTab
                 works={runningWorks}
+                progressByWorkUid={progressByWorkUid}
                 runs={data.runs.filter(
                   (r) =>
                     r.status !== "done" &&
@@ -356,7 +419,13 @@ export function AgtOverview() {
             )}
 
             {tab === "closed" && (
-              <ClosedTab works={closedWorks} kpis={data.kpis} onOpenWork={(uid) => setOpened({ kind: "work", uid })} />
+              <ClosedTab
+                works={closedWorks}
+                progressByWorkUid={progressByWorkUid}
+                kpis={data.kpis}
+                onOpenWork={(uid) => setOpened({ kind: "work", uid })}
+                onDeleteWork={handleDeleteWork}
+              />
             )}
 
             {tab === "cli" && (
@@ -561,28 +630,45 @@ function WaitingTab({
 
 function WorkCardSummary({
   work,
+  progress,
   extra,
   onOpen,
 }: {
   work: AgtWork;
+  progress?: ScenarioProgress | undefined;
   extra?: React.ReactNode;
   onOpen: (uid: string) => void;
 }) {
   const t = useT();
+  const slots = progress?.slots ?? [];
+  const stepSummary =
+    progress && progress.total > 0
+      ? progress.currentIndex !== null
+        ? t("agt.work.stepProgress", { current: progress.currentIndex, total: progress.total })
+        : t("agt.work.stepsTotal", { done: progress.completed, total: progress.total })
+      : null;
+  const metaParts = [work.id, t(workStateKey(work.state)), progress?.scenarioName || work.kind].filter(Boolean);
   return (
     <div className="agt-card-item">
-      <div className="agt-meta">{`${work.id} · ${t(workStateKey(work.state))} · ${work.kind}`}</div>
+      <div className="agt-meta">{metaParts.join(" · ")}</div>
       <div className="agt-card-title">
         <button type="button" className="lk" onClick={() => onOpen(work.uid)}>
           {work.name}
         </button>
       </div>
       {work.subject && <p className="sub">{work.subject}</p>}
-      {work.steps.length > 0 && (
-        <div className="agt-steps-bar">
-          {work.steps.map((st) => (
-            <span key={st.uid} className={st.state} title={st.name} />
-          ))}
+      {slots.length > 0 && (
+        <div className="agt-steps-row">
+          <div className="agt-steps-bar" aria-label={stepSummary ?? t("agt.work.stepsTitle")}>
+            {slots.map((slot) => (
+              <span
+                key={slot.key}
+                className={slot.state}
+                title={`${slot.index}. ${slot.name} — ${t(workStateKey(slot.state))}`}
+              />
+            ))}
+          </div>
+          {stepSummary && <span className="agt-steps-count">{stepSummary}</span>}
         </div>
       )}
       {work.now && <div>{work.now}</div>}
@@ -593,10 +679,12 @@ function WorkCardSummary({
 
 function RunningTab({
   works,
+  progressByWorkUid,
   runs,
   onOpenWork,
 }: {
   works: readonly AgtWork[];
+  progressByWorkUid: ReadonlyMap<string, ScenarioProgress>;
   runs: readonly AgtOverviewData["runs"][number][];
   onOpenWork: (uid: string) => void;
 }) {
@@ -606,7 +694,9 @@ function RunningTab({
       {works.length === 0 ? (
         <p className="sub">{t("agt.running.empty")}</p>
       ) : (
-        works.map((w) => <WorkCardSummary key={w.uid} work={w} onOpen={onOpenWork} />)
+        works.map((w) => (
+          <WorkCardSummary key={w.uid} work={w} progress={progressByWorkUid.get(w.uid)} onOpen={onOpenWork} />
+        ))
       )}
 
       {runs.length > 0 && (
@@ -631,17 +721,49 @@ function RunningTab({
 
 function ClosedTab({
   works,
+  progressByWorkUid,
   kpis,
   onOpenWork,
+  onDeleteWork,
 }: {
   works: readonly AgtWork[];
+  progressByWorkUid: ReadonlyMap<string, ScenarioProgress>;
   kpis: readonly AgtKpiRow[];
   onOpenWork: (uid: string) => void;
+  onDeleteWork: (workId: string) => Promise<void>;
 }) {
   const t = useT();
+  const problemText = useProblemText();
+  const [confirmWork, setConfirmWork] = useState<AgtWork | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+
+  const fireDelete = async (work: AgtWork) => {
+    setDeleteError("");
+    setDeletingId(work.id);
+    try {
+      await onDeleteWork(work.id);
+    } catch (e) {
+      const msg =
+        e instanceof ApiError && e.problem?.message
+          ? e.problem.message
+          : e instanceof Error && e.message && !(e instanceof ApiError)
+            ? e.message
+            : problemText(e);
+      setDeleteError(msg);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   if (works.length === 0) return <p className="sub">{t("agt.closed.empty")}</p>;
   return (
     <div className="agt-stack">
+      {deleteError && (
+        <div className="nt err" role="alert">
+          {deleteError}
+        </div>
+      )}
       {works.map((w) => {
         const kpi = kpis.find((k) => k.work_id === w.id);
         const human = Boolean(w.human_intervened || kpi?.human_intervened);
@@ -649,16 +771,39 @@ function ClosedTab({
           <WorkCardSummary
             key={w.uid}
             work={w}
+            progress={progressByWorkUid.get(w.uid)}
             onOpen={onOpenWork}
             extra={
               <div className="agt-row">
                 {w.summary && <span className="agt-meta">{t("agt.closed.outcome", { text: w.summary })}</span>}
                 {human && <span className="agt-badge warn">{t("agt.closed.humanBadge")}</span>}
+                <Button
+                  small
+                  danger
+                  busy={deletingId === w.id}
+                  disabled={deletingId !== null && deletingId !== w.id}
+                  onClick={() => setConfirmWork(w)}
+                >
+                  {t("agt.closed.delete")}
+                </Button>
               </div>
             }
           />
         );
       })}
+      {confirmWork && (
+        <Confirm
+          danger
+          safe
+          title={t("agt.closed.deleteAsk")}
+          action={t("agt.closed.delete")}
+          cancel={t("agt.common.cancel")}
+          onConfirm={() => void fireDelete(confirmWork)}
+          onClose={() => setConfirmWork(null)}
+        >
+          {t("agt.closed.deleteText", { name: confirmWork.name })}
+        </Confirm>
+      )}
     </div>
   );
 }

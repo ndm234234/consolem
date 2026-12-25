@@ -17,7 +17,7 @@ import {
 import { DEPTH_MAX, hasBranches, isControl, isUnitStep } from "../model";
 import { useReference, useRoles } from "../queries";
 import { STEP_GROUPS, STEPS } from "../stepTable";
-import { asExtendedRunWork, externalResumeTarget, isTask } from "../work/flow";
+import { asExtendedRunWork, externalResumeTarget, externalReturnTarget, isTask } from "../work/flow";
 import { runsTasks } from "../work/runs";
 import { runTask, useTasks, type Task } from "../work/tasks";
 import type { RuleWords } from "../words";
@@ -166,16 +166,15 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
   }, [kinds, reference, roles, triggers, start, tasks, depth, t, text, word, operations]);
 }
 
-export const optionId = (s: RuleStep) =>
-  isControl(s)
-    ? s.control === "runWork"
-      ? externalResumeTarget(s)
-        ? `r:${externalResumeTarget(s)}`
-        : `w:${s.kind}`
-      : `c:${s.control}`
-    : isUnitStep(s)
-      ? `u:${s.action}`
-      : `s:${systemKey(s)}`;
+export const optionId = (s: RuleStep) => {
+  if (!isControl(s)) return isUnitStep(s) ? `u:${s.action}` : `s:${systemKey(s)}`;
+  if (s.control !== "runWork") return `c:${s.control}`;
+  const returnTo = externalReturnTarget(s);
+  if (returnTo) return `g:${returnTo}`;
+  const resumeTo = externalResumeTarget(s);
+  if (resumeTo) return `r:${resumeTo}`;
+  return `w:${s.kind}`;
+};
 
 /** Другой пункт на том же месте: устройства прежнего остаются, если подходят новому, у задания — срок и stepId */
 export const keepTarget = (
@@ -192,7 +191,7 @@ export const keepTarget = (
       ...made,
       ...(step.timeoutSec !== undefined && { timeoutSec: step.timeoutSec }),
       ...(prev.stepId && { stepId: prev.stepId }),
-      ...(prev.aiModel && !nextExt.resumeFromStep && { aiModel: prev.aiModel }),
+      ...(prev.aiModel && !nextExt.resumeFromStep && !nextExt.returnToStep && { aiModel: prev.aiModel }),
     };
   }
   return made;

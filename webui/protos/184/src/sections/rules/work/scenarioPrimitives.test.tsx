@@ -16,27 +16,33 @@ import { allSteps, branchesOf, emptyRule } from "../model";
 import type { RuleWords } from "../words";
 import { CallFields } from "./CallFields";
 import { ruleScheme } from "../scheme/fromRule";
-import { Scheme } from "../scheme/Scheme";
+import { ResumeArrowsOverlay, Scheme } from "../scheme/Scheme";
 import { FlowList } from "./FlowList";
 import { LaunchEditor } from "./LaunchFields";
 import { ParamFields } from "./ParamFields";
 import { defaultTaskParamsSchema, hasAiModelInParams, OWN } from "./useWorkForm";
 import {
   appendResumeStep,
+  appendReturnStep,
   asExtendedRunWork,
   asRuleStep,
   canRepeat,
   changeTask,
   collectRunWorkIndex,
+  externalLinkTarget,
+  externalReturnTarget,
   isLoop,
   isParallel,
   makeResumeStep,
+  makeReturnStep,
   newLoop,
   newParallel,
   NOT_CHOSEN,
   priorStepsAt,
   priorStepsFor,
   replaceStepWithResume,
+  replaceStepWithReturn,
+  withOutcome,
   withoutRounds,
   worksIn,
   worksUnder,
@@ -113,6 +119,7 @@ const LETTERS: Record<string, string> = {
   stagnation: "в",
   failed: "г",
   onExhausted: "к",
+  onMaxReturns: "п",
 };
 
 const branchLetter = (b: string) => LETTERS[b] ?? b;
@@ -171,10 +178,32 @@ describe("flow helpers for parallel & resumeFromStep", () => {
     });
   });
 
-  test("optionId возвращает r:<resumeFromStep> для шага продолжения и w:<kind> для обычного задания", () => {
+  test("optionId возвращает g:<returnToStep>, r:<resumeFromStep> и w:<kind>, а changeTask/makeReturnStep корректно переключают возврат", () => {
     expect(optionId(taskStep("adr"))).toBe("w:adr");
     expect(optionId(taskStep("adr", { resumeFromStep: "step-1" }))).toBe("r:step-1");
+    expect(optionId(taskStep("adr", { returnToStep: "step-1" }))).toBe("g:step-1");
     expect(optionId(taskStep("impl", { stepId: "code-implement", resumeFromStep: "code-implement" }))).toBe("w:impl");
+    expect(optionId(taskStep("impl", { stepId: "code-implement", returnToStep: "code-implement" }))).toBe("w:impl");
+    expect(externalReturnTarget(taskStep("adr", { returnToStep: "step-1" }))).toBe("step-1");
+    expect(externalLinkTarget(taskStep("adr", { returnToStep: "step-1" }))).toBe("step-1");
+    expect(externalLinkTarget(taskStep("adr", { resumeFromStep: "step-2" }))).toBe("step-2");
+
+    const fromResume = taskStep("a", { stepId: "step-3", resumeFromStep: "step-1", timeoutSec: 90 });
+    const toReturn = changeTask(fromResume, taskStep("b", { returnToStep: "step-1" }), ["ok", "failed"]);
+    expect(asExtendedRunWork(toReturn.step)).toEqual({
+      control: "runWork",
+      kind: "b",
+      stepId: "step-3",
+      returnToStep: "step-1",
+      timeoutSec: 90,
+    });
+    const toRegular = changeTask(toReturn.step, taskStep("c"), ["ok", "failed"]);
+    expect(asExtendedRunWork(toRegular.step)).toEqual({
+      control: "runWork",
+      kind: "c",
+      stepId: "step-3",
+      timeoutSec: 90,
+    });
   });
 
   test("priorStepsFor и priorStepsAt исключают параллельных соседей и поддерживают позицию вставки", () => {
@@ -247,6 +276,37 @@ describe("flow helpers for parallel & resumeFromStep", () => {
         params: { prompt: "Учти замечания ревью" },
       });
     }
+
+    // makeReturnStep, replaceStepWithReturn и appendReturnStep работают аналогично с returnToStep и выставляют maxReturns: 3
+    const returned = makeReturnStep(chosen, s2);
+    expect(asExtendedRunWork(returned)).toEqual({
+      control: "runWork",
+      kind: "adr",
+      returnToStep: "step-1",
+      maxReturns: 3,
+      params: { prompt: "Учти замечания ревью" },
+    });
+    const replacedRet = replaceStepWithReturn(root, s2, chosen, returned);
+    expect(asExtendedRunWork(replacedRet[0] as RuleRunWork).stepId).toBe("step-1");
+    const retLoop = replacedRet[1];
+    expect(retLoop && isLoop(retLoop)).toBe(true);
+    if (retLoop && isLoop(retLoop)) {
+      expect(asExtendedRunWork(retLoop.steps[0] as RuleRunWork)).toEqual({
+        control: "runWork",
+        kind: "adr",
+        returnToStep: "step-1",
+        maxReturns: 3,
+        params: { prompt: "Учти замечания ревью" },
+      });
+    }
+    const appendedRet = appendReturnStep(root, "2.", chosen, branchLetter);
+    expect(asExtendedRunWork(appendedRet.steps[0] as RuleRunWork).stepId).toBe("step-1");
+    expect(asExtendedRunWork(appendedRet.added)).toEqual({
+      control: "runWork",
+      kind: "adr",
+      returnToStep: "step-1",
+      maxReturns: 3,
+    });
 
     // Добавление нового шага продолжения s1 в конец цикла атомарно ставит stepId на s1
     const addPriors = priorStepsAt(root, index, "2.", 1, branchLetter);
@@ -451,6 +511,21 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
     expect(htmlResumed).toContain("Время попытки (с)");
     expect(htmlResumed).not.toContain("Модель ИИ");
     expect(htmlResumed).not.toContain("Репозитории");
+
+    // На шаге возврата (returnToStep) ai_model и git_repos тоже скрыты
+    const htmlReturned = renderWithProviders(
+      <CallFields
+        step={taskStep("adr", { returnToStep: "step-1", params: { prompt: "Почини и вернись на проверку" } })}
+        task={cliTask}
+        defaultOpen
+        onChange={() => undefined}
+      />,
+    );
+    expect(htmlReturned).toContain("Параметры: 1/2");
+    expect(htmlReturned).toContain("Запрос");
+    expect(htmlReturned).toContain("Время попытки (с)");
+    expect(htmlReturned).not.toContain("Модель ИИ");
+    expect(htmlReturned).not.toContain("Репозитории");
   });
 
   test("FlowList рисует parallel, группу «Продолжить сессию» в селекторе шагов, выбранный r:step-1 без дубля-бейджа и бейдж модели из params.ai_model", () => {
@@ -476,7 +551,8 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
     // Проверка обратной совместимости с legacy ext.aiModel
     const s2b = taskStep("rev-b", { aiModel: "account:claude-pro:claude-opus-4-6" });
     const s3 = taskStep("adr", { resumeFromStep: "step-1" });
-    const steps: RuleStep[] = [s1, asRuleStep(newParallel([s2a, s2b])), s3];
+    const s4 = taskStep("adr", { returnToStep: "step-1" });
+    const steps: RuleStep[] = [s1, asRuleStep(newParallel([s2a, s2b])), s3, s4];
     const content: RuleContent = {
       ...emptyRule("work", "ADR"),
       steps,
@@ -510,9 +586,11 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
     expect(html).toContain("codex-pilot · gpt-5.4");
     expect(html).toContain("claude-pro · claude-opus-4-6");
 
-    // Группа «Продолжить сессию» есть в селекторе шагов и у шага 3 выбран r:step-1
+    // Обе группы («Продолжить сессию» и «Вернуться к шагу») есть в селекторе шагов; у шага 3 выбран r:step-1, у шага 4 — g:step-1
     expect(html).toContain('<optgroup label="Продолжить сессию">');
+    expect(html).toContain('<optgroup label="Вернуться к шагу">');
     expect(html).toContain('<option value="r:step-1" selected="">↩ Продолжить: 1. Написание ADR</option>');
+    expect(html).toContain('<option value="g:step-1" selected="">⤴ Вернуться к: 1. Написание ADR</option>');
     // Дублирующий бейдж agt-step-badge-resume удалён
     expect(html).not.toContain("agt-step-badge-resume");
 
@@ -586,6 +664,80 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
     expect(html).toContain("rch-node resume");
   });
 
+  test("ruleScheme и Scheme помечают returnToStep как «Вернуться к шагу» (linkKind: return) и рисуют сплошную стрелку .rch-resume-path.solid, а resumeFromStep — пунктирную", () => {
+    const s1 = { control: "runWork", kind: "bug", stepId: "bug-work" } as unknown as RuleStep;
+    const s2 = {
+      control: "runWork",
+      kind: "bug",
+      stepId: "bug-resume",
+      resumeFromStep: "bug-work",
+    } as unknown as RuleStep;
+    const s3 = {
+      control: "runWork",
+      kind: "bug",
+      stepId: "bug-return",
+      returnToStep: "bug-work",
+    } as unknown as RuleStep;
+
+    const content: RuleContent = {
+      ...emptyRule("work", "Исправить баг"),
+      steps: [s1, s2, s3],
+    };
+    const words = {
+      units: new Map(),
+      step: () => "Диагностика и фикс бага",
+      unit: () => "Диагностика и фикс бага",
+      gone: () => false,
+      actionHead: () => "",
+      suits: () => false,
+      isBroken: () => false,
+      branchName: (_s: RuleStep, k: string) => k,
+      hasRule: () => false,
+    } as unknown as RuleWords;
+
+    const tFn = ((id: string, values?: Record<string, string | number>) => {
+      let msg = MESSAGES[id] ?? id;
+      if (values) {
+        for (const [k, v] of Object.entries(values)) {
+          msg = msg.replaceAll(`{${k}}`, String(v));
+        }
+      }
+      return msg;
+    }) as unknown as Parameters<typeof ruleScheme>[1]["t"];
+
+    const items = ruleScheme(content, { t: tFn, words, time: () => "" });
+    const resumeItem = items[2];
+    const returnItem = items[3];
+    expect(resumeItem && "linkKind" in resumeItem ? resumeItem.linkKind : undefined).toBe("resume");
+    expect(returnItem && "linkKind" in returnItem ? returnItem.linkKind : undefined).toBe("return");
+    expect(returnItem && "text" in returnItem ? returnItem.text : undefined).toBe("Вернуться к шагу");
+    expect(returnItem && "look" in returnItem ? returnItem.look : undefined).toBe("return");
+
+    const html = renderWithProviders(<Scheme items={items} />);
+    expect(html).toContain('data-resume-links="2"');
+    expect(html).toContain('data-scheme-link-kind="resume"');
+    expect(html).toContain('data-scheme-link-kind="return"');
+    expect(html).toContain("Вернуться к шагу");
+    expect(html).toContain("rch-node resume");
+    expect(html).toContain("rch-node return");
+
+    const svgHtml = renderWithProviders(
+      <ResumeArrowsOverlay
+        width={400}
+        height={300}
+        markerId="m1"
+        arrows={[
+          { id: "a1", d: "M 100 100 L 20 100 L 20 20 L 100 20", title: "Продолжить", kind: "resume" },
+          { id: "a2", d: "M 100 200 L 10 200 L 10 20 L 100 20", title: "Вернуться", kind: "return" },
+        ]}
+      />,
+    );
+    expect(svgHtml).toContain('class="rch-resume-path"');
+    expect(svgHtml).toContain('class="rch-resume-path solid"');
+    expect(svgHtml).toContain('marker-end="url(#m1)"');
+    expect(svgHtml).toContain('marker-end="url(#m1-return)"');
+  });
+
   test("В режиме «Схема» узлы заданий отображают название задания без префикса «Задание»", () => {
     const content = {
       start: "work",
@@ -657,10 +809,11 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
     ).toBe(true);
   });
 
-  test("defaultTaskParamsSchema ставит параметр «Модель ИИ» (ai_model) первым перед timeout_sec", () => {
+  test("defaultTaskParamsSchema содержит только параметр «Модель ИИ» (ai_model) без timeout_sec", () => {
     const tFn = ((id: string) => MESSAGES[id] ?? id) as unknown as Parameters<typeof defaultTaskParamsSchema>[0];
     const schema = defaultTaskParamsSchema(tFn);
-    expect(Object.keys(schema.properties)).toEqual(["ai_model", "timeout_sec"]);
+    expect(Object.keys(schema.properties)).toEqual(["ai_model"]);
+    expect(schema.properties).not.toHaveProperty("timeout_sec");
     expect(schema.properties.ai_model).toEqual({
       type: "string",
       title: "Модель ИИ",
@@ -671,11 +824,85 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
     const html = renderWithProviders(
       <LaunchEditor value={schema} empty="Пусто" hint="Подсказка" onChange={() => undefined} />,
     );
-    const aiIdx = html.indexOf('data-code="ai_model"');
-    const timeoutIdx = html.indexOf('data-code="timeout_sec"');
-    expect(aiIdx).toBeGreaterThan(-1);
-    expect(timeoutIdx).toBeGreaterThan(aiIdx);
+    expect(html).toContain('data-code="ai_model"');
+    expect(html).not.toContain('data-code="timeout_sec"');
     expect(html).toContain('<option value="ai_model" selected="">Модель ИИ</option>');
+  });
+
+  test("CallFields показывает «Нет прогресса через» только при описанном исходе stagnation и очищает timeoutSec при снятии ветки", () => {
+    const taskWithDefault: Task = {
+      ...makeTask("diag", "Диагностика и фикс бага", [["prompt", { type: "string", title: "Запрос" }]]),
+      outcomes: ["ok", "rejected", "stagnation", "failed"],
+      timeoutSec: 900,
+    };
+
+    // 1. Шаг БЕЗ ветки stagnation — поля «Нет прогресса через» / «Ждать не дольше» НЕТ, скрытый timeoutSec не считается
+    const htmlNoStagnation = renderWithProviders(
+      <CallFields
+        step={taskStep("diag", { timeoutSec: 300 })}
+        task={taskWithDefault}
+        defaultOpen
+        onChange={() => undefined}
+      />,
+    );
+    expect(htmlNoStagnation).toContain("Параметры (1)");
+    expect(htmlNoStagnation).not.toContain("Нет прогресса через");
+    expect(htmlNoStagnation).not.toContain("Ждать не дольше");
+
+    // 2. Шаг С веткой stagnation и заданием с timeoutSec: 900 — поле есть с плейсхолдером «По умолчанию из задания (15 мин)»
+    const htmlWithStagnation = renderWithProviders(
+      <CallFields
+        step={taskStep("diag", { on: { stagnation: [] } })}
+        task={taskWithDefault}
+        defaultOpen
+        onChange={() => undefined}
+      />,
+    );
+    expect(htmlWithStagnation).toContain("Параметры (2)");
+    expect(htmlWithStagnation).toContain("Нет прогресса через");
+    expect(htmlWithStagnation).toContain("По умолчанию из задания (15 мин)");
+
+    // 3. Шаг С веткой stagnation и заданием без timeoutSec (null) — плейсхолдер «Без ограничения (∞)»
+    const htmlInfinite = renderWithProviders(
+      <CallFields
+        step={taskStep("diag", { on: { stagnation: [] } })}
+        task={{ ...taskWithDefault, timeoutSec: null }}
+        defaultOpen
+        onChange={() => undefined}
+      />,
+    );
+    expect(htmlInfinite).toContain("Нет прогресса через");
+    expect(htmlInfinite).toContain("Без ограничения (∞)");
+
+    // 4. В обычном правиле (alone) поле «Нет прогресса через» не показывается
+    const htmlAlone = renderWithProviders(
+      <CallFields
+        alone
+        step={taskStep("diag", { on: { stagnation: [] } })}
+        task={taskWithDefault}
+        defaultOpen
+        onChange={() => undefined}
+      />,
+    );
+    expect(htmlAlone).toContain("Параметры (1)");
+    expect(htmlAlone).not.toContain("Нет прогресса через");
+
+    // 5. Удаление ветки stagnation очищает step.timeoutSec, а удаление другой ветки его сохраняет
+    const stepWithBoth = taskStep("diag", {
+      timeoutSec: 420,
+      on: { stagnation: [], rejected: [{ control: "break" }] },
+    });
+    const afterDropRejected = withOutcome(stepWithBoth, "rejected", undefined);
+    expect(afterDropRejected.timeoutSec).toBe(420);
+    expect(afterDropRejected.on).toEqual({ stagnation: [] });
+
+    const afterDropStagnation = withOutcome(stepWithBoth, "stagnation", undefined);
+    expect(afterDropStagnation.timeoutSec).toBeUndefined();
+    expect(afterDropStagnation.on).toEqual({ rejected: [{ control: "break" }] });
+
+    // 6. changeTask очищает timeoutSec, если у нового задания нет исхода stagnation
+    const switched = changeTask(stepWithBoth, taskStep("other"), ["ok", "failed"]);
+    expect(switched.step.timeoutSec).toBeUndefined();
   });
 
   test("тип «Промпт и навыки» без кнопки «Выбрать файлы…» и с увеличенным окном промпта", () => {
@@ -708,5 +935,170 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
     expect(html).toContain("adr-format.mdc");
     expect(html).toContain("agt-prompt-textarea");
     expect(html).toContain('rows="8"');
+  });
+
+  test("changeTask при переключении с returnToStep очищает maxReturns/onMaxReturns и учитывает потерянные шаги в lost", () => {
+    const nestedA = taskStep("esc-a");
+    const nestedB = taskStep("esc-b");
+    const returnStep = taskStep("bug", {
+      stepId: "step-ret",
+      returnToStep: "step-1",
+      maxReturns: 4,
+      onMaxReturns: [nestedA, nestedB],
+    });
+
+    expect(worksUnder(returnStep)).toBe(2);
+
+    const root: RuleStep[] = [taskStep("bug", { stepId: "step-1" }), returnStep];
+    const index = collectRunWorkIndex(root, (s) => s.kind, branchLetter);
+    expect(index.map((x) => `${x.num}:${x.targetStep.kind}`)).toEqual(["1:bug", "2:bug", "2п.1:esc-a", "2п.2:esc-b"]);
+    expect(priorStepsAt(root, index, "2п.", 1, branchLetter).map((x) => x.num)).toEqual(["1", "2", "2п.1"]);
+
+    // Переключение на обычное задание сбрасывает maxReturns и onMaxReturns и считает 2 потерянных шага
+    const toRegular = changeTask(returnStep, taskStep("other"), ["ok", "failed"]);
+    expect(toRegular.lost).toBe(2);
+    expect(asExtendedRunWork(toRegular.step)).toEqual({
+      control: "runWork",
+      kind: "other",
+      stepId: "step-ret",
+    });
+
+    // Переключение на resumeFromStep также сбрасывает maxReturns и onMaxReturns и считает lost
+    const toResume = changeTask(returnStep, taskStep("bug", { resumeFromStep: "step-1" }), ["ok", "failed"]);
+    expect(toResume.lost).toBe(2);
+    expect(asExtendedRunWork(toResume.step)).toEqual({
+      control: "runWork",
+      kind: "bug",
+      stepId: "step-ret",
+      resumeFromStep: "step-1",
+    });
+  });
+
+  test("FlowList рендерит ветку «Если больше [3] возвратов» только у шага returnToStep (и не у resumeFromStep)", () => {
+    const tBug = makeTask("bug", "Диагностика и фикс бага");
+    const tEsc = makeTask("esc", "Эскалация владельцу");
+    const tasks: Tasks = new Map([
+      [tBug.uid, tBug],
+      [tEsc.uid, tEsc],
+    ]);
+    const s1 = taskStep("bug", { stepId: "bug-work" });
+    const sResume = taskStep("bug", { resumeFromStep: "bug-work" });
+    const sReturn = taskStep("bug", { returnToStep: "bug-work" });
+    const steps: RuleStep[] = [s1, sResume, sReturn];
+    const content: RuleContent = { ...emptyRule("work", "Исправить баг"), steps };
+    const words = {
+      units: new Map(),
+      step: () => "",
+      actionHead: () => "",
+      suits: () => false,
+    } as unknown as RuleWords;
+
+    const html = renderWithProviders(
+      <FlowList
+        selfId={null}
+        content={content}
+        words={words}
+        checks={[]}
+        example={(s) => s}
+        tasks={tasks}
+        steps={steps}
+        aiAccounts={accounts}
+        onChange={() => undefined}
+      />,
+    );
+
+    // У шага 2 (resumeFromStep) ветки возвратов нет; у шага 3 (returnToStep) — ровно одна ветка
+    const row2 = html.indexOf('aria-label="Пункт 2"');
+    const row3 = html.indexOf('aria-label="Пункт 3"');
+    expect(row2).toBeGreaterThan(-1);
+    expect(row3).toBeGreaterThan(row2);
+    const resumeSlice = html.slice(row2, row3);
+    const returnSlice = html.slice(row3);
+
+    expect(resumeSlice).not.toContain("agt-return-limit-badge");
+    expect(resumeSlice).not.toContain("Если больше");
+
+    expect(returnSlice).toContain("agt-return-limit-badge");
+    expect(returnSlice).toContain("Если больше");
+    expect(returnSlice).toContain("возвратов");
+    expect(returnSlice).toContain('type="number"');
+    expect(returnSlice).toContain('aria-label="Число возвратов"');
+    expect(returnSlice).toContain('value="3"');
+    expect(returnSlice).toContain("Закончить сценарий со сбоем");
+    expect(returnSlice).toContain('aria-label="Пункт 3: больше 3 возвратов"');
+  });
+
+  test("ruleScheme добавляет узлу returnToStep ветку «Больше N возвратов» (по умолчанию сбой, с onMaxReturns — вложенные шаги)", () => {
+    const s1 = { control: "runWork", kind: "bug", stepId: "bug-work" } as unknown as RuleStep;
+    const sReturnDefault = {
+      control: "runWork",
+      kind: "bug",
+      stepId: "bug-return-1",
+      returnToStep: "bug-work",
+    } as unknown as RuleStep;
+    const sReturnBranch = {
+      control: "runWork",
+      kind: "bug",
+      stepId: "bug-return-2",
+      returnToStep: "bug-work",
+      maxReturns: 5,
+      onMaxReturns: [{ control: "runWork", kind: "esc" }],
+    } as unknown as RuleStep;
+
+    const content: RuleContent = {
+      ...emptyRule("work", "Исправить баг"),
+      steps: [s1, sReturnDefault, sReturnBranch],
+    };
+    const words = {
+      units: new Map(),
+      step: (st: RuleStep) =>
+        "control" in st && st.control === "runWork" && st.kind === "esc" ? "Эскалация" : "Фикс бага",
+      unit: (uid: string) => (uid === "esc" ? "Эскалация" : "Фикс бага"),
+      gone: () => false,
+      actionHead: () => "",
+      suits: () => false,
+      isBroken: () => false,
+      branchName: (_s: RuleStep, k: string) => k,
+      hasRule: () => false,
+    } as unknown as RuleWords;
+
+    const tFn = ((id: string, values?: Record<string, string | number>) => {
+      let msg = MESSAGES[id] ?? id;
+      if (values) {
+        for (const [k, v] of Object.entries(values)) {
+          msg = msg.replaceAll(`{${k}}`, String(v));
+        }
+      }
+      return msg;
+    }) as unknown as Parameters<typeof ruleScheme>[1]["t"];
+
+    const items = ruleScheme(content, { t: tFn, words, time: () => "" });
+    const defaultNode = items[2];
+    const branchNode = items[3];
+
+    expect(defaultNode && "linkKind" in defaultNode ? defaultNode.linkKind : undefined).toBe("return");
+    expect(defaultNode && "exits" in defaultNode ? defaultNode.exits : undefined).toEqual([
+      {
+        label: "Больше 3 возвратов",
+        text: "Закончить сценарий со сбоем",
+        row: undefined,
+      },
+    ]);
+
+    expect(branchNode && "linkKind" in branchNode ? branchNode.linkKind : undefined).toBe("return");
+    const branchExits = branchNode && "exits" in branchNode ? branchNode.exits : undefined;
+    expect(branchExits).toHaveLength(1);
+    expect(branchExits?.[0]?.label).toBe("Больше 5 возвратов");
+    expect(branchExits?.[0]?.list).toHaveLength(1);
+    const nested = branchExits?.[0]?.list?.[0];
+    expect(nested && "text" in nested ? nested.text : undefined).toBe("Эскалация");
+    expect(nested && "num" in nested ? nested.num : undefined).toBe("3п.1");
+
+    const html = renderWithProviders(<Scheme items={items} />);
+    expect(html).toContain('data-resume-links="2"');
+    expect(html).toContain("Больше 3 возвратов");
+    expect(html).toContain("Закончить сценарий со сбоем");
+    expect(html).toContain("Больше 5 возвратов");
+    expect(html).toContain("Эскалация");
   });
 });

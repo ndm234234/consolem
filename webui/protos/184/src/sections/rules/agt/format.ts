@@ -61,6 +61,8 @@ const WORK_STATE_KEYS: Readonly<Record<WorkState, MessageKey>> = {
 
 export function workStateKey(state: string | undefined): MessageKey {
   if (!state) return "agt.state.queued";
+  if (state === "planned") return "agt.state.planned";
+  if (state === "skipped") return "agt.state.skipped";
   if (state === "failed" || state === "error") return "agt.state.rejected";
   return (WORK_STATE_KEYS as Readonly<Record<string, MessageKey>>)[state] ?? "agt.state.queued";
 }

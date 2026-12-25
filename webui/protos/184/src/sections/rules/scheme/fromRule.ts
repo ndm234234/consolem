@@ -6,7 +6,18 @@ import { bare } from "../changes";
 import type { ItemProblems } from "../check/problem";
 import { allSteps, branchesOf, isControl, isScenario, isSystemStep, isUnitStep, type ControlStep } from "../model";
 import { textOf } from "../rebase";
-import { asExtendedRunWork, asParallel, isEndless, isJump, isLoop, isNotChosen, isTask, OUTCOMES } from "../work/flow";
+import {
+  asExtendedRunWork,
+  asParallel,
+  externalResumeTarget,
+  externalReturnTarget,
+  isEndless,
+  isJump,
+  isLoop,
+  isNotChosen,
+  isTask,
+  OUTCOMES,
+} from "../work/flow";
 import type { RuleWords } from "../words";
 import { stepNumber, type Exit, type Item, type Line, type Node } from "./types";
 
@@ -331,36 +342,52 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
     const silent = s.control === "ask" ? s.default : undefined;
     const extTask = isTask(s) ? asExtendedRunWork(s) : undefined;
     const stepId = extTask?.stepId?.trim() || undefined;
-    const rawResumeTo = extTask?.resumeFromStep?.trim() || undefined;
-    const resumeTo = rawResumeTo && rawResumeTo !== stepId ? rawResumeTo : undefined;
-    const resumeTarget = resumeTo ? stepMetaById.get(resumeTo) : undefined;
-    const resumeLabel = resumeTarget?.label ?? resumeTo;
+    const returnTo = isTask(s) ? externalReturnTarget(s) : undefined;
+    const resumeTo = !returnTo && isTask(s) ? externalResumeTarget(s) : undefined;
+    const linkTo = returnTo ?? resumeTo;
+    const linkKind = returnTo ? ("return" as const) : resumeTo ? ("resume" as const) : undefined;
+    const linkTarget = linkTo ? stepMetaById.get(linkTo) : undefined;
+    const linkLabel = linkTarget?.label ?? linkTo;
     const tr = trouble(
       problem,
       (s.control === "check" && broken(s.target)) || (s.control === "waitEvent" && broken(s.event.target)),
     );
-    const resumeLines: Line[] =
-      resumeTo && resumeLabel ? [{ text: resumeLabel }, ...(tr.lines ?? [])] : (tr.lines ?? []);
+    const linkLines: Line[] = linkTo && linkLabel ? [{ text: linkLabel }, ...(tr.lines ?? [])] : (tr.lines ?? []);
     return {
       ...base,
       ...(stepId && { stepId }),
-      ...(resumeTo && { resumeTo, resumeLabel }),
-      icon: resumeTo ? "rotate-ccw" : icon,
-      text: resumeTo
-        ? t("agt.work.schemeResume")
-        : [isTask(s) ? taskName(s) : words.step(s), target].filter(Boolean).join(" · "),
-      exits: branches.map(([key, list]) => {
-        const label = words.branchName(s, key);
-        return {
-          label: key === silent ? t("rules.flow.orSilent", { label }) : label,
-          ...exitOf(list, `${path}.${key}.`),
-          // Исход задания выбирают в его окне
-          row: edit && isScenario(c) && isTask(s) ? path : undefined,
-        };
-      }),
+      ...(linkTo && { resumeTo: linkTo, resumeLabel: linkLabel, linkKind }),
+      icon: returnTo ? "undo-2" : resumeTo ? "rotate-ccw" : icon,
+      text: returnTo
+        ? t("agt.work.schemeReturn")
+        : resumeTo
+          ? t("agt.work.schemeResume")
+          : [isTask(s) ? taskName(s) : words.step(s), target].filter(Boolean).join(" · "),
+      exits: [
+        ...branches.map(([key, list]) => {
+          const label = words.branchName(s, key);
+          return {
+            label: key === silent ? t("rules.flow.orSilent", { label }) : label,
+            ...exitOf(list, `${path}.${key}.`),
+            // Исход задания выбирают в его окне
+            row: edit && isScenario(c) && isTask(s) ? path : undefined,
+          };
+        }),
+        ...(returnTo && extTask
+          ? [
+              {
+                label: t("agt.work.schemeMaxReturns", { n: extTask.maxReturns ?? 3 }),
+                ...(extTask.onMaxReturns
+                  ? exitOf(extTask.onMaxReturns, `${path}.onMaxReturns.`)
+                  : { text: t("rules.work.fail") }),
+                row: edit && isScenario(c) ? path : undefined,
+              },
+            ]
+          : []),
+      ],
       ...tr,
-      ...(resumeTo && !tr.look && { look: "resume" }),
-      ...(resumeLines.length > 0 && { lines: resumeLines }),
+      ...(linkKind && !tr.look && { look: linkKind }),
+      ...(linkLines.length > 0 && { lines: linkLines }),
     };
   };
   /** Что в ветке. «Не выбрано» на схеме, которую правят, — пустое место для пункта, а не пункт */

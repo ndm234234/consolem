@@ -55,6 +55,8 @@ export function TaskPage({ unit }: { unit: Unit }) {
     ? aiModelsVal.filter((v) => typeof v === "string" && v.trim() !== "").length
     : 0;
   const needPackageOrAi = Boolean(packageSchema) && !hasPackage && !hasAiModelInParams(paramsVal) && aiCount === 0;
+  const outcomesVal = useDrafts((s) => shown(unit, s.drafts[unit.uid], OUTCOMES_PATH));
+  const hasStagnation = Array.isArray(outcomesVal) && outcomesVal.includes("stagnation");
   return (
     <>
       <PageHead
@@ -102,8 +104,10 @@ export function TaskPage({ unit }: { unit: Unit }) {
                   {hasPackage && entrySchema && (
                     <UnitField unit={unit} parent={schema} path={ENTRY_PATH} schema={entrySchema} locked={locked} />
                   )}
-                  {has("timeoutSec") && <Timeout unit={unit} />}
                   {outcomesSchema && <OutcomesField unit={unit} schema={outcomesSchema} />}
+                  {has("timeoutSec") && (!outcomesSchema || hasStagnation) && (
+                    <Timeout unit={unit} forStagnation={Boolean(outcomesSchema)} />
+                  )}
                 </div>
               ),
             },
@@ -153,6 +157,7 @@ function OutcomesField({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
   const errorText = useFieldError();
   const locked = useObjectLocked(unit, "outcomes") || isReadOnly(schema);
   const value = useDrafts((s) => shown(unit, s.drafts[unit.uid], OUTCOMES_PATH));
+  const timeoutValue = useDrafts((s) => shown(unit, s.drafts[unit.uid], TIMEOUT));
   const error = useDrafts((s) => s.errors[unit.uid])?.find((e) => covers(e, OUTCOMES_PATH));
   const changed = !same(value, valueAt(unit, OUTCOMES_PATH));
   const outcomeNames = Object.fromEntries(OUTCOMES.map((o) => [o, { text: t(`rules.outcome.${o}`) }]));
@@ -171,13 +176,16 @@ function OutcomesField({ unit, schema }: { unit: Unit; schema: FieldSchema }) {
         onChange={(v) => {
           const list = Array.isArray(v) ? v : [];
           editUnit(unit, OUTCOMES_PATH, !list.length && unit.properties["outcomes"] === undefined ? undefined : list);
+          if (!list.includes("stagnation") && timeoutValue !== undefined && timeoutValue !== null) {
+            editUnit(unit, TIMEOUT, unit.properties["timeoutSec"] === undefined ? undefined : null);
+          }
         }}
       />
     </div>
   );
 }
 
-function Timeout({ unit }: { unit: Unit }) {
+function Timeout({ unit, forStagnation }: { unit: Unit; forStagnation: boolean }) {
   const t = useT();
   const errorText = useFieldError();
   const locked = useObjectLocked(unit, "timeoutSec");
@@ -187,12 +195,12 @@ function Timeout({ unit }: { unit: Unit }) {
     <MinutesField
       label={
         <>
-          {t("work.timeout")}
+          {t(forStagnation ? "agt.work.stagnationTimeoutDefault" : "work.timeout")}
           <ChangedAt unit={unit} path={TIMEOUT} />
         </>
       }
       value={typeof value === "number" ? value : null}
-      placeholder={t("work.limitNone")}
+      placeholder={t(forStagnation ? "agt.work.timeoutInfinite" : "work.limitNone")}
       disabled={locked}
       error={error && errorText(error)}
       // Срока не было — стёртое поле возвращает то, что на сервере: без него

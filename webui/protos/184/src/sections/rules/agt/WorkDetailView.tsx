@@ -3,12 +3,15 @@ import { ApiError } from "../../../core/api/problem";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
 import { Button } from "../../../ui/Button";
+import { Confirm } from "../../../ui/Confirm";
 import { Card } from "../parts";
 import { formatDuration, isClosedWork, workStateKey } from "./format";
+import type { ScenarioProgress } from "./scenarioProgress";
 import type { AgtCliSession, AgtKpiRow, AgtQuestion, AgtWork, AgtWorkRun, AgtWorkStep } from "./types";
 
 interface Props {
   work: AgtWork | undefined;
+  progress?: ScenarioProgress | undefined;
   questions: readonly AgtQuestion[];
   runs: readonly AgtWorkRun[];
   kpi: AgtKpiRow | undefined;
@@ -19,10 +22,12 @@ interface Props {
   onAnswerQuestion: (uid: string, choice: "agree" | "other", text?: string) => Promise<void>;
   onAction: (workId: string, action: "pause" | "resume" | "stop" | "message", text?: string) => Promise<void>;
   onTakeover: (workId: string) => Promise<void>;
+  onDelete: (workId: string) => Promise<void>;
 }
 
 export function WorkDetailView({
   work,
+  progress,
   questions,
   runs,
   kpi,
@@ -33,10 +38,12 @@ export function WorkDetailView({
   onAnswerQuestion,
   onAction,
   onTakeover,
+  onDelete,
 }: Props) {
   const t = useT();
   const problemText = useProblemText();
   const [confirmTakeover, setConfirmTakeover] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [msgOpen, setMsgOpen] = useState(false);
   const [msgText, setMsgText] = useState("");
   const [otherQ, setOtherQ] = useState<string | null>(null);
@@ -65,6 +72,30 @@ export function WorkDetailView({
   const stepSession = (st: AgtWorkStep): AgtCliSession | undefined =>
     cliSessions.find((s) => s.id === st.id || s.id === st.uid || s.work_uid === st.uid || s.work_uid === st.id);
   const stepHasCli = (st: AgtWorkStep): boolean => Boolean(st.has_cli || stepSession(st));
+  const cliTargetStep =
+    (currentStep && stepHasCli(currentStep) ? currentStep : undefined) ?? [...work.steps].reverse().find(stepHasCli);
+  const cliTargetId =
+    session?.id ??
+    (cliTargetStep ? (stepSession(cliTargetStep)?.id ?? cliTargetStep.id) : undefined) ??
+    (work.has_cli ? work.id : undefined);
+  const slots =
+    progress && progress.slots.length > 0
+      ? progress.slots
+      : work.steps.map((st, idx) => ({
+          key: st.uid || st.id || `st-${idx}`,
+          index: idx + 1,
+          name: st.name,
+          state: st.state,
+          isPlanned: false,
+          runs: [st],
+        }));
+  const stepSummary =
+    progress && progress.total > 0
+      ? progress.currentIndex !== null
+        ? t("agt.work.stepProgress", { current: progress.currentIndex, total: progress.total })
+        : t("agt.work.stepsTotal", { done: progress.completed, total: progress.total })
+      : null;
+  const scenarioTitle = work.scenario || progress?.scenarioName || "";
   const showStepCliCol = work.steps.some(stepHasCli);
 
   const fireAction = async (action: "pause" | "resume" | "stop" | "message", text?: string) => {
@@ -91,6 +122,44 @@ export function WorkDetailView({
     }
   };
 
+  const fireTakeover = async () => {
+    setActionError("");
+    setNotice("");
+    setActionBusy(true);
+    try {
+      await onTakeover(work.id);
+    } catch (e) {
+      const msg =
+        e instanceof ApiError && e.problem?.message
+          ? e.problem.message
+          : e instanceof Error && e.message && !(e instanceof ApiError)
+            ? e.message
+            : problemText(e);
+      setActionError(msg);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const fireDelete = async () => {
+    setActionError("");
+    setNotice("");
+    setActionBusy(true);
+    try {
+      await onDelete(work.id);
+    } catch (e) {
+      const msg =
+        e instanceof ApiError && e.problem?.message
+          ? e.problem.message
+          : e instanceof Error && e.message && !(e instanceof ApiError)
+            ? e.message
+            : problemText(e);
+      setActionError(msg);
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   return (
     <div className="agt-stack">
       <div>
@@ -101,7 +170,7 @@ export function WorkDetailView({
 
       <Card title={work.name} actions={<span className="agt-badge accent">{t(workStateKey(work.state))}</span>}>
         <div className="agt-stack">
-          <div className="agt-meta">{`${t(workStateKey(work.state))} · ${work.kind}`}</div>
+          <div className="agt-meta">{`${t(workStateKey(work.state))} · ${scenarioTitle || work.kind}`}</div>
           {work.subject && <p>{work.subject}</p>}
 
           {work.scenario && (
@@ -128,16 +197,36 @@ export function WorkDetailView({
             </div>
           )}
 
-          {work.steps.length > 0 && (
-            <div className="agt-steps-bar" aria-label={t("agt.work.stepsTitle")}>
-              {work.steps.map((st) => (
-                <span key={st.uid} className={st.state} title={`${st.name}: ${t(workStateKey(st.state))}`} />
-              ))}
+          {slots.length > 0 && (
+            <div className="agt-steps-row">
+              <div className="agt-steps-bar" aria-label={stepSummary ?? t("agt.work.stepsTitle")}>
+                {slots.map((slot) => (
+                  <span
+                    key={slot.key}
+                    className={slot.state}
+                    title={`${slot.index}. ${slot.name} — ${t(workStateKey(slot.state))}`}
+                  />
+                ))}
+              </div>
+              {stepSummary && <span className="agt-steps-count">{stepSummary}</span>}
             </div>
           )}
 
           {work.now && <p>{work.now}</p>}
           <div className="agt-meta">{t("agt.work.next", { text: work.next || t("agt.common.none") })}</div>
+
+          {closed && (
+            <div className="agt-row">
+              {cliTargetId && (
+                <Button small onClick={() => onOpenCli(cliTargetId, undefined, work.uid)}>
+                  {t("agt.work.openCli")}
+                </Button>
+              )}
+              <Button small danger busy={actionBusy} onClick={() => setConfirmDelete(true)}>
+                {t("agt.closed.delete")}
+              </Button>
+            </div>
+          )}
 
           {!closed && (
             <div className="agt-row">
@@ -190,41 +279,52 @@ export function WorkDetailView({
               {work.human_intervened ? (
                 <>
                   <span className="agt-badge warn">{t("agt.closed.humanBadge")}</span>
-                  {session && (
-                    <Button small primary onClick={() => onOpenCli(session.id, undefined, work.uid)}>
+                  {cliTargetId ? (
+                    <Button small primary onClick={() => onOpenCli(cliTargetId, undefined, work.uid)}>
+                      {t("agt.work.openCli")}
+                    </Button>
+                  ) : !isProtectedReview ? (
+                    <Button small busy={actionBusy} onClick={() => void fireTakeover()}>
+                      {t("agt.work.openCli")}
+                    </Button>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  {cliTargetId && (
+                    <Button small primary onClick={() => onOpenCli(cliTargetId, undefined, work.uid)}>
                       {t("agt.work.openCli")}
                     </Button>
                   )}
+                  {!session &&
+                    (isProtectedReview && currentStep ? (
+                      <p className="sub">{t("agt.work.takeoverBlocked", { step: currentStep.name })}</p>
+                    ) : !confirmTakeover ? (
+                      <Button small disabled={actionBusy} onClick={() => setConfirmTakeover(true)}>
+                        {t("agt.work.takeover")}
+                      </Button>
+                    ) : (
+                      <div className="agt-card-item ask">
+                        <p>{t("agt.work.takeoverConfirm", { name: work.name })}</p>
+                        <div className="agt-row">
+                          <Button
+                            small
+                            primary
+                            busy={actionBusy}
+                            onClick={() => {
+                              setConfirmTakeover(false);
+                              void fireTakeover();
+                            }}
+                          >
+                            {t("agt.work.takeoverYes")}
+                          </Button>
+                          <Button small disabled={actionBusy} onClick={() => setConfirmTakeover(false)}>
+                            {t("agt.common.cancel")}
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
                 </>
-              ) : session ? (
-                <Button small primary onClick={() => onOpenCli(session.id, undefined, work.uid)}>
-                  {t("agt.work.openCli")}
-                </Button>
-              ) : isProtectedReview && currentStep ? (
-                <p className="sub">{t("agt.work.takeoverBlocked", { step: currentStep.name })}</p>
-              ) : !confirmTakeover ? (
-                <Button small onClick={() => setConfirmTakeover(true)}>
-                  {t("agt.work.takeover")}
-                </Button>
-              ) : (
-                <div className="agt-card-item ask">
-                  <p>{t("agt.work.takeoverConfirm", { name: work.name })}</p>
-                  <div className="agt-row">
-                    <Button
-                      small
-                      primary
-                      onClick={() => {
-                        setConfirmTakeover(false);
-                        void onTakeover(work.id);
-                      }}
-                    >
-                      {t("agt.work.takeoverYes")}
-                    </Button>
-                    <Button small onClick={() => setConfirmTakeover(false)}>
-                      {t("agt.common.cancel")}
-                    </Button>
-                  </div>
-                </div>
               )}
             </div>
           )}
@@ -327,8 +427,8 @@ export function WorkDetailView({
         );
       })}
 
-      {work.steps.length > 0 && (
-        <Card title={t("agt.work.stepsTitle")}>
+      {slots.length > 0 && (
+        <Card title={stepSummary ? `${t("agt.work.stepsTitle")} · ${stepSummary}` : t("agt.work.stepsTitle")}>
           <div className="agt-table-wrap">
             <table className="agt-table">
               <thead>
@@ -342,33 +442,99 @@ export function WorkDetailView({
                 </tr>
               </thead>
               <tbody>
-                {work.steps.map((st) => {
-                  const stSession = stepSession(st);
-                  const hasCli = Boolean(st.has_cli || stSession);
-                  const cliTitle = [st.cli_engine, st.cli_model].filter(Boolean).join(" / ");
-                  return (
-                    <tr key={st.uid}>
-                      <td>{st.name}</td>
-                      <td>{t(workStateKey(st.state))}</td>
-                      <td>{st.summary || st.now || t("agt.common.none")}</td>
-                      <td>{st.checker || t("agt.common.none")}</td>
-                      <td>{st.writer_sees || t("agt.common.none")}</td>
-                      {showStepCliCol && (
+                {slots.map((slot) => {
+                  if (slot.runs.length === 0) {
+                    return (
+                      <tr key={slot.key} className="agt-step-planned">
                         <td>
-                          {hasCli ? (
-                            <Button
-                              small
-                              {...(cliTitle ? { title: cliTitle } : {})}
-                              onClick={() => onOpenCli(stSession?.id ?? st.id, undefined, work.uid)}
-                            >
-                              {t("agt.work.openCli")}
-                            </Button>
-                          ) : (
-                            t("agt.common.none")
-                          )}
+                          <span className="agt-step-idx">{`${slot.index}.`}</span>
+                          {slot.name}
                         </td>
-                      )}
-                    </tr>
+                        <td>{t(workStateKey(slot.state))}</td>
+                        <td>{t("agt.common.none")}</td>
+                        <td>{t("agt.common.none")}</td>
+                        <td>{t("agt.common.none")}</td>
+                        {showStepCliCol && <td>{t("agt.common.none")}</td>}
+                      </tr>
+                    );
+                  }
+                  const singleRun = slot.runs.length === 1 ? slot.runs[0] : undefined;
+                  if (singleRun) {
+                    const st = singleRun;
+                    const stSession = stepSession(st);
+                    const hasCli = Boolean(st.has_cli || stSession);
+                    const cliTitle = [st.cli_engine, st.cli_model].filter(Boolean).join(" / ");
+                    return (
+                      <tr key={slot.key}>
+                        <td>
+                          <span className="agt-step-idx">{`${slot.index}.`}</span>
+                          {slot.name}
+                        </td>
+                        <td>{t(workStateKey(st.state))}</td>
+                        <td>{st.summary || st.now || t("agt.common.none")}</td>
+                        <td>{st.checker || t("agt.common.none")}</td>
+                        <td>{st.writer_sees || t("agt.common.none")}</td>
+                        {showStepCliCol && (
+                          <td>
+                            {hasCli ? (
+                              <Button
+                                small
+                                {...(cliTitle ? { title: cliTitle } : {})}
+                                onClick={() => onOpenCli(stSession?.id ?? st.id, undefined, work.uid)}
+                              >
+                                {t("agt.work.openCli")}
+                              </Button>
+                            ) : (
+                              t("agt.common.none")
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  }
+                  return (
+                    <Fragment key={slot.key}>
+                      <tr>
+                        <td>
+                          <span className="agt-step-idx">{`${slot.index}.`}</span>
+                          <strong>{slot.name}</strong>
+                        </td>
+                        <td>{t(workStateKey(slot.state))}</td>
+                        <td>{t("agt.work.stepRunsCount", { n: slot.runs.length })}</td>
+                        <td>{t("agt.common.none")}</td>
+                        <td>{t("agt.common.none")}</td>
+                        {showStepCliCol && <td>{t("agt.common.none")}</td>}
+                      </tr>
+                      {slot.runs.map((st, runIdx) => {
+                        const stSession = stepSession(st);
+                        const hasCli = Boolean(st.has_cli || stSession);
+                        const cliTitle = [st.cli_engine, st.cli_model].filter(Boolean).join(" / ");
+                        return (
+                          <tr key={st.uid || `${slot.key}-${runIdx}`} className="agt-step-sub">
+                            <td>{`${slot.index}.${runIdx + 1} ${st.name}`}</td>
+                            <td>{t(workStateKey(st.state))}</td>
+                            <td>{st.summary || st.now || t("agt.common.none")}</td>
+                            <td>{st.checker || t("agt.common.none")}</td>
+                            <td>{st.writer_sees || t("agt.common.none")}</td>
+                            {showStepCliCol && (
+                              <td>
+                                {hasCli ? (
+                                  <Button
+                                    small
+                                    {...(cliTitle ? { title: cliTitle } : {})}
+                                    onClick={() => onOpenCli(stSession?.id ?? st.id, undefined, work.uid)}
+                                  >
+                                    {t("agt.work.openCli")}
+                                  </Button>
+                                ) : (
+                                  t("agt.common.none")
+                                )}
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </Fragment>
                   );
                 })}
               </tbody>
@@ -416,6 +582,20 @@ export function WorkDetailView({
           })}
         </p>
       </details>
+
+      {confirmDelete && (
+        <Confirm
+          danger
+          safe
+          title={t("agt.closed.deleteAsk")}
+          action={t("agt.closed.delete")}
+          cancel={t("agt.common.cancel")}
+          onConfirm={() => void fireDelete()}
+          onClose={() => setConfirmDelete(false)}
+        >
+          {t("agt.closed.deleteText", { name: work.name })}
+        </Confirm>
+      )}
     </div>
   );
 }

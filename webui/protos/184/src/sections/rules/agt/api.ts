@@ -1050,6 +1050,45 @@ export async function runWorkAction(
   await request("POST", `/agt/works/${encodeURIComponent(workId)}/action`, { action, text });
 }
 
+export async function deleteClosedWork(
+  workId: string,
+): Promise<{ ok: boolean; deleted_works: number; deleted_dirs: number }> {
+  if (isDemoMode()) {
+    let deletedWorks = 0;
+    mutateDemo((s) => {
+      const target = s.overview.works.find((w) => w.id === workId || w.uid === workId);
+      if (!target) return s;
+      deletedWorks = 1 + target.steps.length;
+      const stepIds = new Set(target.steps.map((st) => st.id));
+      const stepUids = new Set(target.steps.map((st) => st.uid));
+      return {
+        ...s,
+        overview: {
+          ...s.overview,
+          works: s.overview.works.filter((w) => w.uid !== target.uid),
+          runs: s.overview.runs.filter((r) => r.work_id !== target.id && !stepIds.has(r.work_id)),
+          kpis: s.overview.kpis.filter((k) => k.work_id !== target.id),
+          cli_sessions: s.overview.cli_sessions.filter(
+            (c) =>
+              c.id !== target.id &&
+              c.work_uid !== target.uid &&
+              !stepIds.has(c.id) &&
+              !(c.work_uid && stepUids.has(c.work_uid)),
+          ),
+        },
+      };
+    });
+    return { ok: true, deleted_works: deletedWorks, deleted_dirs: 0 };
+  }
+  const res = await request("DELETE", `/agt/works/${encodeURIComponent(workId)}`);
+  const body = isObj(res.body) ? res.body : {};
+  return {
+    ok: body.ok !== undefined ? Boolean(body.ok) : true,
+    deleted_works: asNum(body.deleted_works),
+    deleted_dirs: asNum(body.deleted_dirs),
+  };
+}
+
 export async function takeoverWork(workId: string): Promise<{ session_id: string }> {
   if (isDemoMode()) {
     const existing = demoStore

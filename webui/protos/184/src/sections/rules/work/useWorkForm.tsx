@@ -50,13 +50,6 @@ export function defaultTaskParamsSchema(t: ReturnType<typeof useT>) {
         title: t("agt.work.aiModel"),
         "x-ui-source": "ai_models",
       },
-      timeout_sec: {
-        type: "integer",
-        title: t("agt.work.paramTimeoutSec"),
-        minimum: 1,
-        maximum: 86400,
-        default: 180,
-      },
     },
   };
 }
@@ -112,10 +105,16 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
     properties["aiModels"].some((v) => typeof v === "string" && v.trim() !== "");
   const hasAIModels = hasAiModelInParams(properties["paramsSchema"]) || legacyHasAIModels;
   const needPackageOrAi = !isScenario && has("packageId") && !hasPackage && !hasAIModels;
+  const outcomesVal = properties["outcomes"];
+  const hasStagnation = Array.isArray(outcomesVal) && outcomesVal.includes("stagnation");
   const sent = Object.fromEntries(
     Object.entries(properties).filter(
       ([key, v]) =>
-        has(key) && key !== "scenarioId" && !(key === "entry" && has("packageId") && !hasPackage) && !isBlank(v),
+        has(key) &&
+        key !== "scenarioId" &&
+        !(key === "entry" && has("packageId") && !hasPackage) &&
+        !(key === "timeoutSec" && !isScenario && !hasStagnation) &&
+        !isBlank(v),
     ),
   );
   if (code) sent["code"] = code;
@@ -271,15 +270,6 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
         }
         return form([[key, p]]);
       })}
-      {timeoutSec && (
-        <MinutesField
-          label={t("work.timeout")}
-          value={typeof timeout === "number" ? timeout : null}
-          placeholder={t("work.limitNone")}
-          error={errorAt("timeoutSec")}
-          onChange={(sec) => setValue("timeoutSec", sec ?? undefined)}
-        />
-      )}
       {named && (
         <div className="wk-outcomes-field">
           <Field
@@ -289,9 +279,25 @@ export function useWorkForm<T extends WorkDraft>({ what, work, kinds, units, onE
             value={properties["outcomes"]}
             error={errorAt("outcomes")}
             hint={<small className="sub">{t("work.outcomesHint")}</small>}
-            onChange={(v) => setValue("outcomes", v)}
+            onChange={(v) => {
+              const list = Array.isArray(v) ? v : [];
+              if (!list.includes("stagnation") && properties["timeoutSec"] !== undefined) {
+                edit({ properties: { ...properties, outcomes: v, timeoutSec: undefined } });
+              } else {
+                setValue("outcomes", v);
+              }
+            }}
           />
         </div>
+      )}
+      {timeoutSec && (isScenario || hasStagnation) && (
+        <MinutesField
+          label={t(isScenario ? "work.timeout" : "agt.work.stagnationTimeoutDefault")}
+          value={typeof timeout === "number" ? timeout : null}
+          placeholder={t(isScenario ? "work.limitNone" : "agt.work.timeoutInfinite")}
+          error={errorAt("timeoutSec")}
+          onChange={(sec) => setValue("timeoutSec", sec ?? undefined)}
+        />
       )}
     </div>
   );

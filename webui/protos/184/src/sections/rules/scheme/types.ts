@@ -45,11 +45,14 @@ interface Common {
   lines?: readonly Line[] | undefined;
   /** Устойчивый идентификатор шага (для привязки стрелки продолжения) */
   stepId?: string | undefined;
-  /** Идентификатор более раннего шага, чью сессию продолжает этот шаг */
+  /** Идентификатор более раннего шага, чью сессию продолжает или к которому возвращает этот шаг */
   resumeTo?: string | undefined;
   /** Подпись целевого шага для подсказки на стрелке */
   resumeLabel?: string | undefined;
+  /** Вид связи с более ранним шагом: продолжить сессию (пунктир) или вернуться к шагу (сплошная) */
+  linkKind?: SchemeLinkKind | undefined;
 }
+export type SchemeLinkKind = "resume" | "return";
 export interface Node extends Common {
   icon: IconName;
   /** Итог шага запуска: вместо значка */
@@ -101,6 +104,7 @@ const LETTERS: ReadonlySet<string> = new Set<Letter>([
   "stagnation",
   "failed",
   "onExhausted",
+  "onMaxReturns",
 ]);
 const hasLetter = (key: string): key is Letter => LETTERS.has(key);
 /** Номер шага по его пути у сервера: «2.no.1» → «3Б.2», «1.steps.0.rejected.0» → «2.1б.1» */

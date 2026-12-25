@@ -24,12 +24,15 @@ export interface ParallelStep {
 export interface ExtendedRunWork extends RuleRunWork {
   stepId?: string;
   resumeFromStep?: string;
+  returnToStep?: string;
+  maxReturns?: number;
+  onMaxReturns?: RuleStep[];
   /** Устаревшее поле уровня шага; новое значение хранится в params.ai_model */
   aiModel?: string;
 }
 
 export type ScenarioStep = RuleStep | ParallelStep;
-export type BranchLetterFn = (branch: "yes" | "no" | Outcome | "onExhausted") => string;
+export type BranchLetterFn = (branch: "yes" | "no" | Outcome | "onExhausted" | "onMaxReturns") => string;
 
 export const asRuleStep = (s: ParallelStep | ExtendedRunWork): RuleStep => s as unknown as RuleStep;
 export const asExtendedRunWork = (s: RuleRunWork): ExtendedRunWork => s;
@@ -41,6 +44,20 @@ export function externalResumeTarget(step: RuleRunWork): string | undefined {
   const sid = ext.stepId?.trim();
   if (!rfs || (sid && rfs === sid)) return undefined;
   return rfs;
+}
+
+/** Целевой stepId возврата к более раннему шагу сценария (с продолжением его сессии и повторным прохождением маршрута). */
+export function externalReturnTarget(step: RuleRunWork): string | undefined {
+  const ext = asExtendedRunWork(step);
+  const rts = ext.returnToStep?.trim();
+  const sid = ext.stepId?.trim();
+  if (!rts || (sid && rts === sid)) return undefined;
+  return rts;
+}
+
+/** Целевой stepId связанного шага (возврат или продолжение сессии), наследующего CLI-сессию и рабочую копию. */
+export function externalLinkTarget(step: RuleRunWork): string | undefined {
+  return externalReturnTarget(step) ?? externalResumeTarget(step);
 }
 
 export const isTask = (s: ScenarioStep): s is RuleRunWork =>
@@ -117,10 +134,23 @@ export function withoutRounds(s: RuleStep): RuleStep {
   const parallel = asParallel(s);
   if (parallel) return asRuleStep({ control: "parallel", steps: clean(parallel.steps) });
   if (hasBranches(s)) return { ...s, yes: clean(s.yes), no: clean(s.no) };
-  if (!isTask(s) || !s.on) return s;
-  const { on: was, ...rest } = s;
-  const on = pickOutcomes(was, (list) => (list.length && !clean(list).length ? undefined : clean(list)));
-  return withOn(rest, on);
+  if (!isTask(s)) return s;
+  const ext = asExtendedRunWork(s);
+  if (!s.on && !ext.onMaxReturns) return s;
+  const { on: was, timeoutSec, onMaxReturns, ...rest } = ext;
+  const on = was ? pickOutcomes(was, (list) => (list.length && !clean(list).length ? undefined : clean(list))) : {};
+  const cleanedMax =
+    onMaxReturns !== undefined
+      ? onMaxReturns.length && !clean(onMaxReturns).length
+        ? undefined
+        : clean(onMaxReturns)
+      : undefined;
+  const base: ExtendedRunWork = {
+    ...rest,
+    ...(on.stagnation !== undefined && timeoutSec !== undefined ? { timeoutSec } : {}),
+    ...(cleanedMax !== undefined ? { onMaxReturns: cleanedMax } : {}),
+  };
+  return withOn(base, on);
 }
 /** Пункт k повтора at — наружу: первый встаёт перед повтором, остальные — после. Последний забирает повтор с собой */
 export function outOfLoop(steps: readonly RuleStep[], at: number, k: number): RuleStep[] {
@@ -149,27 +179,44 @@ export function pickOutcomes(
 }
 /** Ветка одного исхода; undefined — снять */
 export function withOutcome(s: RuleRunWork, outcome: Outcome, list: RuleStep[] | undefined): RuleRunWork {
-  const { on = {}, ...rest } = s;
-  return withOn(rest, {
+  const { on = {}, timeoutSec, ...rest } = s;
+  const base: RuleRunWork =
+    outcome === "stagnation" && list === undefined ? rest : timeoutSec !== undefined ? { ...rest, timeoutSec } : rest;
+  return withOn(base, {
     ...pickOutcomes(on, (was, o) => (o === outcome ? undefined : was)),
     ...(list && { [outcome]: list }),
   });
 }
 /** Другое задание на том же месте: ветки остаются у исходов, которые у него есть. Параметры у каждого задания свои */
 export function changeTask(s: RuleRunWork, next: RuleRunWork, outcomes: readonly Outcome[] = OUTCOMES) {
-  // Срок и stepId от параметров задания не зависят; resumeFromStep задаётся только новым выбором r:...
+  // Срок и stepId от параметров задания не зависят; resumeFromStep и returnToStep задаются только новым выбором r:... / g:...
   const prev = asExtendedRunWork(s);
   const nextExt = asExtendedRunWork(next);
+  const dropStagnationTimeout = s.on?.stagnation !== undefined && !outcomes.includes("stagnation");
+  const isLinked = Boolean(nextExt.resumeFromStep || nextExt.returnToStep);
   const kept: ExtendedRunWork = {
     ...next,
-    ...(s.timeoutSec !== undefined && { timeoutSec: s.timeoutSec }),
+    ...(s.timeoutSec !== undefined && !dropStagnationTimeout && { timeoutSec: s.timeoutSec }),
     ...(prev.stepId && { stepId: prev.stepId }),
-    ...(prev.aiModel && !nextExt.resumeFromStep && { aiModel: prev.aiModel }),
+    ...(prev.aiModel && !isLinked && { aiModel: prev.aiModel }),
   };
-  if (!s.on) return { step: kept, lost: 0 };
+  let lostMaxReturns = 0;
+  if (kept.returnToStep) {
+    delete kept.resumeFromStep;
+    if (prev.returnToStep) {
+      if (kept.maxReturns === undefined && prev.maxReturns !== undefined) kept.maxReturns = prev.maxReturns;
+      if (kept.onMaxReturns === undefined && prev.onMaxReturns !== undefined) kept.onMaxReturns = prev.onMaxReturns;
+    }
+  } else {
+    if (kept.resumeFromStep) delete kept.returnToStep;
+    delete kept.maxReturns;
+    delete kept.onMaxReturns;
+    if (prev.onMaxReturns?.length) lostMaxReturns = worksIn(prev.onMaxReturns);
+  }
+  if (!s.on) return { step: kept, lost: lostMaxReturns };
   const on = pickOutcomes(s.on, (list, o) => (outcomes.includes(o) ? list : undefined));
   const gone = OUTCOMES.filter((o) => !outcomes.includes(o)).flatMap((o) => s.on?.[o] ?? []);
-  return { step: withOn(kept, on), lost: worksIn(gone) };
+  return { step: withOn(kept, on), lost: worksIn(gone) + lostMaxReturns };
 }
 
 // ── Индекс шагов сценария для ссылок resumeFromStep и атомарного присвоения stepId ──
@@ -241,6 +288,8 @@ export function collectRunWorkIndex(
           const branch = step.on?.[o];
           if (branch?.length) walk(branch, `${num}${branchLetter(o)}.`, parallelAncestor);
         }
+        const onMax = asExtendedRunWork(step).onMaxReturns;
+        if (onMax?.length) walk(onMax, `${num}${branchLetter("onMaxReturns")}.`, parallelAncestor);
         return;
       }
       const parallel = asParallel(step);
@@ -322,6 +371,11 @@ export function priorStepsAt(
             if (hit !== null) return hit;
           }
         }
+        const onMax = asExtendedRunWork(step).onMaxReturns;
+        if (onMax?.length) {
+          const hitMax = walk(onMax, `${num}${branchLetter("onMaxReturns")}.`, parallelAncestor);
+          if (hitMax !== null) return hitMax;
+        }
         continue;
       }
       const parallel = asParallel(step);
@@ -357,19 +411,36 @@ export function findStepById(index: readonly IndexedRunWork[], stepId: string): 
   return index.find((item) => item.stepId === stepId);
 }
 
-/** Создаёт шаг runWork, продолжающий сессию целевого шага (при замене сохраняет params.prompt). */
-export function makeResumeStep(chosen: PriorStepOption, previous?: RuleStep): RuleRunWork {
+export type StepLinkMode = "resume" | "return";
+
+function makeLinkedStep(mode: StepLinkMode, chosen: PriorStepOption, previous?: RuleStep): RuleRunWork {
   const prevPrompt =
     previous && isTask(previous) && typeof previous.params?.["prompt"] === "string" && previous.params["prompt"] !== ""
       ? previous.params["prompt"]
       : undefined;
+  const prevMaxReturns =
+    mode === "return" && previous && isTask(previous) && externalReturnTarget(previous)
+      ? asExtendedRunWork(previous).maxReturns
+      : undefined;
   const step: ExtendedRunWork = {
     control: "runWork",
     kind: chosen.targetStep.kind,
-    resumeFromStep: chosen.stepId,
+    ...(mode === "return"
+      ? { returnToStep: chosen.stepId, maxReturns: prevMaxReturns ?? 3 }
+      : { resumeFromStep: chosen.stepId }),
     ...(prevPrompt !== undefined ? { params: { prompt: prevPrompt } } : {}),
   };
   return step;
+}
+
+/** Создаёт шаг runWork, продолжающий сессию целевого шага (при замене сохраняет params.prompt). */
+export function makeResumeStep(chosen: PriorStepOption, previous?: RuleStep): RuleRunWork {
+  return makeLinkedStep("resume", chosen, previous);
+}
+
+/** Создаёт шаг runWork, возвращающий выполнение к целевому шагу (при замене сохраняет params.prompt). */
+export function makeReturnStep(chosen: PriorStepOption, previous?: RuleStep): RuleRunWork {
+  return makeLinkedStep("return", chosen, previous);
 }
 
 /** Заменяет указанные ссылки шагов по всему дереву сценария за один иммутабельный проход. */
@@ -400,13 +471,28 @@ export function updateTreeSteps(steps: readonly RuleStep[], replacements: Readon
       const changed = yes.some((x, idx) => x !== replaced.yes[idx]) || no.some((x, idx) => x !== replaced.no[idx]);
       return changed ? { ...replaced, yes, no } : replaced;
     }
-    if (isTask(replaced) && replaced.on) {
-      const nextOn = pickOutcomes(replaced.on, (list) => {
-        const updated = list.map(visit);
-        return updated.some((x, idx) => x !== list[idx]) ? updated : list;
-      });
-      const changed = OUTCOMES.some((o) => nextOn[o] !== replaced.on?.[o]);
-      return changed ? withOn(replaced, nextOn) : replaced;
+    if (isTask(replaced)) {
+      const ext = asExtendedRunWork(replaced);
+      let nextStep: ExtendedRunWork = ext;
+      let changed = false;
+      if (ext.on) {
+        const nextOn = pickOutcomes(ext.on, (list) => {
+          const updated = list.map(visit);
+          return updated.some((x, idx) => x !== list[idx]) ? updated : list;
+        });
+        if (OUTCOMES.some((o) => nextOn[o] !== ext.on?.[o])) {
+          nextStep = withOn(nextStep, nextOn);
+          changed = true;
+        }
+      }
+      if (ext.onMaxReturns) {
+        const updatedMax = ext.onMaxReturns.map(visit);
+        if (updatedMax.some((x, idx) => x !== ext.onMaxReturns?.[idx])) {
+          nextStep = { ...nextStep, onMaxReturns: updatedMax };
+          changed = true;
+        }
+      }
+      return changed ? nextStep : replaced;
     }
     return replaced;
   };
@@ -436,16 +522,28 @@ export function replaceStepWithResume(
 }
 
 /**
- * Добавляет новый шаг продолжения сессии в список с префиксом targetPrefix и при необходимости
- * атомарно материализует stepId на целевом раннем шаге.
+ * Заменяет существующий шаг на шаг возврата к раннему шагу и при необходимости атомарно
+ * материализует stepId на выбранном раннем шаге.
  */
-export function appendResumeStep(
+export function replaceStepWithReturn(
+  rootSteps: readonly RuleStep[],
+  currentStep: RuleStep,
+  chosen: PriorStepOption,
+  nextStep: RuleRunWork,
+): RuleStep[] {
+  const extNext = asExtendedRunWork(nextStep);
+  const withLimit: ExtendedRunWork = extNext.maxReturns === undefined ? { ...extNext, maxReturns: 3 } : extNext;
+  return replaceStepWithResume(rootSteps, currentStep, chosen, withLimit);
+}
+
+function appendLinkedStep(
+  mode: StepLinkMode,
   rootSteps: readonly RuleStep[],
   targetPrefix: string,
   chosen: PriorStepOption,
   branchLetter: BranchLetterFn,
 ): { steps: RuleStep[]; added: RuleRunWork } {
-  const added = makeResumeStep(chosen);
+  const added = makeLinkedStep(mode, chosen);
   const needStepId = !chosen.hasStepId;
 
   const walkList = (list: readonly RuleStep[], prefix: string): RuleStep[] => {
@@ -479,11 +577,25 @@ export function appendResumeStep(
         }
         return step;
       }
-      if (isTask(step) && step.on) {
-        const nextOn = pickOutcomes(step.on, (branch, o) => walkList(branch, `${num}${branchLetter(o)}.`));
-        if (OUTCOMES.some((o) => nextOn[o] !== step.on?.[o])) {
-          return withOn(step, nextOn);
+      if (isTask(step)) {
+        const ext = asExtendedRunWork(step);
+        let nextStep: ExtendedRunWork = ext;
+        let changed = false;
+        if (ext.on) {
+          const nextOn = pickOutcomes(ext.on, (branch, o) => walkList(branch, `${num}${branchLetter(o)}.`));
+          if (OUTCOMES.some((o) => nextOn[o] !== ext.on?.[o])) {
+            nextStep = withOn(nextStep, nextOn);
+            changed = true;
+          }
         }
+        if (ext.onMaxReturns) {
+          const nextMax = walkList(ext.onMaxReturns, `${num}${branchLetter("onMaxReturns")}.`);
+          if (nextMax !== ext.onMaxReturns) {
+            nextStep = { ...nextStep, onMaxReturns: nextMax };
+            changed = true;
+          }
+        }
+        return changed ? nextStep : step;
       }
       return step;
     });
@@ -496,4 +608,30 @@ export function appendResumeStep(
   };
 
   return { steps: walkList(rootSteps, ""), added };
+}
+
+/**
+ * Добавляет новый шаг продолжения сессии в список с префиксом targetPrefix и при необходимости
+ * атомарно материализует stepId на целевом раннем шаге.
+ */
+export function appendResumeStep(
+  rootSteps: readonly RuleStep[],
+  targetPrefix: string,
+  chosen: PriorStepOption,
+  branchLetter: BranchLetterFn,
+): { steps: RuleStep[]; added: RuleRunWork } {
+  return appendLinkedStep("resume", rootSteps, targetPrefix, chosen, branchLetter);
+}
+
+/**
+ * Добавляет новый шаг возврата к раннему шагу в список с префиксом targetPrefix и при необходимости
+ * атомарно материализует stepId на целевом раннем шаге.
+ */
+export function appendReturnStep(
+  rootSteps: readonly RuleStep[],
+  targetPrefix: string,
+  chosen: PriorStepOption,
+  branchLetter: BranchLetterFn,
+): { steps: RuleStep[]; added: RuleRunWork } {
+  return appendLinkedStep("return", rootSteps, targetPrefix, chosen, branchLetter);
 }

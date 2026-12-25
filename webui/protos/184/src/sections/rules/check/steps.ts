@@ -52,7 +52,7 @@ const placed = (
         list,
         depth + 1,
         inner,
-        inLoop || (isLoop(step) && key === "steps"),
+        key === "onMaxReturns" ? false : inLoop || (isLoop(step) && key === "steps"),
         inParallel || (isParallel(step) && key === "steps"),
       ),
     );

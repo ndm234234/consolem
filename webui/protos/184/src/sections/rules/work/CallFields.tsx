@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RuleRunWork } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import type { FieldSchema } from "../../../form/schema";
 import { minutes } from "../../../form/work/launch";
 import { MinutesField } from "../../../form/work/MinutesField";
 import { without } from "../model";
-import { externalResumeTarget } from "./flow";
+import { externalLinkTarget } from "./flow";
 import {
   isAiModelParam,
   isAiModelsParam,
@@ -43,12 +43,12 @@ function isInheritedOnResume(name: string, schema: FieldSchema): boolean {
 export function CallFields({ step, task, alone = false, eventHint, defaultOpen, onChange }: Props) {
   const t = useT();
   const { params = {} } = step;
-  const isResumed = Boolean(externalResumeTarget(step));
-  const visibleFields = isResumed
+  const isLinkedSession = Boolean(externalLinkTarget(step));
+  const visibleFields = isLinkedSession
     ? task.fields.filter(([name, schema]) => !isInheritedOnResume(name, schema))
     : task.fields;
   const visibleNames = new Set(visibleFields.map(([name]) => name));
-  const effectiveTask: Task = isResumed
+  const effectiveTask: Task = isLinkedSession
     ? {
         ...task,
         fields: visibleFields,
@@ -63,10 +63,19 @@ export function CallFields({ step, task, alone = false, eventHint, defaultOpen, 
     open ??
     (stale.length > 0 || lackOf(effectiveTask, params).length > 0 || wrongOf(effectiveTask, params) !== undefined);
   const hasTimeoutParam = visibleFields.some(([name]) => name === "timeout_sec");
-  const extraCount = hasTimeoutParam ? 0 : 1;
+  const hasStagnationBranch = !alone && step.on?.stagnation !== undefined;
+  const showStagnationTimeout = hasStagnationBranch && !hasTimeoutParam;
+  const prevShowStagnationRef = useRef(showStagnationTimeout);
+  useEffect(() => {
+    if (!prevShowStagnationRef.current && showStagnationTimeout) {
+      setOpen(true);
+    }
+    prevShowStagnationRef.current = showStagnationTimeout;
+  }, [showStagnationTimeout]);
+  const extraCount = showStagnationTimeout ? 1 : 0;
   const compactCount = visibleFields.filter(([name, schema]) => !isWideParam(name, schema)).length + extraCount;
-  const visibleParamCount = Object.keys(params).filter((name) => !isResumed || visibleNames.has(name)).length;
-  const n = visibleParamCount + (!hasTimeoutParam && step.timeoutSec ? 1 : 0);
+  const visibleParamCount = Object.keys(params).filter((name) => !isLinkedSession || visibleNames.has(name)).length;
+  const n = visibleParamCount + (showStagnationTimeout && step.timeoutSec ? 1 : 0);
   const total = visibleFields.length + extraCount;
   const label =
     n > 0
@@ -106,15 +115,15 @@ export function CallFields({ step, task, alone = false, eventHint, defaultOpen, 
               params={params}
               onChange={set}
               afterCompact={
-                !hasTimeoutParam && (
+                showStagnationTimeout && (
                   <MinutesField
-                    label={t(alone ? "rules.work.limit" : "rules.work.wait")}
+                    label={t("agt.work.stagnationTimeoutStep")}
                     value={step.timeoutSec ?? null}
-                    // Пусто — срок самого задания
+                    // Пусто — срок по умолчанию из задания (или ∞, если в задании не задан)
                     placeholder={
-                      task.timeoutSec === null
-                        ? t("work.limitNone")
-                        : t("rules.work.waitOwn", { n: minutes(task.timeoutSec) })
+                      task.timeoutSec !== null && task.timeoutSec > 0
+                        ? t("agt.work.stagnationFromTask", { n: minutes(task.timeoutSec) })
+                        : t("agt.work.timeoutInfinite")
                     }
                     onChange={(timeoutSec) => {
                       const { timeoutSec: was, ...rest } = step;
