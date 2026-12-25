@@ -360,6 +360,7 @@ export function useRuleWords(
       : t("rules.sum.at", values);
   };
   const summary = (c: RuleContent, full = false): string => {
+    if (!ready) return "";
     const events = c.triggers.map(trigger).join(` ${t(c.whenLogic === "any" ? "rules.sum.or" : "rules.sum.and")} `);
     const when =
       c.start === "event"
