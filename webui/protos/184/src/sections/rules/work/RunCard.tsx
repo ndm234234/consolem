@@ -87,9 +87,12 @@ export function RunCard({ run: listed, name, state, scenario, rule, words, whyNo
   // Журнал отдаёт последние записи: ход давнего запуска спрашивают отдельно, по его работе
   const ask = rule && unit && !listed.fire && listed.state !== "wait" && can("listRuleFires");
   const own = useQuery({ ...workFireQuery(rule?.id ?? "", listed.id), enabled: !!ask });
+  const goingInitial = listed.state === "now" || listed.state === "wait";
   const childrenQuery = useQuery({
     ...runsQuery(unit ? [unit.kind] : [], { parentId: unit?.uid ?? "" }),
     enabled: !!unit,
+    refetchOnMount: "always",
+    refetchInterval: goingInitial ? 2_500 : false,
   });
   const run = { ...listed, fire: listed.fire ?? own.data ?? null };
   const { fire } = run;
@@ -143,7 +146,7 @@ export function RunCard({ run: listed, name, state, scenario, rule, words, whyNo
         />
       )}
       {!fire && !own.isLoading && unit && run.state !== "wait" && (
-        <Kept steps={childrenQuery.data} text={text} onOpenCli={setCliId} />
+        <Kept steps={childrenQuery.data} running={going} text={text} onOpenCli={setCliId} />
       )}
       {going && unit && <Stop run={run} unit={unit} name={name} />}
       {rule && fire && !fire.logOnly && fire.steps.some(retryable) && (
@@ -369,20 +372,22 @@ function Flow({
 /** Хода система больше не хранит: остались сами задания и их исходы. */
 function Kept({
   steps,
+  running,
   text,
   onOpenCli,
 }: {
   steps: readonly Unit[] | undefined;
+  running: boolean;
   text: TraceText;
   onOpenCli: (workId: string) => void;
 }) {
   const t = useT();
   if (!steps) return null;
-  // Запуск сняли до начала или система закончила его сразу
-  if (!steps.length) return <p className="sub">{t("work.run.noTasks")}</p>;
+  // Пока запуск идёт, дочерние шаги ещё могут создаваться в 11-auto
+  if (!steps.length) return <p className="sub">{t(running ? "agt.run.startingStep" : "work.run.noTasks")}</p>;
   return (
     <>
-      <p className="sub">{t("work.run.noTrace")}</p>
+      {!running && <p className="sub">{t("work.run.noTrace")}</p>}
       <ul className="rl-tl">
         {steps.map((u) => {
           const { state, outcome, reason } = workOf(u);

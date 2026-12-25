@@ -775,5 +775,6 @@
   "agt.work.schemeMaxReturns": "Больше {n} возвратов",
   "agt.work.returnLimitLetter": "п",
   "agt.work.minShort": "мин",
-  "agt.work.schemeStagnationMin": "{label} ({n} мин)"
+  "agt.work.schemeStagnationMin": "{label} ({n} мин)",
+  "agt.run.startingStep": "Сценарий выполняется, ожидание запуска первого шага…"
 }

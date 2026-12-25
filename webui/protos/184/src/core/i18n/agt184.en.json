@@ -775,5 +775,6 @@
   "agt.work.schemeMaxReturns": "Over {n} returns",
   "agt.work.returnLimitLetter": "m",
   "agt.work.minShort": "min",
-  "agt.work.schemeStagnationMin": "{label} ({n} min)"
+  "agt.work.schemeStagnationMin": "{label} ({n} min)",
+  "agt.run.startingStep": "Scenario is running, waiting for the first step to start…"
 }
