@@ -16,6 +16,10 @@ vi.mock("../../../core/nav/nav", () => ({
   nav: { getState: () => ({ place: { app: "rules" }, go: () => undefined }) },
   useNav: () => () => undefined,
 }));
+vi.mock("../view", () => ({
+  usePage: () => ({ open: () => undefined }),
+  useView: () => null,
+}));
 
 function makeWords(ready: boolean): RuleWords {
   return {
