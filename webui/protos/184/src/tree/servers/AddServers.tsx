@@ -113,7 +113,14 @@ function Window({ domainId, onCancel }: { domainId: string; onCancel: () => void
   const client = useQueryClient();
   const go = useNav((s) => s.go);
   const domain = useNames([domainId]).get(domainId) ?? "";
-  const read = useQuery(unitsQuery({ implements: "vms.server/1", domainId }));
+  const { kinds } = useSystem();
+  const read = useQuery(
+    unitsQuery(
+      kinds.has("platform.server") && ![...kinds.values()].some((k) => k.implements?.includes("vms.server/1"))
+        ? { kind: "platform.server", domainId }
+        : { implements: "vms.server/1", domainId },
+    ),
+  );
   const { step, marked, probed } = useServersDraft();
   const setStep = (next: typeof step) => editServersDraft({ step: next });
   const [failed, setFailed] = useState<ReadonlyMap<string, string>>(new Map());
