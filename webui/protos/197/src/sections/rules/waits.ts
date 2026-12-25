@@ -25,6 +25,9 @@ export function withEvents(s: RuleWaitEvent, [event = NO_EVENT, ...more]: readon
   delete next.moreEvents;
   return more.length ? { ...next, moreEvents: more } : next;
 }
+const WAITING: readonly unknown[] = ["wait", "waitEvent", "ask", "after"];
+/** Шаг ждёт: время, событие, ответ или конец прежнего шага */
+export const isWaiting = (s: RuleStep): boolean => "control" in s && WAITING.includes(s.control);
 /** Ждать без ограничения времени */
 export const isNoLimit = (s: RuleStep): boolean => "noLimit" in s && s.noLimit === true;
 /** Срока нет — ветки «не дождались» тоже нет: её шаги уходят */

@@ -84,6 +84,9 @@ async function without(page: Page, ...features: string[]) {
   });
 }
 
+/** Подсказка у «Годность действия»: только в правиле, где шаг ждёт */
+const VALID_AFTER_WAIT = "Если шаг ждёт, срок для следующих действий считают с конца ожидания.";
+
 test("F274: интервал в секундах — без выбора дней; лимит запусков поднимают тут же", async ({
   page,
   openApp,
@@ -211,6 +214,7 @@ test("F279: «Ждать событие» кончает любое из соб�
     steps: [{ control: "waitEvent", event: motion(first.uid), sec: 30, yes: [], no: [] }],
   });
   const step = stepOf(page, 1);
+  await expect(main(page).getByText(VALID_AFTER_WAIT)).toBeVisible();
   await step.getByLabel("Добавить событие").selectOption({ label: "Детектор: движение" });
   await expect(step.getByText("Шаг кончается на первом из этих событий.")).toBeVisible();
   await step.getByRole("button", { name: /^Выбрать камеру/ }).click();
@@ -251,6 +255,12 @@ test("DX2: звук — до времени или события, и ещё н�
   await openWith(page, stand.url, "Сирена до события", { steps: [play] });
   const step = stepOf(page, 1);
   const until = step.getByRole("combobox", { name: "Закончить", exact: true });
+  await expect(main(page).getByText(VALID_AFTER_WAIT)).toHaveCount(0);
+  // Звук находят и по слову «сирена»
+  await main(page).getByRole("combobox", { name: "Добавить действие", exact: true }).click();
+  await page.keyboard.type("сирен");
+  await expect(page.locator(".cbx-o").filter({ hasText: /^Воспроизвести звук на устройстве/ })).toBeVisible();
+  await page.keyboard.press("Escape");
   await until.selectOption({ label: "через заданное время или после события" });
   await step.getByRole("spinbutton", { name: /^Секунд/ }).fill("30");
   await step.getByLabel("Добавить событие конца").selectOption({ label: "Детектор: движение" });
