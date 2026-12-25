@@ -3,16 +3,8 @@ import { isRecord } from "../../../core/draft/draft";
 import { containsOf } from "../../../form/rules/contains";
 import { asFields, solve, type FieldSchema } from "../../../form/schema";
 import { eventOf, strayKind, systemKey } from "../catalog";
-import {
-  allSteps,
-  hasBranches,
-  isControl,
-  isNoLimit,
-  isUnitStep,
-  stepEvents,
-  type SystemStep,
-  type UnitStep,
-} from "../model";
+import { allSteps, hasBranches, isControl, isUnitStep, type SystemStep, type UnitStep } from "../model";
+import { isNoLimit, stepEvents } from "../waits";
 import { STEPS } from "../stepTable";
 import { isBlank, type Tools } from "./tools";
 

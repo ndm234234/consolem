@@ -8,7 +8,7 @@ import { Card, Segment } from "../parts";
 import { useReference } from "../queries";
 import { Row } from "../scheme/Row";
 import { DAYS } from "../schedule/days";
-import { useDays } from "../words";
+import { useDays } from "../useDays";
 import { DurationInput } from "./DurationInput";
 import "./waits.css";
 

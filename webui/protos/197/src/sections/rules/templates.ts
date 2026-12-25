@@ -7,7 +7,8 @@ import { useQuery } from "@tanstack/react-query";
 import { referenceQuery } from "../../core/kinds/queries";
 import { actionOptions, eventOf, eventOptions, kindsWith, newTrigger, recordWhile } from "./catalog";
 import { paramsFit } from "../../form/rules/fit";
-import { FROM_EVENT, NO_TARGET, allSteps, isControl, isUnitStep, stepEvents, type UnitStep } from "./model";
+import { FROM_EVENT, NO_TARGET, allSteps, isControl, isUnitStep, type UnitStep } from "./model";
+import { stepEvents } from "./waits";
 import { useLists } from "./queries";
 
 const IDS = [

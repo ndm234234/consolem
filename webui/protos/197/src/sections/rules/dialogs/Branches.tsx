@@ -1,7 +1,8 @@
 import { useId } from "react";
 import type { RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
-import { hasBranches, isControl, yesNo, type ControlStep } from "../model";
+import { hasBranches, isControl, type ControlStep } from "../model";
+import { yesNo } from "../waits";
 import type { RuleWords } from "../words";
 
 interface Fork {

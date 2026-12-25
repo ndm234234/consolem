@@ -1,7 +1,7 @@
 import type { RuleTrigger, RuleWaitEvent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { newTrigger } from "../catalog";
-import { NO_EVENT, stepEvents, WAIT_EVENTS_MAX, withEvents } from "../model";
+import { NO_EVENT, stepEvents, WAIT_EVENTS_MAX, withEvents } from "../waits";
 import { IconButton } from "../parts";
 import { useReference } from "../queries";
 import type { RuleWords } from "../words";

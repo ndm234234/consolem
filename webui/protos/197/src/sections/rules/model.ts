@@ -18,6 +18,7 @@ import type {
   RuleWaitEvent,
 } from "../../core/api/gen/contract.schemas";
 import { isDetRule } from "../../form/detectors/detRule";
+import { stepEvents, yesNo, type BranchStep } from "./waits";
 
 export { contentOf, emptyRule } from "../../core/ruleContent";
 
@@ -34,45 +35,14 @@ export type ControlStep =
   | RuleRunWork
   | RuleLoop
   | RuleLoopJump;
-type BranchStep = RuleWaitEvent | RuleAsk | RuleCheck | RuleAfter;
 
 export const isControl = (s: RuleStep): s is ControlStep => "control" in s;
 export const isUnitStep = (s: RuleStep): s is UnitStep => "type" in s && s.type === "unitAction";
 export const isSystemStep = (s: RuleStep): s is SystemStep => !isControl(s) && !isUnitStep(s);
 /** Ветки «да» и «нет». У «Дождаться конца предыдущего шага» они бывают не всегда */
 export const hasBranches = (s: RuleStep): s is BranchStep => isControl(s) && ("yes" in s || "no" in s);
-/** События, которых ждёт шаг: любое из них кончает ожидание */
-export const stepEvents = (s: RuleWaitEvent): RuleTrigger[] => [s.event, ...(s.moreEvents ?? [])];
-/** Сколько событий ждёт один шаг, вместе с первым */
-export const WAIT_EVENTS_MAX = 8;
-/** Событие ещё не выбрали */
-export const NO_EVENT: RuleTrigger = { source: "unit", event: "", target: null, match: {} };
-export function withEvents(s: RuleWaitEvent, [event = NO_EVENT, ...more]: readonly RuleTrigger[]): RuleWaitEvent {
-  const next = { ...s, event };
-  delete next.moreEvents;
-  return more.length ? { ...next, moreEvents: more } : next;
-}
-/** Ждать без ограничения времени */
-export const isNoLimit = (s: RuleStep): boolean => "noLimit" in s && s.noLimit === true;
-/** Срока нет — ветки «не дождались» тоже нет: её шаги уходят */
-export function withNoLimit<T extends RuleWaitEvent | RuleAfter>(s: T, on: boolean): T {
-  const next = { ...s };
-  delete next.noLimit;
-  return on ? { ...next, noLimit: true, ...(s.no?.length && { no: [] }) } : next;
-}
-
 /** Ветка шага: ответ, исход работы, тело цикла */
 export type BranchKey = "yes" | "no" | keyof RuleRunWorkOn | "steps" | "onExhausted";
-/** Ветки «да» и «нет». Срока нет — ветки «не дождались» тоже нет; шаги в ней показываем: их убирает человек */
-export function yesNo(s: BranchStep): ["yes" | "no", RuleStep[]][] {
-  const { yes = [], no = [] } = s;
-  return isNoLimit(s) && !no.length
-    ? [["yes", yes]]
-    : [
-        ["yes", yes],
-        ["no", no],
-      ];
-}
 /** Ветки шага по порядку, со вложенными шагами. */
 export function branchesOf(s: RuleStep): [key: BranchKey, steps: RuleStep[]][] {
   if (hasBranches(s)) return yesNo(s);
@@ -86,8 +56,6 @@ export const isScenario = (r: Pick<RuleContent, "start">) => r.start === "work";
 
 /** Вложенность веток, когда система её не назвала (reference.limits.ruleDepth) */
 export const DEPTH_MAX = 2;
-/** Предел ожидания шага: час. Дольше — «без ограничения» */
-export const WAIT_MAX = 3600;
 /** Действие над большим числом устройств — с предупреждением */
 export const WIDE = 20;
 export const NO_TARGET: RuleTarget = { include: [], exclude: [], gone: [], fromEvent: false };

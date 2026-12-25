@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { useWord } from "../../core/i18n/useWord";
+import { useDays } from "./useDays";
 import { listUnits } from "../../core/api/gen/contract";
 import type {
   RuleCondition,
@@ -31,15 +32,13 @@ import {
   hasBranches,
   isControl,
   isEmptyTarget,
-  isNoLimit,
   isScenario,
   isUnitStep,
   plain,
-  stepEvents,
   unitIds,
-  yesNo,
   type ControlStep,
 } from "./model";
+import { isNoLimit, stepEvents, yesNo } from "./waits";
 import { useLists, useReference, useRoles } from "./queries";
 import { useStepExtras } from "./stepExtras";
 import { useStepWords } from "./stepWords";
@@ -64,20 +63,6 @@ export function useNamed() {
     },
     [word],
   );
-}
-
-/** Дни недели словами: «каждый день», «пн–пт», «сб, вс». */
-export function useDays() {
-  const t = useT();
-  const word = useWord();
-  return (list: readonly number[]) => {
-    const sorted = [...list].sort((a, b) => a - b);
-    if (!sorted.length) return "—";
-    if (sorted.length === 7) return t("rules.sum.daily");
-    return sorted.join() === "1,2,3,4,5"
-      ? t("rules.sum.workdays")
-      : sorted.map((d) => word(`rules.dow.${d}`, "")).join(", ");
-  };
 }
 
 /** Ошибка правила словами. */

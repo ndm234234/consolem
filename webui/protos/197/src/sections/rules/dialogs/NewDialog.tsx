@@ -14,6 +14,7 @@ import { useSystem } from "../../../core/kinds/SystemProvider";
 import type { RuleSeed } from "../../../core/nav/newRule";
 import { seedOf, type NewStart } from "../../../core/nav/rulesPage";
 import { emptyRule, isUnitStep } from "../model";
+import { useReference } from "../queries";
 import { Preview } from "../scheme/Preview";
 import {
   COPIES,
@@ -112,6 +113,7 @@ function useSeedNotes(
 /** «Новое правило»: как запускается, потом — с нуля или по шаблону. Закрытое окно помнит выбранное. */
 function NewDialog({ onCancel }: { onCancel: () => void }) {
   const t = useT();
+  const repeats = useReference()?.ruleFeatures?.includes("every") ?? false;
   const { ruleField } = useSystem();
   const { open } = usePage();
   const { starts, now, started } = useNewRule();
@@ -261,7 +263,7 @@ function NewDialog({ onCancel }: { onCancel: () => void }) {
                   name="start"
                   on={s === start}
                   title={t(`rules.start.${s}`)}
-                  sub={t(`rules.start.${s}.sub`)}
+                  sub={t(s === "schedule" && repeats ? "rules.start.schedule.every" : `rules.start.${s}.sub`)}
                   onPick={() => editNewRule({ start: s, template: "", q: "" })}
                 />
               ))}

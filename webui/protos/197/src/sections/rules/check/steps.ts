@@ -7,16 +7,14 @@ import {
   DEPTH_MAX,
   isControl,
   isEmptyTarget,
-  isNoLimit,
   isScenario,
   isUnitStep,
   sourceFits,
-  stepEvents,
-  WAIT_MAX,
   type ControlStep,
   type SystemStep,
   type UnitStep,
 } from "../model";
+import { isNoLimit, stepEvents, WAIT_MAX } from "../waits";
 import { declaredFields, limitError, limitValues } from "../limits";
 import { endsOnEvent, isUntil, STEPS, unitFields } from "../stepTable";
 import { isJump, isLoop } from "../work/flow";

@@ -2,16 +2,8 @@ import type { ReactNode } from "react";
 import type { RuleAfter, RuleRunWork, RuleStep, RuleWaitEvent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { Button } from "../../../ui/Button";
-import {
-  allSteps,
-  DEPTH_MAX,
-  depthOfStep,
-  isNoLimit,
-  nestedCount,
-  WAIT_MAX,
-  withNoLimit,
-  type ControlStep,
-} from "../model";
+import { allSteps, DEPTH_MAX, depthOfStep, nestedCount, type ControlStep } from "../model";
+import { isNoLimit, WAIT_MAX, withNoLimit } from "../waits";
 import { useReference } from "../queries";
 import { CallFields } from "../work/CallFields";
 import { useTasks } from "../work/tasks";

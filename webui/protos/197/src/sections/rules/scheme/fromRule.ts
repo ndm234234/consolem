@@ -4,16 +4,8 @@ import type { IconName } from "../../../ui/Icon";
 import { systemKey } from "../catalog";
 import { bare } from "../changes";
 import type { ItemProblems } from "../check/problem";
-import {
-  allSteps,
-  branchesOf,
-  isControl,
-  isScenario,
-  isSystemStep,
-  isUnitStep,
-  stepEvents,
-  type ControlStep,
-} from "../model";
+import { allSteps, branchesOf, isControl, isScenario, isSystemStep, isUnitStep, type ControlStep } from "../model";
+import { stepEvents } from "../waits";
 import { textOf } from "../rebase";
 import { isEndless, isJump, isLoop, isNotChosen, isTask, OUTCOMES } from "../work/flow";
 import type { RuleWords } from "../words";

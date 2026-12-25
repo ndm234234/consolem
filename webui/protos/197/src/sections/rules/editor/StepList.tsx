@@ -1,7 +1,8 @@
 import { Fragment } from "react";
 import type { RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
-import { hasBranches, isControl, nestedCount, yesNo } from "../model";
+import { hasBranches, isControl, nestedCount } from "../model";
+import { yesNo } from "../waits";
 import { IconButton } from "../parts";
 import { Row } from "../scheme/Row";
 import type { StepContext } from "./context";
