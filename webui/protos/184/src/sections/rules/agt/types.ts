@@ -121,6 +121,8 @@ export interface AgtCliSession {
   state: CliSessionState;
   auto?: boolean;
   human?: boolean;
+  pty?: boolean;
+  live?: boolean;
   work_uid?: string;
   why?: string;
   can_resume?: boolean;

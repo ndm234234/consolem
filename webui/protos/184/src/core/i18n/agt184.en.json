@@ -780,5 +780,7 @@
   "agt.work.tokensPending": "after turn",
   "agt.work.tokensPendingHint": "Token usage is reported when the current model turn completes",
   "agt.work.liveEventsCount": "{n} events",
-  "agt.run.inProgressSteps": "Scenario is running. Current steps:"
+  "agt.run.inProgressSteps": "Scenario is running. Current steps:",
+  "agt.cli.waitingOutput": "Running… waiting for initial model events",
+  "agt.cli.runningProgress": "Running… feed updates automatically"
 }

@@ -780,5 +780,7 @@
   "agt.work.tokensPending": "после хода",
   "agt.work.tokensPendingHint": "Токены поступят после завершения текущего хода модели",
   "agt.work.liveEventsCount": "{n} действ.",
-  "agt.run.inProgressSteps": "Сценарий выполняется. Шаги запуска:"
+  "agt.run.inProgressSteps": "Сценарий выполняется. Шаги запуска:",
+  "agt.cli.waitingOutput": "Выполняется… ожидание первых событий модели",
+  "agt.cli.runningProgress": "Выполняется… лента обновляется автоматически"
 }

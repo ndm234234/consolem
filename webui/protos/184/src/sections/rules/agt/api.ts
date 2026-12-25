@@ -533,6 +533,8 @@ function normalizeCliSession(raw: unknown): AgtCliSession | null {
     can_resume: canResume,
     ...(resumedFrom ? { resumed_from: resumedFrom } : {}),
     usage,
+    ...(raw["pty"] === true ? { pty: true } : {}),
+    ...(raw["live"] === true ? { live: true } : {}),
     ...(raw["stream_cursor"] !== undefined ? { stream_cursor: asNum(raw["stream_cursor"]) } : {}),
     feed,
   };

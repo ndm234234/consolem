@@ -79,7 +79,8 @@ export function CliSessionView({
   const hasFeedForHook = (session?.feed.length ?? 0) > 0;
   const isResumingPty = sessionId !== null && resumedPtySessionId === sessionId;
   const isActiveState = sessionState === "running" || sessionState === "waking" || sessionState === "interrupting";
-  const showTerminal = ptyLiveForHook || isActiveState || isResumingPty || !hasFeedForHook;
+  const isPtySession = session?.pty === true || session?.live === true;
+  const showTerminal = ptyLiveForHook || isResumingPty || (isPtySession && (isActiveState || !hasFeedForHook));
 
   useEffect(() => {
     if (!sessionId || !showTerminal) return;
@@ -260,7 +261,6 @@ export function CliSessionView({
   const isRunning = session.state === "running" || session.state === "interrupting" || ptyLive;
   const [inTok, outTok, cacheTok] = session.usage;
   const tone = cliStateTone(ptyLive ? "running" : session.state);
-  const hasFeed = hasFeedForHook;
   const pendingAsks = session.feed.filter(
     (item): item is Extract<CliFeedItem, { t: "ask" }> => item.t === "ask" && !item.answer,
   );
@@ -390,7 +390,7 @@ export function CliSessionView({
             </div>
           )}
 
-          {showTerminal || !hasFeed ? (
+          {showTerminal ? (
             <>
               <CliTerminal
                 terminalRef={termRef}
@@ -419,6 +419,11 @@ export function CliSessionView({
             </>
           ) : (
             <div className="agt-feed" data-testid="agt-cli-feed">
+              {session.feed.length === 0 && isRunning && (
+                <p className="sub" aria-busy="true">
+                  {t("agt.cli.waitingOutput")}
+                </p>
+              )}
               {session.feed.map((item, idx) => (
                 <FeedEntry
                   key={item.id || `${session.id}-${idx}`}
@@ -427,6 +432,11 @@ export function CliSessionView({
                   onApproval={(qid, allow) => void onApproval(session.id, qid, allow)}
                 />
               ))}
+              {session.feed.length > 0 && isRunning && (
+                <p className="sub" aria-busy="true">
+                  {t("agt.cli.runningProgress")}
+                </p>
+              )}
             </div>
           )}
 
