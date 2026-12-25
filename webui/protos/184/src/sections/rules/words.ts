@@ -100,16 +100,18 @@ interface UnitsRead {
   missing: ReadonlySet<string>;
   /** Часть источников не ответила (unavailable): объект не пришёл, но это не значит, что его удалили */
   partial: boolean;
+  /** Прочитано по этим id: пока читается новый набор, на экране прежний */
+  ready: boolean;
 }
 /** Объекты по id и те, которых на сервере нет. */
 export function useUnitsRead(ids: readonly string[]): UnitsRead {
   const { limits } = useSystem();
-  const { data } = useQuery({
+  const { data, isLoading, isPlaceholderData } = useQuery({
     queryKey: ["names", "rules", ids],
     enabled: ids.length > 0,
     staleTime: 60_000,
     placeholderData: (was) => was,
-    queryFn: async (): Promise<UnitsRead> => {
+    queryFn: async (): Promise<Omit<UnitsRead, "ready">> => {
       const found = new Map<string, UnitBrief>();
       let partial = false;
       const read = async (want: readonly string[]) => {
@@ -137,9 +139,9 @@ export function useUnitsRead(ids: readonly string[]): UnitsRead {
       return { found, missing: new Set(ids.filter((id) => !found.has(id))), partial };
     },
   });
-  return data ?? NO_UNITS;
+  return { ...(data ?? NO_UNITS), ready: !isLoading && !isPlaceholderData };
 }
-const NO_UNITS: UnitsRead = { found: new Map(), missing: new Set(), partial: false };
+const NO_UNITS: Omit<UnitsRead, "ready"> = { found: new Map(), missing: new Set(), partial: false };
 
 /** Правило словами: события, условия, действия. */
 export function useRuleWords(
@@ -155,7 +157,7 @@ export function useRuleWords(
   const { rules, schedules } = useLists();
   const reference = useReference();
   const roles = useRoles();
-  const { found: units, missing, partial } = useUnitsRead(unitIds(contents));
+  const { found: units, missing, partial, ready } = useUnitsRead(unitIds(contents));
   const events = useMemo(() => eventOptions(kinds), [kinds]);
   const actions = useMemo(() => actionOptions(kinds), [kinds]);
   const all = useMemo(() => [...kinds.values()].filter((k) => k.events?.length).map((k) => k.kind), [kinds]);
@@ -377,6 +379,8 @@ export function useRuleWords(
 
   return {
     ...targets,
+    /** Объекты и области правил прочитаны (или не прочитались) */
+    ready: ready && targets.ready,
     units,
     missing,
     /** Объект удалён: сервер ответил целиком, а объекта в ответе нет */
