@@ -282,7 +282,8 @@ test("снова поставленная галочка папки не бер�
   const count = async () => Number(/Отмечено (\d+)/.exec((await marked.textContent()) ?? "")?.[1]);
   // Вторая отмеченная папка держит выборку, когда у первой галочку сняли
   await row(page, "Складской комплекс").getByRole("checkbox").click();
-  await expect(marked).toBeVisible();
+  // Пока консоль читает папку, числа ещё нет
+  await expect.poll(count).toBeGreaterThan(0);
   const other = await count();
   await box.click();
   await expect.poll(count).toBeGreaterThan(other);
