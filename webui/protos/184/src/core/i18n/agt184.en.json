@@ -784,5 +784,19 @@
   "agt.cli.waitingOutput": "Running… waiting for initial model events",
   "agt.cli.runningProgress": "Running… feed updates automatically",
   "agt.cli.awaitingDecision": "awaiting decision",
-  "agt.cli.noTerminalOutput": "(no terminal output)"
+  "agt.cli.noTerminalOutput": "(no terminal output)",
+  "anew.reject.taken": "The name “{name}” is already taken. Choose another storage name.",
+  "anew.reject.reserved": "The name “{name}” is reserved. Choose another storage name.",
+  "anew.reject.name": "Invalid storage name “{name}”. Use a short name without “/”. Names “.” and “..” are reserved.",
+  "anew.reject.positive": "{field} — {value}. Enter a whole number greater than zero.",
+  "anew.reject.server": "The selected server is unavailable. Select an available server.",
+  "anew.reject.firstDisk": "New storage requires exactly one volume on a local disk.",
+  "anew.reject.location": "Invalid volume path. Choose a local folder and specify a file name for a file volume.",
+  "anew.reject.encrypted": "Encryption is on. This storage type does not support encryption.",
+  "anew.reject.provider": "A cloud provider is selected. Local storage does not use a provider.",
+  "anew.reject.storage": "Select object or block storage.",
+  "anew.reject.mode": "Select a folder, file or partition for the volume.",
+  "anew.retention.positive": "Enter at least one day. This storage type requires a retention period.",
+  "anew.reject.unlimited": "Retention, days — 0. This storage does not support unlimited retention. Enter at least one day.",
+  "anew.reject.url": "The folder or file is a URL. Enter a local disk path."
 }
