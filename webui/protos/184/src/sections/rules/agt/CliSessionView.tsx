@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MarkdownText } from "../../../assistant/MarkdownText";
 import { ApiError } from "../../../core/api/problem";
 import { useT } from "../../../core/i18n/I18n";
@@ -7,6 +7,7 @@ import { Button } from "../../../ui/Button";
 import { Card } from "../parts";
 import { decodeUtf8Base64, fetchCliPty, sendCliPtyInput } from "./api";
 import { CliTerminal, type CliTerminalHandle } from "./CliTerminal";
+import { feedToOrcaAnsi } from "./feedToAnsi";
 import { cliStateKey, cliStateTone, formatTokens } from "./format";
 import { buildApiWsUrl, parsePtyWsMessage } from "./ptyWs";
 import type { AgtCliSession, AgtWork, CliFeedItem } from "./types";
@@ -67,6 +68,7 @@ export function CliSessionView({
   const [resumeErrState, setResumeErrState] = useState<{ id: string; text: string } | null>(null);
   const [ptyState, setPtyState] = useState<PtyStatusState | null>(null);
   const [ptyPollNonce, setPtyPollNonce] = useState(0);
+  const [viewMode, setViewMode] = useState<"terminal" | "feed">("terminal");
   const termRef = useRef<CliTerminalHandle | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const termDimsRef = useRef<{ cols: number; rows: number }>({ cols: 100, rows: 28 });
@@ -81,6 +83,15 @@ export function CliSessionView({
   const isActiveState = sessionState === "running" || sessionState === "waking" || sessionState === "interrupting";
   const isPtySession = session?.pty === true || session?.live === true;
   const showTerminal = ptyLiveForHook || isResumingPty || (isPtySession && (isActiveState || !hasFeedForHook));
+  const orcaAnsi = useMemo(() => {
+    if (!session || showTerminal) return "";
+    return feedToOrcaAnsi(session, isActiveState, {
+      awaitingDecision: t("agt.cli.awaitingDecision"),
+      waitingOutput: t("agt.cli.waitingOutput"),
+      runningProgress: t("agt.cli.runningProgress"),
+      noOutput: t("agt.cli.noTerminalOutput"),
+    });
+  }, [session, showTerminal, isActiveState, t]);
 
   useEffect(() => {
     if (!sessionId || !showTerminal) return;
@@ -418,26 +429,62 @@ export function CliSessionView({
               )}
             </>
           ) : (
-            <div className="agt-feed" data-testid="agt-cli-feed">
-              {session.feed.length === 0 && isRunning && (
-                <p className="sub" aria-busy="true">
-                  {t("agt.cli.waitingOutput")}
-                </p>
+            <>
+              <div className="agt-row">
+                <Button small primary={viewMode === "terminal"} onClick={() => setViewMode("terminal")}>
+                  {t("agt.cli.viewTerminal")}
+                </Button>
+                <Button small primary={viewMode === "feed"} onClick={() => setViewMode("feed")}>
+                  {t("agt.cli.viewFeed")}
+                </Button>
+              </div>
+              {viewMode === "terminal" ? (
+                <>
+                  <CliTerminal
+                    sessionKey={`ansi:${session.id}`}
+                    data={orcaAnsi}
+                    rawPty
+                    readOnly
+                    live={isRunning}
+                    height={520}
+                    title={session.source_label || session.engine}
+                  />
+                  {pendingAsks.length > 0 && (
+                    <div className="agt-feed">
+                      {pendingAsks.map((item) => (
+                        <FeedEntry
+                          key={item.id}
+                          item={item}
+                          session={session}
+                          onApproval={(qid, allow) => void onApproval(session.id, qid, allow)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="agt-feed" data-testid="agt-cli-feed">
+                  {session.feed.length === 0 && isRunning && (
+                    <p className="sub" aria-busy="true">
+                      {t("agt.cli.waitingOutput")}
+                    </p>
+                  )}
+                  {session.feed.map((item, idx) => (
+                    <FeedEntry
+                      key={item.id || `${session.id}-${idx}`}
+                      item={item}
+                      session={session}
+                      onApproval={(qid, allow) => void onApproval(session.id, qid, allow)}
+                    />
+                  ))}
+                  {session.feed.length > 0 && isRunning && (
+                    <p className="sub" aria-busy="true">
+                      {t("agt.cli.runningProgress")}
+                    </p>
+                  )}
+                </div>
               )}
-              {session.feed.map((item, idx) => (
-                <FeedEntry
-                  key={item.id || `${session.id}-${idx}`}
-                  item={item}
-                  session={session}
-                  onApproval={(qid, allow) => void onApproval(session.id, qid, allow)}
-                />
-              ))}
-              {session.feed.length > 0 && isRunning && (
-                <p className="sub" aria-busy="true">
-                  {t("agt.cli.runningProgress")}
-                </p>
-              )}
-            </div>
+            </>
           )}
 
           {resumeErr && (

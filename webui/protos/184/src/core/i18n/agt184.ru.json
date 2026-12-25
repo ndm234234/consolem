@@ -782,5 +782,7 @@
   "agt.work.liveEventsCount": "{n} действ.",
   "agt.run.inProgressSteps": "Сценарий выполняется. Шаги запуска:",
   "agt.cli.waitingOutput": "Выполняется… ожидание первых событий модели",
-  "agt.cli.runningProgress": "Выполняется… лента обновляется автоматически"
+  "agt.cli.runningProgress": "Выполняется… лента обновляется автоматически",
+  "agt.cli.awaitingDecision": "ожидает решения",
+  "agt.cli.noTerminalOutput": "(нет записей терминала)"
 }
