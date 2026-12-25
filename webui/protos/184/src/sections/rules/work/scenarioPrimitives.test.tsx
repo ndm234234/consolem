@@ -829,71 +829,79 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
     expect(html).toContain('<option value="ai_model" selected="">Модель ИИ</option>');
   });
 
-  test("CallFields показывает «Нет прогресса через» только при описанном исходе stagnation и очищает timeoutSec при снятии ветки", () => {
+  test("таймаут stagnation задаётся инлайново на ветвлении «Нет прогресса [N] мин», а не в CallFields", () => {
     const taskWithDefault: Task = {
       ...makeTask("diag", "Диагностика и фикс бага", [["prompt", { type: "string", title: "Запрос" }]]),
       outcomes: ["ok", "rejected", "stagnation", "failed"],
-      timeoutSec: 900,
+      timeoutSec: 1800,
     };
 
-    // 1. Шаг БЕЗ ветки stagnation — поля «Нет прогресса через» / «Ждать не дольше» НЕТ, скрытый timeoutSec не считается
-    const htmlNoStagnation = renderWithProviders(
+    // 1. CallFields больше никогда не рисует поле таймаута в параметрах (даже при наличии ветки stagnation)
+    const htmlParams = renderWithProviders(
       <CallFields
-        step={taskStep("diag", { timeoutSec: 300 })}
+        step={taskStep("diag", { timeoutSec: 1800, on: { stagnation: [] } })}
         task={taskWithDefault}
         defaultOpen
         onChange={() => undefined}
       />,
     );
-    expect(htmlNoStagnation).toContain("Параметры (1)");
-    expect(htmlNoStagnation).not.toContain("Нет прогресса через");
-    expect(htmlNoStagnation).not.toContain("Ждать не дольше");
+    expect(htmlParams).toContain("Параметры (1)");
+    expect(htmlParams).not.toContain("Нет прогресса через");
+    expect(htmlParams).not.toContain("Ждать не дольше");
 
-    // 2. Шаг С веткой stagnation и заданием с timeoutSec: 900 — поле есть с плейсхолдером «По умолчанию из задания (15 мин)»
-    const htmlWithStagnation = renderWithProviders(
-      <CallFields
-        step={taskStep("diag", { on: { stagnation: [] } })}
-        task={taskWithDefault}
-        defaultOpen
+    // 2. В FlowList при настроенной ветке stagnation на бейдже ветвления появляется инлайновое поле «[30] мин»
+    const tasksMap = new Map<string, Task>([["diag", taskWithDefault]]);
+    const words = {
+      units: new Map(),
+      step: () => "",
+      actionHead: () => "",
+      suits: () => false,
+    } as unknown as RuleWords;
+    const stepsWithStag: RuleStep[] = [taskStep("diag", { timeoutSec: 1800, on: { stagnation: [] } })];
+    const htmlBranch = renderWithProviders(
+      <FlowList
+        selfId={null}
+        content={{ ...emptyRule("work", "Bug"), steps: stepsWithStag }}
+        words={words}
+        checks={[]}
+        example={(x) => x}
+        steps={stepsWithStag}
+        tasks={tasksMap}
+        aiAccounts={[]}
         onChange={() => undefined}
       />,
     );
-    expect(htmlWithStagnation).toContain("Параметры (2)");
-    expect(htmlWithStagnation).toContain("Нет прогресса через");
-    expect(htmlWithStagnation).toContain("По умолчанию из задания (15 мин)");
+    expect(htmlBranch).toContain('aria-label="Нет прогресса через"');
+    expect(htmlBranch).toContain('value="30"');
+    expect(htmlBranch).toContain('placeholder="30"');
+    expect(htmlBranch).toContain(" мин</span>");
 
-    // 3. Шаг С веткой stagnation и заданием без timeoutSec (null) — плейсхолдер «Без ограничения (∞)»
-    const htmlInfinite = renderWithProviders(
-      <CallFields
-        step={taskStep("diag", { on: { stagnation: [] } })}
-        task={{ ...taskWithDefault, timeoutSec: null }}
-        defaultOpen
+    // 3. Без настроенного переопределения, но с заданием без дефолта — плейсхолдер «∞»
+    const tasksNoDefault = new Map<string, Task>([["diag", { ...taskWithDefault, timeoutSec: null }]]);
+    const stepsInf: RuleStep[] = [taskStep("diag", { on: { stagnation: [] } })];
+    const htmlInf = renderWithProviders(
+      <FlowList
+        selfId={null}
+        content={{ ...emptyRule("work", "Bug"), steps: stepsInf }}
+        words={words}
+        checks={[]}
+        example={(x) => x}
+        steps={stepsInf}
+        tasks={tasksNoDefault}
+        aiAccounts={[]}
         onChange={() => undefined}
       />,
     );
-    expect(htmlInfinite).toContain("Нет прогресса через");
-    expect(htmlInfinite).toContain("Без ограничения (∞)");
+    expect(htmlInf).toContain('aria-label="Нет прогресса через"');
+    expect(htmlInf).toContain('placeholder="∞"');
 
-    // 4. В обычном правиле (alone) поле «Нет прогресса через» не показывается
-    const htmlAlone = renderWithProviders(
-      <CallFields
-        alone
-        step={taskStep("diag", { on: { stagnation: [] } })}
-        task={taskWithDefault}
-        defaultOpen
-        onChange={() => undefined}
-      />,
-    );
-    expect(htmlAlone).toContain("Параметры (1)");
-    expect(htmlAlone).not.toContain("Нет прогресса через");
-
-    // 5. Удаление ветки stagnation очищает step.timeoutSec, а удаление другой ветки его сохраняет
+    // 4. Удаление ветки stagnation очищает step.timeoutSec, а удаление другой ветки его сохраняет
     const stepWithBoth = taskStep("diag", {
-      timeoutSec: 420,
+      timeoutSec: 1800,
       on: { stagnation: [], rejected: [{ control: "break" }] },
     });
     const afterDropRejected = withOutcome(stepWithBoth, "rejected", undefined);
-    expect(afterDropRejected.timeoutSec).toBe(420);
+    expect(afterDropRejected.timeoutSec).toBe(1800);
     expect(afterDropRejected.on).toEqual({ stagnation: [] });
 
     const afterDropStagnation = withOutcome(stepWithBoth, "stagnation", undefined);

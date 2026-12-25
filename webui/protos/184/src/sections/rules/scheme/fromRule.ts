@@ -1,3 +1,4 @@
+import { minutes } from "../../../form/work/launch";
 import type { ObjectMode, Rule, RuleContent, RuleRunWork, RuleStep } from "../../../core/api/gen/contract.schemas";
 import type { useT } from "../../../core/i18n/I18n";
 import type { IconName } from "../../../ui/Icon";
@@ -365,7 +366,19 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
           : [isTask(s) ? taskName(s) : words.step(s), target].filter(Boolean).join(" · "),
       exits: [
         ...branches.map(([key, list]) => {
-          const label = words.branchName(s, key);
+          const baseLabel = words.branchName(s, key);
+          const taskUnit = isTask(s) ? words.units.get(s.kind) : undefined;
+          const taskUnitTimeout = taskUnit?.properties?.["timeoutSec"];
+          const stagSec =
+            key === "stagnation" && isTask(s)
+              ? typeof s.timeoutSec === "number" && s.timeoutSec > 0
+                ? s.timeoutSec
+                : typeof taskUnitTimeout === "number" && taskUnitTimeout > 0
+                  ? taskUnitTimeout
+                  : null
+              : null;
+          const label =
+            stagSec !== null ? t("agt.work.schemeStagnationMin", { label: baseLabel, n: minutes(stagSec) }) : baseLabel;
           return {
             label: key === silent ? t("rules.flow.orSilent", { label }) : label,
             ...exitOf(list, `${path}.${key}.`),

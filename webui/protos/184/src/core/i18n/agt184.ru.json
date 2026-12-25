@@ -773,5 +773,7 @@
   "agt.work.maxReturnsLabel": "Число возвратов",
   "agt.work.maxReturnsBranchN": "Пункт {n}: больше {count} возвратов",
   "agt.work.schemeMaxReturns": "Больше {n} возвратов",
-  "agt.work.returnLimitLetter": "п"
+  "agt.work.returnLimitLetter": "п",
+  "agt.work.minShort": "мин",
+  "agt.work.schemeStagnationMin": "{label} ({n} мин)"
 }

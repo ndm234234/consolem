@@ -1428,7 +1428,7 @@ html[data-theme] .agt-ptab input.agt-ptab-input[type="text"]:focus,
 }
 
 .agt-return-limit-badge input[type="number"] {
-  width: 3.2em;
+  width: 3.8em;
   min-width: 3.2em;
   height: 20px;
   min-height: 0;

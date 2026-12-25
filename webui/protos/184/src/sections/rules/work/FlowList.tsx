@@ -4,6 +4,7 @@ import type { RuleRunWork, RuleStep } from "../../../core/api/gen/contract.schem
 import { useT } from "../../../core/i18n/I18n";
 import { Confirm } from "../../../ui/Confirm";
 import { useSystem } from "../../../core/kinds/SystemProvider";
+import { minutes, WAIT_MAX_SEC } from "../../../form/work/launch";
 import { Icon } from "../../../ui/Icon";
 import { formatAiModelLabel, useAiAccounts } from "../agt/api";
 import type { AiAccount } from "../agt/types";
@@ -645,22 +646,63 @@ type OutcomesProps = Context & { step: RuleRunWork; num: string; onChange: (step
 /** Строка на исход: что делать. */
 function Outcomes({ step, num, onChange, ...ctx }: OutcomesProps) {
   const t = useT();
-  const declared = ctx.tasks?.get(step.kind)?.outcomes ?? OUTCOMES;
+  const taskDef = ctx.tasks?.get(step.kind);
+  const declared = taskDef?.outcomes ?? OUTCOMES;
+  const taskTimeoutSec = taskDef?.timeoutSec ?? null;
   // Исход, которого у задания больше нет, виден, пока его ветку не убрали
   return (
     <div className="wk-outs">
-      {OUTCOMES.filter((o) => declared.includes(o) || step.on?.[o]).map((o) => (
-        <Exit
-          key={o}
-          {...ctx}
-          badge={<span className={`wk-badge ${o}`}>{t(`rules.outcome.${o}`)}</span>}
-          label={t("rules.work.outcomeN", { n: num, outcome: t(`rules.outcome.${o}`) })}
-          absent={!declared.includes(o) ? "gone" : o === "ok" ? "go" : "fail"}
-          steps={step.on?.[o]}
-          prefix={`${num}${t(`rules.branch.letter.${o}`)}.`}
-          onChange={(list) => onChange(withOutcome(step, o, list))}
-        />
-      ))}
+      {OUTCOMES.filter((o) => declared.includes(o) || step.on?.[o]).map((o) => {
+        const isStagnationActive = o === "stagnation" && step.on?.stagnation !== undefined;
+        const badge = isStagnationActive ? (
+          <span className="wk-badge stagnation agt-return-limit-badge">
+            {t("rules.outcome.stagnation")}{" "}
+            <input
+              type="number"
+              min={1}
+              max={Math.floor(WAIT_MAX_SEC / 60)}
+              step={1}
+              aria-label={t("agt.work.stagnationTimeoutStep")}
+              title={
+                taskTimeoutSec !== null && taskTimeoutSec > 0
+                  ? t("agt.work.stagnationFromTask", { n: minutes(taskTimeoutSec) })
+                  : t("agt.work.timeoutInfinite")
+              }
+              value={typeof step.timeoutSec === "number" && step.timeoutSec > 0 ? String(minutes(step.timeoutSec)) : ""}
+              placeholder={taskTimeoutSec !== null && taskTimeoutSec > 0 ? String(minutes(taskTimeoutSec)) : "∞"}
+              onChange={(e) => {
+                const raw = e.target.value.trim();
+                const rest: RuleRunWork = { ...step };
+                delete rest.timeoutSec;
+                if (!raw) {
+                  onChange(rest);
+                  return;
+                }
+                const n = Number(raw);
+                if (Number.isFinite(n) && n > 0) {
+                  const sec = Math.min(WAIT_MAX_SEC, Math.max(1, Math.round(n * 60)));
+                  onChange({ ...rest, timeoutSec: sec });
+                }
+              }}
+            />{" "}
+            {t("agt.work.minShort")}
+          </span>
+        ) : (
+          <span className={`wk-badge ${o}`}>{t(`rules.outcome.${o}`)}</span>
+        );
+        return (
+          <Exit
+            key={o}
+            {...ctx}
+            badge={badge}
+            label={t("rules.work.outcomeN", { n: num, outcome: t(`rules.outcome.${o}`) })}
+            absent={!declared.includes(o) ? "gone" : o === "ok" ? "go" : "fail"}
+            steps={step.on?.[o]}
+            prefix={`${num}${t(`rules.branch.letter.${o}`)}.`}
+            onChange={(list) => onChange(withOutcome(step, o, list))}
+          />
+        );
+      })}
     </div>
   );
 }

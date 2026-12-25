@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { RuleRunWork } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import type { FieldSchema } from "../../../form/schema";
-import { minutes } from "../../../form/work/launch";
-import { MinutesField } from "../../../form/work/MinutesField";
 import { without } from "../model";
 import { externalLinkTarget } from "./flow";
 import {
@@ -40,15 +38,15 @@ function isInheritedOnResume(name: string, schema: FieldSchema): boolean {
 }
 
 /** С чем запустить задание: ссылка в строке, поля под ней. Строка остаётся короткой. */
-export function CallFields({ step, task, alone = false, eventHint, defaultOpen, onChange }: Props) {
+export function CallFields({ step, task, eventHint, defaultOpen, onChange }: Props) {
   const t = useT();
   const { params = {} } = step;
-  const isLinkedSession = Boolean(externalLinkTarget(step));
-  const visibleFields = isLinkedSession
+  const isResumed = Boolean(externalLinkTarget(step));
+  const visibleFields = isResumed
     ? task.fields.filter(([name, schema]) => !isInheritedOnResume(name, schema))
     : task.fields;
   const visibleNames = new Set(visibleFields.map(([name]) => name));
-  const effectiveTask: Task = isLinkedSession
+  const effectiveTask: Task = isResumed
     ? {
         ...task,
         fields: visibleFields,
@@ -62,21 +60,9 @@ export function CallFields({ step, task, alone = false, eventHint, defaultOpen, 
   const shown =
     open ??
     (stale.length > 0 || lackOf(effectiveTask, params).length > 0 || wrongOf(effectiveTask, params) !== undefined);
-  const hasTimeoutParam = visibleFields.some(([name]) => name === "timeout_sec");
-  const hasStagnationBranch = !alone && step.on?.stagnation !== undefined;
-  const showStagnationTimeout = hasStagnationBranch && !hasTimeoutParam;
-  const prevShowStagnationRef = useRef(showStagnationTimeout);
-  useEffect(() => {
-    if (!prevShowStagnationRef.current && showStagnationTimeout) {
-      setOpen(true);
-    }
-    prevShowStagnationRef.current = showStagnationTimeout;
-  }, [showStagnationTimeout]);
-  const extraCount = showStagnationTimeout ? 1 : 0;
-  const compactCount = visibleFields.filter(([name, schema]) => !isWideParam(name, schema)).length + extraCount;
-  const visibleParamCount = Object.keys(params).filter((name) => !isLinkedSession || visibleNames.has(name)).length;
-  const n = visibleParamCount + (showStagnationTimeout && step.timeoutSec ? 1 : 0);
-  const total = visibleFields.length + extraCount;
+  const compactCount = visibleFields.filter(([name, schema]) => !isWideParam(name, schema)).length;
+  const n = Object.keys(params).filter((name) => !isResumed || visibleNames.has(name)).length;
+  const total = visibleFields.length;
   const label =
     n > 0
       ? t("agt.work.paramsCount", { n, total })
@@ -110,30 +96,7 @@ export function CallFields({ step, task, alone = false, eventHint, defaultOpen, 
             </p>
           ))}
           <div className="g agt-call-grid" data-compact={compactCount}>
-            <ParamFields
-              task={effectiveTask}
-              params={params}
-              onChange={set}
-              afterCompact={
-                showStagnationTimeout && (
-                  <MinutesField
-                    label={t("agt.work.stagnationTimeoutStep")}
-                    value={step.timeoutSec ?? null}
-                    // Пусто — срок по умолчанию из задания (или ∞, если в задании не задан)
-                    placeholder={
-                      task.timeoutSec !== null && task.timeoutSec > 0
-                        ? t("agt.work.stagnationFromTask", { n: minutes(task.timeoutSec) })
-                        : t("agt.work.timeoutInfinite")
-                    }
-                    onChange={(timeoutSec) => {
-                      const { timeoutSec: was, ...rest } = step;
-                      if (timeoutSec !== null) change({ ...rest, timeoutSec });
-                      else if (was !== undefined) change(rest);
-                    }}
-                  />
-                )
-              }
-            />
+            <ParamFields task={effectiveTask} params={params} onChange={set} />
           </div>
         </div>
       )}

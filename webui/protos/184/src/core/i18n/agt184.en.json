@@ -773,5 +773,7 @@
   "agt.work.maxReturnsLabel": "Max returns",
   "agt.work.maxReturnsBranchN": "Step {n}: over {count} returns",
   "agt.work.schemeMaxReturns": "Over {n} returns",
-  "agt.work.returnLimitLetter": "m"
+  "agt.work.returnLimitLetter": "m",
+  "agt.work.minShort": "min",
+  "agt.work.schemeStagnationMin": "{label} ({n} min)"
 }
