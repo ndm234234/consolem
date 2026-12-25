@@ -69,6 +69,7 @@ export function CliSessionView({
   const [ptyState, setPtyState] = useState<PtyStatusState | null>(null);
   const [ptyPollNonce, setPtyPollNonce] = useState(0);
   const [viewMode, setViewMode] = useState<"terminal" | "feed">("terminal");
+  const [feedExpanded, setFeedExpanded] = useState(false);
   const termRef = useRef<CliTerminalHandle | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const termDimsRef = useRef<{ cols: number; rows: number }>({ cols: 100, rows: 28 });
@@ -463,25 +464,43 @@ export function CliSessionView({
                   )}
                 </>
               ) : (
-                <div className="agt-feed" data-testid="agt-cli-feed">
-                  {session.feed.length === 0 && isRunning && (
-                    <p className="sub" aria-busy="true">
-                      {t("agt.cli.waitingOutput")}
-                    </p>
-                  )}
-                  {session.feed.map((item, idx) => (
-                    <FeedEntry
-                      key={item.id || `${session.id}-${idx}`}
-                      item={item}
-                      session={session}
-                      onApproval={(qid, allow) => void onApproval(session.id, qid, allow)}
-                    />
-                  ))}
-                  {session.feed.length > 0 && isRunning && (
-                    <p className="sub" aria-busy="true">
-                      {t("agt.cli.runningProgress")}
-                    </p>
-                  )}
+                <div className={`agt-feed-frame${feedExpanded ? " expanded" : ""}`}>
+                  <div className="agt-feed-frame-bar">
+                    <div className="agt-term-bar-start">
+                      <span
+                        className={`agt-term-dot ${isRunning ? "live" : "idle"}`}
+                        title={isRunning ? t("agt.term.live") : t("agt.term.finished")}
+                      />
+                      <span className="agt-term-title">{session.source_label || session.engine}</span>
+                    </div>
+                    <div className="agt-term-bar-end">
+                      <button type="button" className="lk" onClick={() => setFeedExpanded((v) => !v)}>
+                        {feedExpanded ? t("agt.term.collapse") : t("agt.term.expand")}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="agt-feed-frame-body">
+                    <div className="agt-feed" data-testid="agt-cli-feed">
+                      {session.feed.length === 0 && isRunning && (
+                        <p className="sub" aria-busy="true">
+                          {t("agt.cli.waitingOutput")}
+                        </p>
+                      )}
+                      {session.feed.map((item, idx) => (
+                        <FeedEntry
+                          key={item.id || `${session.id}-${idx}`}
+                          item={item}
+                          session={session}
+                          onApproval={(qid, allow) => void onApproval(session.id, qid, allow)}
+                        />
+                      ))}
+                      {session.feed.length > 0 && isRunning && (
+                        <p className="sub" aria-busy="true">
+                          {t("agt.cli.runningProgress")}
+                        </p>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
             </>
