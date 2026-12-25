@@ -776,5 +776,9 @@
   "agt.work.returnLimitLetter": "п",
   "agt.work.minShort": "мин",
   "agt.work.schemeStagnationMin": "{label} ({n} мин)",
-  "agt.run.startingStep": "Сценарий выполняется, ожидание запуска первого шага…"
+  "agt.run.startingStep": "Сценарий выполняется, ожидание запуска первого шага…",
+  "agt.work.tokensPending": "после хода",
+  "agt.work.tokensPendingHint": "Токены поступят после завершения текущего хода модели",
+  "agt.work.liveEventsCount": "{n} действ.",
+  "agt.run.inProgressSteps": "Сценарий выполняется. Шаги запуска:"
 }

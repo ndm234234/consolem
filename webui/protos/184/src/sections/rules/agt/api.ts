@@ -435,6 +435,7 @@ function normalizeRuns(rawList: unknown): AgtWorkRun[] {
       ...(budget ? { budget } : {}),
       used_tokens: asNum(props.used_tokens),
       turn_count: asNum(props.turn_count),
+      live_events: asNum(props.live_events),
     });
   }
   return out;

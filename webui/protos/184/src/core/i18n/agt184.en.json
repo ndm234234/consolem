@@ -776,5 +776,9 @@
   "agt.work.returnLimitLetter": "m",
   "agt.work.minShort": "min",
   "agt.work.schemeStagnationMin": "{label} ({n} min)",
-  "agt.run.startingStep": "Scenario is running, waiting for the first step to start…"
+  "agt.run.startingStep": "Scenario is running, waiting for the first step to start…",
+  "agt.work.tokensPending": "after turn",
+  "agt.work.tokensPendingHint": "Token usage is reported when the current model turn completes",
+  "agt.work.liveEventsCount": "{n} events",
+  "agt.run.inProgressSteps": "Scenario is running. Current steps:"
 }

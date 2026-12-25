@@ -29,6 +29,7 @@ export interface AgtWorkRun {
   budget?: string;
   used_tokens: number;
   turn_count: number;
+  live_events?: number;
 }
 
 export interface AgtWork {

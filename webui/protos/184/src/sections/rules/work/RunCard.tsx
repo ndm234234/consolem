@@ -387,7 +387,7 @@ function Kept({
   if (!steps.length) return <p className="sub">{t(running ? "agt.run.startingStep" : "work.run.noTasks")}</p>;
   return (
     <>
-      {!running && <p className="sub">{t("work.run.noTrace")}</p>}
+      <p className="sub">{t(running ? "agt.run.inProgressSteps" : "work.run.noTrace")}</p>
       <ul className="rl-tl">
         {steps.map((u) => {
           const { state, outcome, reason } = workOf(u);

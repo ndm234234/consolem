@@ -557,15 +557,35 @@ export function WorkDetailView({
                 </tr>
               </thead>
               <tbody>
-                {runs.map((run) => (
-                  <tr key={run.uid}>
-                    <td>{run.name}</td>
-                    <td>{run.executor || t("agt.common.none")}</td>
-                    <td>{t(workStateKey(run.status))}</td>
-                    <td className="num">{run.used_tokens}</td>
-                    <td className="num">{run.turn_count}</td>
-                  </tr>
-                ))}
+                {runs.map((run) => {
+                  const isActiveRun = run.status === "running" || run.status === "waiting";
+                  const liveEv = run.live_events ?? 0;
+                  return (
+                    <tr key={run.uid}>
+                      <td>{run.name}</td>
+                      <td>{run.executor || t("agt.common.none")}</td>
+                      <td>{t(workStateKey(run.status))}</td>
+                      <td className="num">
+                        {run.used_tokens > 0 ? (
+                          run.used_tokens.toLocaleString()
+                        ) : isActiveRun ? (
+                          <span className="sub" title={t("agt.work.tokensPendingHint")}>
+                            {t("agt.work.tokensPending")}
+                          </span>
+                        ) : (
+                          0
+                        )}
+                      </td>
+                      <td className="num">
+                        {run.turn_count > 0
+                          ? run.turn_count
+                          : liveEv > 0
+                            ? t("agt.work.liveEventsCount", { n: liveEv })
+                            : 0}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
