@@ -1,0 +1,66 @@
+/* Скелетон схемы правила/сценария до готовности имён заданий (words.ready) */
+.rch-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding-block: 4px;
+}
+
+.rch-skel-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.rch-skel-node {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  inline-size: min(420px, 100%);
+  block-size: 40px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface2, var(--surface));
+}
+
+.rch-skel-ico {
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--line) 25%, var(--surface) 50%, var(--line) 75%);
+  background-size: 200% 100%;
+  animation: rch-skel-shimmer 1.4s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+.rch-skel-bar {
+  block-size: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--line) 25%, var(--surface) 50%, var(--line) 75%);
+  background-size: 200% 100%;
+  animation: rch-skel-shimmer 1.4s ease-in-out infinite;
+}
+
+.rch-skel-link {
+  inline-size: 2px;
+  block-size: 16px;
+  margin-inline-start: 20px;
+  background: var(--line);
+}
+
+@keyframes rch-skel-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rch-skel-ico,
+  .rch-skel-bar {
+    animation: none;
+  }
+}
