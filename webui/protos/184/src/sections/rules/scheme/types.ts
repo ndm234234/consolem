@@ -43,8 +43,10 @@ interface Common {
   runs?: string | undefined;
   exits?: readonly Exit[] | undefined;
   lines?: readonly Line[] | undefined;
-  /** Устойчивый идентификатор шага (для привязки стрелки продолжения) */
+  /** Устойчивый идентификатор шага (для привязки стрелки продолжения/возврата) */
   stepId?: string | undefined;
+  /** Дополнительные идентификаторы цели стрелки (например, "start" на первом шаге сценария) */
+  extraTargetIds?: readonly string[] | undefined;
   /** Идентификатор более раннего шага, чью сессию продолжает или к которому возвращает этот шаг */
   resumeTo?: string | undefined;
   /** Подпись целевого шага для подсказки на стрелке */

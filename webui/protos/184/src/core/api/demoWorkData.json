@@ -65,6 +65,10 @@
     {
       "control": "break",
       "branches": []
+    },
+    {
+      "control": "return",
+      "branches": ["onMaxReturns"]
     }
   ],
   "kinds": [

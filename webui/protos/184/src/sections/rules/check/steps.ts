@@ -16,7 +16,7 @@ import {
 } from "../model";
 import { declaredFields, limitError, limitValues } from "../limits";
 import { isUntil, STEPS, unitFields } from "../stepTable";
-import { asParallel, isJump, isLoop, isParallel } from "../work/flow";
+import { asParallel, asReturnStep, isJump, isLoop, isParallel, ROUNDS_MAX } from "../work/flow";
 import { acsRelayNames } from "../acsRelay";
 import { isEventRef } from "../editor/eventRef";
 import { first } from "./catalog";
@@ -114,6 +114,12 @@ function controlProblem(c: RuleContent, s: ControlStep, checks: readonly string[
   const { t, words, roles } = tools;
   const parallel = asParallel(s);
   if (parallel) return parallel.steps.length ? "" : t("rules.bad.parallelEmpty");
+  const ret = asReturnStep(s);
+  if (ret) {
+    if (!ret.targetStep.trim()) return t("rules.bad.returnTarget");
+    if (ret.maxReturns !== undefined && !within(ret.maxReturns, 1, ROUNDS_MAX)) return t("rules.issue.loop.rounds");
+    return "";
+  }
   const name = t(`rules.ctl.${s.control}`);
   // Пока роли не прочитаны, судить не о чем
   const isRole = (id: string | null) => (roles.length ? roles.some((r) => r.id === id) : id !== null);

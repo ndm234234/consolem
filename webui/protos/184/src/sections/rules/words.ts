@@ -39,7 +39,7 @@ import { useLists, useReference, useRoles } from "./queries";
 import { useStepExtras } from "./stepExtras";
 import { useStepWords } from "./stepWords";
 import { isGroup, useTargetWords } from "./targetWords";
-import { asParallel } from "./work/flow";
+import { asParallel, asReturnStep, RETURN_START_TARGET } from "./work/flow";
 
 export type Word = ReturnType<typeof useWord>;
 
@@ -288,6 +288,11 @@ export function useRuleWords(
   const control = (s: ControlStep, o: Said): string => {
     const parallel = asParallel(s);
     if (parallel) return t("rules.ctl.parallelText", { n: parallel.steps.length });
+    const ret = asReturnStep(s);
+    if (ret) {
+      const targetLabel = ret.targetStep === RETURN_START_TARGET ? t("agt.work.returnStartLabel") : ret.targetStep;
+      return t("rules.ctl.returnText", { target: targetLabel });
+    }
     switch (s.control) {
       case "wait":
         return t("rules.ctl.waitText", { n: s.sec });

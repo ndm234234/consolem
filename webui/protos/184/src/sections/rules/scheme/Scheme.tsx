@@ -72,7 +72,7 @@ export interface ResumeArrow {
   kind: SchemeLinkKind;
 }
 
-interface ResumeSourceEntry {
+export interface ResumeSourceEntry {
   el: HTMLElement;
   to: string;
   title: string;
@@ -108,7 +108,7 @@ function countResumeItems(items: readonly Item[]): number {
   return total;
 }
 
-function measureResumeArrows(
+export function measureResumeArrows(
   wrap: HTMLElement,
   targets: ReadonlyMap<string, HTMLElement>,
   sources: ReadonlyMap<string, ResumeSourceEntry>,
@@ -439,12 +439,15 @@ function NodeView({ node: x }: { node: Node }) {
   const className = classes("rch-node", x.look);
   const linkKind: SchemeLinkKind = x.linkKind ?? "resume";
   const resumeTitle = x.resumeTo
-    ? t(linkKind === "return" ? "agt.work.schemeReturnArrow" : "agt.work.schemeResumeArrow", {
-        target: x.resumeLabel ?? x.resumeTo,
-      })
+    ? x.resumeTo === "start" && linkKind === "return"
+      ? t("agt.work.schemeReturnStartArrow")
+      : t(linkKind === "return" ? "agt.work.schemeReturnArrow" : "agt.work.schemeResumeArrow", {
+          target: x.resumeLabel ?? x.resumeTo,
+        })
     : undefined;
   const dataAttrs: Record<string, string | undefined> = {
     ...(x.stepId ? { "data-scheme-step-id": x.stepId } : {}),
+    ...(x.extraTargetIds?.includes("start") ? { "data-scheme-start": "true" } : {}),
     ...(x.resumeTo
       ? {
           "data-scheme-resume-to": x.resumeTo,
@@ -457,6 +460,9 @@ function NodeView({ node: x }: { node: Node }) {
     (el: HTMLElement | null) => {
       if (!registry) return;
       if (x.stepId) registry.setTarget(x.stepId, el);
+      if (x.extraTargetIds) {
+        for (const tid of x.extraTargetIds) registry.setTarget(tid, el);
+      }
       if (x.resumeTo) {
         registry.setSource(
           sourceKey,
@@ -464,7 +470,7 @@ function NodeView({ node: x }: { node: Node }) {
         );
       }
     },
-    [registry, sourceKey, x.stepId, x.resumeTo, resumeTitle, linkKind],
+    [registry, sourceKey, x.stepId, x.extraTargetIds, x.resumeTo, resumeTitle, linkKind],
   );
   const at = path ?? row;
   if (edit && x.fill)
@@ -507,8 +513,23 @@ function NodeView({ node: x }: { node: Node }) {
 function BoxView({ box: x }: { box: Box }) {
   const t = useT();
   const edit = use(SchemeEditContext);
+  const registry = use(ResumeRegistryContext);
   const { row } = x;
   const isFresh = edit?.fresh?.at === row;
+  const bindTargetRef = useCallback(
+    (el: HTMLElement | null) => {
+      if (!registry) return;
+      if (x.stepId) registry.setTarget(x.stepId, el);
+      if (x.extraTargetIds) {
+        for (const tid of x.extraTargetIds) registry.setTarget(tid, el);
+      }
+    },
+    [registry, x.stepId, x.extraTargetIds],
+  );
+  const headDataAttrs: Record<string, string | undefined> = {
+    ...(x.stepId ? { "data-scheme-step-id": x.stepId } : {}),
+    ...(x.extraTargetIds?.includes("start") ? { "data-scheme-start": "true" } : {}),
+  };
   const head = (
     <>
       <Icon name={x.icon} />
@@ -522,7 +543,7 @@ function BoxView({ box: x }: { box: Box }) {
   );
   return (
     <div className={classes("rch-box", x.part && `p-${x.part}`, x.look)}>
-      <div className="rch-head">
+      <div ref={bindTargetRef} className="rch-head" {...headDataAttrs}>
         {edit && x.path !== undefined ? (
           <EditNode at={x.path} className="rch-headb">
             {head}

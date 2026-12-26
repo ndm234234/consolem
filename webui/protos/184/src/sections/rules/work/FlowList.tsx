@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { Row } from "../scheme/Row";
-import type { RuleRunWork, RuleStep } from "../../../core/api/gen/contract.schemas";
+import type { RuleLoop, RuleRunWork, RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { Confirm } from "../../../ui/Confirm";
 import { useSystem } from "../../../core/kinds/SystemProvider";
@@ -18,16 +18,19 @@ import { IconButton, NumberInput } from "../parts";
 import { useReference } from "../queries";
 import { CallFields } from "./CallFields";
 import {
+  appendPureReturnStep,
   appendResumeStep,
-  appendReturnStep,
   asExtendedRunWork,
-  externalResumeTarget,
-  externalReturnTarget,
   asParallel,
+  asReturnStep,
   asRuleStep,
   canRepeat,
   changeTask,
+  collectReturnTargets,
   collectRunWorkIndex,
+  externalResumeTarget,
+  externalReturnTarget,
+  findReturnTargetById,
   findStepById,
   intoLoop,
   isEndless,
@@ -35,25 +38,31 @@ import {
   isLoop,
   isNotChosen,
   isParallel,
+  isReturnStep,
   isTask,
   loopBeside,
+  makePureReturnStep,
   makeResumeStep,
-  makeReturnStep,
   newLoop,
   newParallel,
   NOT_CHOSEN,
   OUTCOMES,
   outOfLoop,
+  priorReturnTargetsAt,
   priorStepsAt,
+  replaceStepWithPureReturn,
   replaceStepWithResume,
-  replaceStepWithReturn,
+  RETURN_START_OPTION_ID,
+  RETURN_START_TARGET,
   ROUNDS_MAX,
   withOutcome,
   worksIn,
   worksUnder,
   type BranchLetterFn,
+  type IndexedReturnTarget,
   type IndexedRunWork,
   type PriorStepOption,
+  type ReturnTargetOption,
 } from "./flow";
 import { isAiModelParam } from "./ParamFields";
 import { usePage } from "../view";
@@ -71,6 +80,7 @@ interface Context extends StepContext {
   rootSteps?: readonly RuleStep[];
   onRootChange?: (steps: RuleStep[]) => void;
   runWorkIndex?: readonly IndexedRunWork[];
+  returnTargetIndex?: readonly IndexedReturnTarget[];
   aiAccounts?: readonly AiAccount[];
 }
 interface ListProps extends Context {
@@ -167,18 +177,18 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
   const aiAccounts = ctx.aiAccounts ?? fetchedAiAccounts;
   const branchLetter: BranchLetterFn = (b) =>
     b === "onMaxReturns" ? t("agt.work.returnLimitLetter") : t(`rules.branch.letter.${b}`);
-  const computedIndex =
-    ctx.runWorkIndex ??
-    collectRunWorkIndex(
-      rootSteps,
-      (s) => tasks?.get(s.kind)?.name ?? words.units.get(s.kind)?.name ?? s.kind,
-      branchLetter,
-    );
+  const taskNameOf = (s: RuleRunWork) => tasks?.get(s.kind)?.name ?? words.units.get(s.kind)?.name ?? s.kind;
+  const loopLabelOf = (loop: RuleLoop) => t("agt.work.returnLoopLabel", { n: loop.maxRounds });
+  const startLabel = t("agt.work.returnStartLabel");
+  const computedIndex = ctx.runWorkIndex ?? collectRunWorkIndex(rootSteps, taskNameOf, branchLetter);
+  const computedReturnIndex =
+    ctx.returnTargetIndex ?? collectReturnTargets(rootSteps, taskNameOf, loopLabelOf, branchLetter);
   const sharedCtx: Context = {
     ...ctx,
     rootSteps,
     onRootChange,
     runWorkIndex: computedIndex,
+    returnTargetIndex: computedReturnIndex,
     aiAccounts,
   };
   const options = useItemOptions(sharedCtx);
@@ -195,18 +205,32 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
       make: () => makeResumeStep(p),
     }));
   };
-  const returnOptionsOf = (priors: readonly PriorStepOption[]): StepOption[] => {
-    if (!priors.length || !system.control("runWork")) return [];
+  const returnOptionsOf = (targets: readonly ReturnTargetOption[]): StepOption[] => {
+    if (!targets.length || !system.control("runWork")) return [];
     const group = t("agt.work.returnGroup");
-    return priors.map((p): StepOption => ({
-      id: `g:${p.stepId}`,
-      label: t("agt.work.returnOption", { label: p.label }),
-      group,
-      make: () => makeReturnStep(p),
-    }));
+    return targets.map((target): StepOption => {
+      if (target.isStart) {
+        return {
+          id: RETURN_START_OPTION_ID,
+          label: t("agt.work.returnStartOption"),
+          group,
+          make: () => makePureReturnStep(RETURN_START_TARGET),
+        };
+      }
+      return {
+        id: `g:${target.targetStep}`,
+        label: t("agt.work.returnOption", { label: target.label }),
+        group,
+        make: () => makePureReturnStep(target.targetStep),
+      };
+    });
   };
-  const withLinkGroups = (base: readonly StepOption[], priors: readonly PriorStepOption[]): StepOption[] => {
-    const linkOpts = [...resumeOptionsOf(priors), ...returnOptionsOf(priors)];
+  const withLinkGroups = (
+    base: readonly StepOption[],
+    resumePriors: readonly PriorStepOption[],
+    returnTargets: readonly ReturnTargetOption[],
+  ): StepOption[] => {
+    const linkOpts = [...resumeOptionsOf(resumePriors), ...returnOptionsOf(returnTargets)];
     if (!linkOpts.length) return [...base];
     const afterTasks = base.findLastIndex((o) => o.id.startsWith("w:") || o.id === NEW_TASK) + 1;
     return base.toSpliced(afterTasks, 0, ...linkOpts);
@@ -221,7 +245,15 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
       })
     : options;
   const addPriorSteps = priorStepsAt(rootSteps, computedIndex, prefix, steps.length, branchLetter);
-  const toAdd = withLinkGroups(baseToAdd, addPriorSteps);
+  const addReturnTargets = priorReturnTargetsAt(
+    rootSteps,
+    computedReturnIndex,
+    prefix,
+    steps.length,
+    branchLetter,
+    startLabel,
+  );
+  const toAdd = withLinkGroups(baseToAdd, addPriorSteps, addReturnTargets);
   const { said, say, move, focusOn, taker } = useMoves(steps, prefix, onChange);
   const { question, ask } = useDropQuestion();
   // Исходы открыли: пока в них ничего не выбрали, это не правка
@@ -241,14 +273,21 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
       setCreating(true);
       return;
     }
-    if (id.startsWith("r:") || id.startsWith("g:")) {
-      const isReturn = id.startsWith("g:");
+    if (id.startsWith("r:")) {
       const targetStepId = id.slice(2);
       const chosen = addPriorSteps.find((p) => p.stepId === targetStepId);
       if (chosen) {
-        const { steps: nextRoot } = isReturn
-          ? appendReturnStep(rootSteps, prefix, chosen, branchLetter)
-          : appendResumeStep(rootSteps, prefix, chosen, branchLetter);
+        const { steps: nextRoot } = appendResumeStep(rootSteps, prefix, chosen, branchLetter);
+        focusOn(steps.length, "kind");
+        onRootChange(nextRoot);
+      }
+      return;
+    }
+    if (id.startsWith("g:")) {
+      const targetStepId = id === RETURN_START_OPTION_ID ? RETURN_START_TARGET : id.slice(2);
+      const chosen = addReturnTargets.find((p) => p.targetStep === targetStepId);
+      if (chosen) {
+        const { steps: nextRoot } = appendPureReturnStep(rootSteps, prefix, chosen, branchLetter);
         focusOn(steps.length, "kind");
         onRootChange(nextRoot);
       }
@@ -257,26 +296,46 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
     const made = options.find((o) => o.id === id)?.make();
     if (made) append(made);
   };
-  const replace = (i: number, step: RuleStep, id: string, rowPriorSteps: readonly PriorStepOption[]) => {
-    if (id.startsWith("r:") || id.startsWith("g:")) {
-      const isReturn = id.startsWith("g:");
+  const replace = (
+    i: number,
+    step: RuleStep,
+    id: string,
+    rowPriorSteps: readonly PriorStepOption[],
+    rowReturnTargets: readonly ReturnTargetOption[],
+  ) => {
+    if (id.startsWith("r:")) {
       const targetStepId = id.slice(2);
       const chosen = rowPriorSteps.find((p) => p.stepId === targetStepId);
       if (!chosen) return;
-      const made = isReturn ? makeReturnStep(chosen, step) : makeResumeStep(chosen, step);
+      const made = makeResumeStep(chosen, step);
       const applyReplace = (nextStep: RuleRunWork) => {
         setOpened((was) => was.map((x) => (x === step ? nextStep : x)));
-        onRootChange(
-          isReturn
-            ? replaceStepWithReturn(rootSteps, step, chosen, nextStep)
-            : replaceStepWithResume(rootSteps, step, chosen, nextStep),
-        );
+        onRootChange(replaceStepWithResume(rootSteps, step, chosen, nextStep));
       };
       if (isTask(step)) {
         const changed = changeTask(step, made, tasks?.get(made.kind)?.outcomes ?? OUTCOMES);
         ask(changed.lost, () => applyReplace(changed.step));
       } else {
         ask(worksUnder(step), () => applyReplace(made));
+      }
+      return;
+    }
+    if (id.startsWith("g:")) {
+      const targetStepId = id === RETURN_START_OPTION_ID ? RETURN_START_TARGET : id.slice(2);
+      const chosen = rowReturnTargets.find((p) => p.targetStep === targetStepId);
+      if (!chosen) return;
+      const made = makePureReturnStep(chosen.targetStep, step);
+      const applyReplace = () => {
+        setOpened((was) => was.filter((x) => x !== step));
+        onRootChange(replaceStepWithPureReturn(rootSteps, step, chosen, made));
+      };
+      if (isReturnStep(step)) {
+        applyReplace();
+      } else if (isTask(step) && externalReturnTarget(step)) {
+        const lostOutcomes = worksIn(OUTCOMES.flatMap((o) => step.on?.[o] ?? []));
+        ask(lostOutcomes, applyReplace);
+      } else {
+        ask(worksUnder(step), applyReplace);
       }
       return;
     }
@@ -300,13 +359,31 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
         const set = (next: RuleStep) => put(i, next);
         const task = isTask(step) ? tasks?.get(step.kind) : undefined;
         const parallel = asParallel(step);
+        const pureReturn = asReturnStep(step);
         const extTask = isTask(step) ? asExtendedRunWork(step) : undefined;
         const rowPriorSteps = priorStepsAt(rootSteps, computedIndex, prefix, i, branchLetter);
-        const rowOptions = withLinkGroups(options, rowPriorSteps);
+        const rowReturnTargets = priorReturnTargetsAt(
+          rootSteps,
+          computedReturnIndex,
+          prefix,
+          i,
+          branchLetter,
+          startLabel,
+        );
+        const rowOptions = withLinkGroups(options, rowPriorSteps, rowReturnTargets);
+        const pureReturnLabel = pureReturn
+          ? pureReturn.targetStep === RETURN_START_TARGET
+            ? t("agt.work.returnStartOption")
+            : t("agt.work.returnOption", {
+                label: findReturnTargetById(computedReturnIndex, pureReturn.targetStep)?.label ?? pureReturn.targetStep,
+              })
+          : undefined;
         const externalReturn = isTask(step) ? externalReturnTarget(step) : undefined;
         const externalResume = !externalReturn && isTask(step) ? externalResumeTarget(step) : undefined;
         const returnTargetLabel = externalReturn
-          ? (findStepById(computedIndex, externalReturn)?.label ?? externalReturn)
+          ? (findReturnTargetById(computedReturnIndex, externalReturn)?.label ??
+            findStepById(computedIndex, externalReturn)?.label ??
+            externalReturn)
           : undefined;
         const resumedTarget = externalResume
           ? (findStepById(computedIndex, externalResume)?.label ?? externalResume)
@@ -348,16 +425,18 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
                     label={t("rules.work.kind", { n: num })}
                     value={id}
                     unknown={
-                      externalReturn
-                        ? t("agt.work.returnOption", { label: returnTargetLabel ?? externalReturn })
-                        : externalResume
-                          ? `↩ ${t("agt.work.resumeOption", { target: resumedTarget ?? externalResume })}`
-                          : isControl(step)
-                            ? words.step(step)
-                            : t("rules.absent", { name: words.actionHead(step) })
+                      pureReturnLabel
+                        ? pureReturnLabel
+                        : externalReturn
+                          ? t("agt.work.returnOption", { label: returnTargetLabel ?? externalReturn })
+                          : externalResume
+                            ? `↩ ${t("agt.work.resumeOption", { target: resumedTarget ?? externalResume })}`
+                            : isControl(step)
+                              ? words.step(step)
+                              : t("rules.absent", { name: words.actionHead(step) })
                     }
                     options={rowOptions}
-                    onChange={(next) => replace(i, step, next, rowPriorSteps)}
+                    onChange={(next) => replace(i, step, next, rowPriorSteps, rowReturnTargets)}
                   />
                   {isTask(step) && step.kind && (
                     // Ссылка, а не кнопка: работает и там, где править нельзя
@@ -385,7 +464,7 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
                 </span>
               )}
               {isTask(step) && task && <CallFields key={id} step={step} task={task} onChange={set} />}
-              {!isTask(step) && !isLoop(step) && !isParallel(step) && !isJump(step) && (
+              {!isTask(step) && !isLoop(step) && !isParallel(step) && !isJump(step) && !isReturnStep(step) && (
                 <StepFields
                   {...sharedCtx}
                   step={step}
@@ -530,6 +609,37 @@ interface InnerProps extends Context {
 function Inner({ step, num, outcomes, onChange, onOut, ...ctx }: InnerProps) {
   const t = useT();
   const { depth = 0, checks } = ctx;
+  const pureReturn = asReturnStep(step);
+  if (pureReturn) {
+    const { onMaxReturns, ...rest } = pureReturn;
+    const maxReturns = pureReturn.maxReturns ?? 3;
+    return (
+      <div className="wk-outs">
+        <Exit
+          {...ctx}
+          inLoop={false}
+          badge={
+            <span className="wk-badge agt-return-limit-badge">
+              <span>{t("agt.work.maxReturnsPrefix")}</span>
+              <NumberInput
+                label={t("agt.work.maxReturnsLabel")}
+                min={1}
+                max={ROUNDS_MAX}
+                value={maxReturns}
+                onChange={(nextMax) => onChange(asRuleStep({ ...pureReturn, maxReturns: nextMax }))}
+              />
+              <span>{t("agt.work.maxReturnsSuffix")}</span>
+            </span>
+          }
+          label={t("agt.work.maxReturnsBranchN", { n: num, count: maxReturns })}
+          absent="fail"
+          steps={onMaxReturns}
+          prefix={`${num}${t("agt.work.returnLimitLetter")}.`}
+          onChange={(list) => onChange(asRuleStep(list ? { ...rest, onMaxReturns: list } : rest))}
+        />
+      </div>
+    );
+  }
   if (isTask(step)) {
     const isReturn = Boolean(externalReturnTarget(step));
     if (!outcomes && !isReturn) return null;

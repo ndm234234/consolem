@@ -3,6 +3,7 @@ import { useT } from "../../../core/i18n/I18n";
 import type { ControlStep } from "../model";
 import { NumberInput } from "../parts";
 import { CallFields } from "../work/CallFields";
+import { isReturnStep } from "../work/flow";
 import { useTasks } from "../work/tasks";
 import { CheckFields } from "./CheckFields";
 import type { StepContext } from "./context";
@@ -45,6 +46,7 @@ export function ControlFields({ step, onChange, ...ctx }: Props) {
       <NumberInput label={t("rules.seconds")} min={1} max={3600} free value={value} onChange={set} /> {t("rules.sec")}
     </div>
   );
+  if (isReturnStep(step)) return null;
   switch (step.control) {
     case "wait":
       return sec(step.sec, (n) => onChange({ ...step, sec: n }));

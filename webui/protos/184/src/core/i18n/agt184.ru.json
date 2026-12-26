@@ -798,5 +798,13 @@
   "anew.reject.mode": "Для тома выберите папку, файл или раздел диска.",
   "anew.retention.positive": "Укажите не меньше одного дня. Для этого хранилища нельзя отключить ограничение по сроку.",
   "anew.reject.unlimited": "Глубина, дней — 0. Это хранилище не поддерживает бессрочное хранение. Укажите срок не меньше одного дня.",
-  "anew.reject.url": "Папка или файл заданы ссылкой. Укажите путь на локальном диске."
+  "anew.reject.url": "Папка или файл заданы ссылкой. Укажите путь на локальном диске.",
+  "rules.ctl.return": "Вернуться к шагу",
+  "rules.ctl.returnText": "Вернуться к шагу: {target}",
+  "rules.branch.return.onMaxReturns": "больше лимита возвратов",
+  "rules.bad.returnTarget": "Не указан целевой шаг для возврата",
+  "agt.work.returnStartOption": "⤴ В начало сценария",
+  "agt.work.returnStartLabel": "В начало сценария",
+  "agt.work.returnLoopLabel": "Повторять до {n, plural, one {# раунда} other {# раундов}}",
+  "agt.work.schemeReturnStartArrow": "Возвращает в начало сценария"
 }

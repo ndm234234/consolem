@@ -61,6 +61,10 @@ export function branchesOf(s: RuleStep): [key: BranchKey, steps: RuleStep[]][] {
     const inner = (s as unknown as { steps?: RuleStep[] }).steps;
     return [["steps", Array.isArray(inner) ? inner : []]];
   }
+  if ((s as { control: string }).control === "return") {
+    const onMax = (s as unknown as { onMaxReturns?: RuleStep[] }).onMaxReturns;
+    return Array.isArray(onMax) ? [["onMaxReturns", onMax]] : [];
+  }
   if (s.control !== "loop") return [];
   return [["steps", s.steps], ...(s.onExhausted ? [["onExhausted", s.onExhausted] as [BranchKey, RuleStep[]]] : [])];
 }

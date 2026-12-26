@@ -8,8 +8,10 @@ import type { ItemProblems } from "../check/problem";
 import { allSteps, branchesOf, isControl, isScenario, isSystemStep, isUnitStep, type ControlStep } from "../model";
 import { textOf } from "../rebase";
 import {
+  asExtendedLoop,
   asExtendedRunWork,
   asParallel,
+  asReturnStep,
   externalResumeTarget,
   externalReturnTarget,
   isEndless,
@@ -18,6 +20,7 @@ import {
   isNotChosen,
   isTask,
   OUTCOMES,
+  RETURN_START_TARGET,
 } from "../work/flow";
 import type { RuleWords } from "../words";
 import { stepNumber, type Exit, type Item, type Line, type Node } from "./types";
@@ -239,6 +242,13 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
           const title = taskName(item);
           stepMetaById.set(sid, { num: n, label: n ? `${n}. ${title}` : title });
         }
+      } else if (isLoop(item)) {
+        const extLoop = asExtendedLoop(item);
+        const sid = extLoop.stepId?.trim();
+        if (sid) {
+          const title = t("agt.work.returnLoopLabel", { n: item.maxRounds });
+          stepMetaById.set(sid, { num: n, label: n ? `${n}. ${title}` : title });
+        }
       }
       const par = asParallel(item);
       if (par) {
@@ -256,6 +266,15 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
 
   const step = (s: RuleStep, path: string): Item => {
     const num = preview ? "" : stepNumber(path, (b) => t(`rules.branch.letter.${b}`));
+    const isFirstRootStep = path === "0";
+    const targetProps = (ownStepId: string | undefined) => {
+      if (ownStepId && isFirstRootStep && ownStepId !== RETURN_START_TARGET) {
+        return { stepId: ownStepId, extraTargetIds: [RETURN_START_TARGET] as const };
+      }
+      if (ownStepId) return { stepId: ownStepId };
+      if (isFirstRootStep) return { stepId: RETURN_START_TARGET };
+      return {};
+    };
     const base = {
       path: preview ? undefined : path,
       num,
@@ -267,6 +286,7 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
       const runs = isSystemStep(s) && systemKey(s) === "rule.runrule" ? s.ruleId : undefined;
       return {
         ...base,
+        ...targetProps(undefined),
         icon: ACTION_ICONS[s.action] ?? "play",
         text: words.step(s, { content: c }),
         ...(!preview && runs && words.hasRule(runs) && { runs }),
@@ -278,6 +298,7 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
       const inner = steps(parallel.steps, `${path}.steps.`);
       return {
         ...base,
+        ...targetProps(undefined),
         icon: "network",
         ...trouble(problem, false),
         head: words.step(s),
@@ -286,6 +307,32 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
           inner.length || edit
             ? inner
             : [{ icon: "triangle-alert", text: problem ?? t("rules.work.empty"), look: "bad" }],
+      };
+    }
+    const ret = asReturnStep(s);
+    if (ret) {
+      const targetId = ret.targetStep.trim();
+      const isStart = targetId === RETURN_START_TARGET;
+      const targetMeta = !isStart && targetId ? stepMetaById.get(targetId) : undefined;
+      const targetLabel = isStart ? t("agt.work.returnStartLabel") : (targetMeta?.label ?? targetId);
+      const tr = trouble(problem, false);
+      const lines: Line[] = targetLabel ? [{ text: targetLabel }, ...(tr.lines ?? [])] : (tr.lines ?? []);
+      return {
+        ...base,
+        ...targetProps(undefined),
+        ...(targetId && { resumeTo: targetId, resumeLabel: targetLabel, linkKind: "return" as const }),
+        icon: "undo-2",
+        text: t("agt.work.schemeReturn"),
+        exits: [
+          {
+            label: t("agt.work.schemeMaxReturns", { n: ret.maxReturns ?? 3 }),
+            ...(ret.onMaxReturns ? exitOf(ret.onMaxReturns, `${path}.onMaxReturns.`) : { text: t("rules.work.fail") }),
+            row: edit && isScenario(c) ? path : undefined,
+          },
+        ],
+        ...tr,
+        ...(!tr.look && { look: "return" }),
+        ...(lines.length > 0 && { lines }),
       };
     }
     const icon = CONTROL_ICONS[s.control];
@@ -304,6 +351,7 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
       }));
       return {
         ...base,
+        ...targetProps(undefined),
         icon,
         look,
         head: t("rules.ctl.escalate"),
@@ -317,8 +365,10 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
     if (isLoop(s)) {
       const inner = steps(s.steps, `${path}.steps.`);
       const out = s.onExhausted;
+      const loopStepId = asExtendedLoop(s).stepId?.trim() || undefined;
       return {
         ...base,
+        ...targetProps(loopStepId),
         icon,
         ...trouble(problem, false),
         head: words.step(s),
@@ -356,7 +406,7 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
     const linkLines: Line[] = linkTo && linkLabel ? [{ text: linkLabel }, ...(tr.lines ?? [])] : (tr.lines ?? []);
     return {
       ...base,
-      ...(stepId && { stepId }),
+      ...targetProps(stepId),
       ...(linkTo && { resumeTo: linkTo, resumeLabel: linkLabel, linkKind }),
       icon: returnTo ? "undo-2" : resumeTo ? "rotate-ccw" : icon,
       text: returnTo

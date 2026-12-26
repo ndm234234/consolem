@@ -17,7 +17,15 @@ import {
 import { DEPTH_MAX, hasBranches, isControl, isUnitStep } from "../model";
 import { useReference, useRoles } from "../queries";
 import { STEP_GROUPS, STEPS } from "../stepTable";
-import { asExtendedRunWork, externalResumeTarget, externalReturnTarget, isTask } from "../work/flow";
+import {
+  asExtendedRunWork,
+  asReturnStep,
+  externalResumeTarget,
+  externalReturnTarget,
+  isTask,
+  RETURN_START_OPTION_ID,
+  RETURN_START_TARGET,
+} from "../work/flow";
 import { runsTasks } from "../work/runs";
 import { runTask, useTasks, type Task } from "../work/tasks";
 import type { RuleWords } from "../words";
@@ -76,7 +84,7 @@ export const taskOptions = (
   }));
 
 /** Ход сценария: его список добавляет эти пункты сам (work/). Задания для правила — ниже, taskOptions */
-const SCENARIO: readonly string[] = ["runWork", "loop", "parallel", "continue", "break"];
+const SCENARIO: readonly string[] = ["runWork", "loop", "parallel", "continue", "break", "return"];
 const KNOWN = Object.keys(STEPS);
 const keyOf = (o: StepOption) => o.id.slice(2);
 /** Место пункта в списке: известные — в порядке консоли, потом команды видов */
@@ -168,6 +176,8 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
 
 export const optionId = (s: RuleStep) => {
   if (!isControl(s)) return isUnitStep(s) ? `u:${s.action}` : `s:${systemKey(s)}`;
+  const ret = asReturnStep(s);
+  if (ret) return ret.targetStep === RETURN_START_TARGET ? RETURN_START_OPTION_ID : `g:${ret.targetStep}`;
   if (s.control !== "runWork") return `c:${s.control}`;
   const returnTo = externalReturnTarget(s);
   if (returnTo) return `g:${returnTo}`;

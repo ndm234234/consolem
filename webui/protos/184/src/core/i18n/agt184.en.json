@@ -798,5 +798,13 @@
   "anew.reject.mode": "Select a folder, file or partition for the volume.",
   "anew.retention.positive": "Enter at least one day. This storage type requires a retention period.",
   "anew.reject.unlimited": "Retention, days — 0. This storage does not support unlimited retention. Enter at least one day.",
-  "anew.reject.url": "The folder or file is a URL. Enter a local disk path."
+  "anew.reject.url": "The folder or file is a URL. Enter a local disk path.",
+  "rules.ctl.return": "Return to step",
+  "rules.ctl.returnText": "Return to step: {target}",
+  "rules.branch.return.onMaxReturns": "over return limit",
+  "rules.bad.returnTarget": "No return target step specified",
+  "agt.work.returnStartOption": "⤴ To start of scenario",
+  "agt.work.returnStartLabel": "Start of scenario",
+  "agt.work.returnLoopLabel": "Repeat up to {n, plural, one {# round} other {# rounds}}",
+  "agt.work.schemeReturnStartArrow": "Returns to start of scenario"
 }

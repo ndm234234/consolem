@@ -15,37 +15,50 @@ import { optionId } from "../editor/StepKind";
 import { allSteps, branchesOf, emptyRule } from "../model";
 import type { RuleWords } from "../words";
 import { CallFields } from "./CallFields";
+import { itemProblems, ruleProblem } from "../check/problem";
+import type { Tools } from "../check/tools";
 import { ruleScheme } from "../scheme/fromRule";
-import { ResumeArrowsOverlay, Scheme } from "../scheme/Scheme";
+import { measureResumeArrows, ResumeArrowsOverlay, Scheme } from "../scheme/Scheme";
 import { FlowList } from "./FlowList";
 import { LaunchEditor } from "./LaunchFields";
 import { ParamFields } from "./ParamFields";
 import { defaultTaskParamsSchema, hasAiModelInParams, OWN } from "./useWorkForm";
 import {
+  appendPureReturnStep,
   appendResumeStep,
   appendReturnStep,
+  asExtendedLoop,
   asExtendedRunWork,
+  asReturnStep,
   asRuleStep,
   canRepeat,
   changeTask,
+  collectReturnTargets,
   collectRunWorkIndex,
   externalLinkTarget,
   externalReturnTarget,
   isLoop,
   isParallel,
+  isReturnStep,
+  makePureReturnStep,
   makeResumeStep,
   makeReturnStep,
   newLoop,
   newParallel,
   NOT_CHOSEN,
+  priorReturnTargetsAt,
   priorStepsAt,
   priorStepsFor,
+  replaceStepWithPureReturn,
   replaceStepWithResume,
   replaceStepWithReturn,
+  RETURN_START_OPTION_ID,
+  RETURN_START_TARGET,
   withOutcome,
   withoutRounds,
   worksIn,
   worksUnder,
+  type ExtendedLoop,
   type ExtendedRunWork,
 } from "./flow";
 import type { Task, Tasks } from "./tasks";
@@ -1108,5 +1121,405 @@ describe("ParamFields, LaunchEditor, CallFields & FlowList rendering", () => {
     expect(html).toContain("Закончить сценарий со сбоем");
     expect(html).toContain("Больше 5 возвратов");
     expect(html).toContain("Эскалация");
+  });
+
+  test("control: return (g:__start__ и возврат к loop / runWork): чистый шаг, материализация stepId на loop и обход onMaxReturns", () => {
+    const startStep = makePureReturnStep(RETURN_START_TARGET);
+    expect(startStep).toEqual({
+      control: "return",
+      targetStep: "start",
+      maxReturns: 3,
+    });
+    expect(isReturnStep(startStep)).toBe(true);
+    expect(asReturnStep(startStep)?.targetStep).toBe("start");
+    expect(optionId(startStep)).toBe(RETURN_START_OPTION_ID);
+    expect(optionId(startStep)).toBe("g:__start__");
+    expect(optionId(makePureReturnStep("loop-1"))).toBe("g:loop-1");
+    expect(canRepeat(startStep, 0, 2)).toBe(false);
+
+    // При смене цели с существующего ReturnStep сохраняются maxReturns и onMaxReturns
+    const escTask = taskStep("esc");
+    const retWithBranch = asRuleStep({
+      control: "return",
+      targetStep: "loop-1",
+      maxReturns: 5,
+      onMaxReturns: [escTask, { control: "break" }],
+    });
+    expect(branchesOf(retWithBranch)).toEqual([["onMaxReturns", [escTask, { control: "break" }]]]);
+    expect(allSteps([retWithBranch])).toEqual([retWithBranch, escTask, { control: "break" }]);
+    expect(worksUnder(retWithBranch)).toBe(1);
+    expect(worksIn([retWithBranch])).toBe(1);
+    expect(withoutRounds(retWithBranch)).toEqual({
+      control: "return",
+      targetStep: "loop-1",
+      maxReturns: 5,
+      onMaxReturns: [escTask],
+    });
+    expect(makePureReturnStep(RETURN_START_TARGET, retWithBranch)).toEqual({
+      control: "return",
+      targetStep: "start",
+      maxReturns: 5,
+      onMaxReturns: [escTask, { control: "break" }],
+    });
+
+    // Внутри loop.onExhausted доступны «В начало сценария», сам цикл (1. Повторять до 3 раундов) и 1.1 / 1.2
+    const s11 = taskStep("judge");
+    const s12 = taskStep("fix");
+    const ex1 = taskStep("diag");
+    const loopStep: RuleStep = {
+      control: "loop",
+      maxRounds: 3,
+      steps: [s11, s12],
+      onExhausted: [ex1],
+    };
+    const root: RuleStep[] = [loopStep];
+    const names: Record<string, string> = {
+      judge: "Суд и мутационный gate",
+      fix: "Доработка",
+      diag: "Диагностика",
+    };
+    const returnIdx = collectReturnTargets(
+      root,
+      (s) => names[s.kind] ?? s.kind,
+      (lp) => `Повторять до ${lp.maxRounds} раундов`,
+      branchLetter,
+    );
+
+    // На самом первом корневом шаге (prefix "", index 0) возврат не предлагается
+    expect(priorReturnTargetsAt(root, returnIdx, "", 0, branchLetter, "В начало сценария")).toEqual([]);
+
+    // Внутри loop.onExhausted (1к.2 — вставка после ex1) видны start, сам loop и 1.1, 1.2, 1к.1
+    const targetsInEx = priorReturnTargetsAt(root, returnIdx, "1к.", 1, branchLetter, "В начало сценария");
+    expect(targetsInEx.map((x) => `${x.targetStep}:${x.label}`)).toEqual([
+      "start:В начало сценария",
+      "loop-1:1. Повторять до 3 раундов",
+      "step-1-1:1.1. Суд и мутационный gate",
+      "step-1-2:1.2. Доработка",
+      "step-1-1-2:1к.1. Диагностика",
+    ]);
+
+    // appendPureReturnStep с целью loop-1 атомарно материализует stepId: "loop-1" на самом цикле
+    const loopTarget = targetsInEx[1];
+    if (!loopTarget) throw new Error("expected loop target");
+    const appendedLoopRet = appendPureReturnStep(root, "1к.", loopTarget, branchLetter);
+    expect(appendedLoopRet.added).toEqual({
+      control: "return",
+      targetStep: "loop-1",
+      maxReturns: 3,
+    });
+    const updatedLoop = appendedLoopRet.steps[0];
+    expect(updatedLoop && isLoop(updatedLoop)).toBe(true);
+    if (updatedLoop && isLoop(updatedLoop)) {
+      expect((updatedLoop as ExtendedLoop).stepId).toBe("loop-1");
+      expect(updatedLoop.onExhausted).toHaveLength(2);
+      expect(updatedLoop.onExhausted?.[1]).toEqual({
+        control: "return",
+        targetStep: "loop-1",
+        maxReturns: 3,
+      });
+    }
+
+    // replaceStepWithPureReturn с целью start (g:__start__) заменяет шаг и не трогает stepId цикла
+    const startTarget = targetsInEx[0];
+    if (!startTarget) throw new Error("expected start target");
+    const replacedWithStart = replaceStepWithPureReturn(root, ex1, startTarget);
+    const loopAfterStart = replacedWithStart[0];
+    if (loopAfterStart && isLoop(loopAfterStart)) {
+      expect(asExtendedLoop(loopAfterStart).stepId).toBeUndefined();
+      expect(loopAfterStart.onExhausted).toEqual([
+        {
+          control: "return",
+          targetStep: "start",
+          maxReturns: 3,
+        },
+      ]);
+    }
+  });
+
+  test("FlowList внутри loop.onExhausted предлагает «⤴ В начало сценария», сам цикл и 1.1/1.2; ReturnStep рисует инлайновый maxReturns + onMaxReturns без CallFields", () => {
+    const tJudge = makeTask("judge", "Суд и мутационный gate", [["prompt", { type: "string", title: "Запрос" }]]);
+    const tFix = makeTask("fix", "Доработка по замечаниям", [["prompt", { type: "string", title: "Запрос" }]]);
+    const tEsc = makeTask("esc", "Эскалация владельцу");
+    const tasks: Tasks = new Map([
+      [tJudge.uid, tJudge],
+      [tFix.uid, tFix],
+      [tEsc.uid, tEsc],
+    ]);
+
+    const retStart = asRuleStep({
+      control: "return",
+      targetStep: "start",
+      maxReturns: 4,
+      onMaxReturns: [taskStep("esc")],
+    });
+    const loopStep: RuleStep = {
+      control: "loop",
+      maxRounds: 3,
+      steps: [taskStep("judge"), taskStep("fix")],
+      onExhausted: [retStart],
+    };
+    const steps: RuleStep[] = [loopStep];
+    const content: RuleContent = { ...emptyRule("work", "ADR"), steps };
+    const words = {
+      units: new Map(),
+      step: () => "",
+      actionHead: () => "",
+      suits: () => false,
+    } as unknown as RuleWords;
+
+    const html = renderWithProviders(
+      <FlowList
+        selfId={null}
+        content={content}
+        words={words}
+        checks={[]}
+        example={(s) => s}
+        tasks={tasks}
+        steps={steps}
+        aiAccounts={accounts}
+        onChange={() => undefined}
+      />,
+    );
+
+    const retRowIdx = html.indexOf('aria-label="Пункт 1к.1"');
+    expect(retRowIdx).toBeGreaterThan(-1);
+    const retSlice = html.slice(retRowIdx);
+
+    // В группе «Вернуться к шагу» первым идёт «⤴ В начало сценария» (g:__start__), затем цикл и 1.1 / 1.2
+    const optGroupIdx = retSlice.indexOf('<optgroup label="Вернуться к шагу">');
+    expect(optGroupIdx).toBeGreaterThan(-1);
+    const optGroupSlice = retSlice.slice(optGroupIdx, retSlice.indexOf("</optgroup>", optGroupIdx));
+    expect(optGroupSlice).toContain('<option value="g:__start__" selected="">⤴ В начало сценария</option>');
+    expect(optGroupSlice).toContain("⤴ Вернуться к: 1. Повторять до 3 раундов");
+    expect(optGroupSlice).toContain("⤴ Вернуться к: 1.1. Суд и мутационный gate");
+    expect(optGroupSlice).toContain("⤴ Вернуться к: 1.2. Доработка по замечаниям");
+    // «В начало сценария» стоит строго первым внутри optgroup
+    expect(optGroupSlice.indexOf('value="g:__start__"')).toBeLessThan(
+      optGroupSlice.indexOf("1. Повторять до 3 раундов"),
+    );
+
+    // На самом шаге ReturnStep (до вложенного 1к.1п.1) НЕТ CallFields («Параметры») и кнопки «Открыть задание»
+    const nestedTaskIdx = retSlice.indexOf('aria-label="Пункт 1к.1п.1"');
+    expect(nestedTaskIdx).toBeGreaterThan(-1);
+    const retOwnSlice = retSlice.slice(0, nestedTaskIdx);
+    expect(retOwnSlice).not.toContain("Параметры");
+    expect(retOwnSlice).not.toContain("Открыть задание");
+
+    // Есть инлайновый ввод maxReturns и ветка onMaxReturns («Если больше [4] возвратов»)
+    expect(retOwnSlice).toContain("agt-return-limit-badge");
+    expect(retOwnSlice).toContain("Если больше");
+    expect(retOwnSlice).toContain("возвратов");
+    expect(retOwnSlice).toContain('aria-label="Число возвратов"');
+    expect(retOwnSlice).toContain('value="4"');
+    expect(retOwnSlice).toContain('aria-label="Пункт 1к.1: больше 4 возвратов"');
+  });
+
+  test("ruleScheme, Scheme и measureResumeArrows рисуют сплошную стрелку .rch-resume-path.solid от control: return (targetStep: start и loop-1) к первому шагу и рамке цикла", () => {
+    const loopStep = asRuleStep({
+      control: "loop",
+      stepId: "loop-1",
+      maxRounds: 3,
+      steps: [taskStep("judge", { stepId: "step-judge" }), taskStep("fix", { stepId: "step-fix" })],
+      onExhausted: [
+        asRuleStep({
+          control: "return",
+          targetStep: "start",
+          maxReturns: 3,
+        }),
+        asRuleStep({
+          control: "return",
+          targetStep: "loop-1",
+          maxReturns: 2,
+          onMaxReturns: [{ control: "runWork", kind: "esc" }],
+        }),
+      ],
+    });
+
+    const content: RuleContent = {
+      ...emptyRule("work", "Сценарий с возвратом"),
+      steps: [loopStep],
+    };
+    const words = {
+      units: new Map(),
+      step: (st: RuleStep) => {
+        if (isLoop(st)) return `Повторять до ${st.maxRounds} раундов`;
+        if ("control" in st && st.control === "runWork") {
+          if (st.kind === "judge") return "Суд";
+          if (st.kind === "fix") return "Доработка";
+          return "Эскалация";
+        }
+        return "";
+      },
+      unit: (uid: string) => (uid === "judge" ? "Суд" : uid === "fix" ? "Доработка" : "Эскалация"),
+      gone: () => false,
+      actionHead: () => "",
+      suits: () => false,
+      isBroken: () => false,
+      branchName: (_s: RuleStep, k: string) => (k === "onExhausted" ? "если раунды кончились" : k),
+      hasRule: () => false,
+    } as unknown as RuleWords;
+
+    const tFn = ((id: string, values?: Record<string, string | number>) => {
+      let msg = MESSAGES[id] ?? id;
+      if (values) {
+        for (const [k, v] of Object.entries(values)) {
+          msg = msg.replaceAll(`{${k}}`, String(v));
+        }
+      }
+      if (id === "agt.work.returnLoopLabel" && values?.["n"] !== undefined) {
+        return `Повторять до ${values["n"]} раундов`;
+      }
+      return msg;
+    }) as unknown as Parameters<typeof ruleScheme>[1]["t"];
+
+    const items = ruleScheme(content, { t: tFn, words, time: () => "" });
+    const loopBox = items[1];
+    expect(loopBox && "stepId" in loopBox ? loopBox.stepId : undefined).toBe("loop-1");
+    expect(loopBox && "extraTargetIds" in loopBox ? loopBox.extraTargetIds : undefined).toEqual(["start"]);
+
+    const exhaustedList = loopBox && "head" in loopBox ? loopBox.foot?.[0]?.list : undefined;
+    expect(exhaustedList).toHaveLength(2);
+    const startRetNode = exhaustedList?.[0];
+    const loopRetNode = exhaustedList?.[1];
+    expect(startRetNode && "resumeTo" in startRetNode ? startRetNode.resumeTo : undefined).toBe("start");
+    expect(startRetNode && "linkKind" in startRetNode ? startRetNode.linkKind : undefined).toBe("return");
+    expect(startRetNode && "text" in startRetNode ? startRetNode.text : undefined).toBe("Вернуться к шагу");
+    expect(startRetNode && "lines" in startRetNode ? startRetNode.lines : undefined).toEqual([
+      { text: "В начало сценария" },
+    ]);
+    expect(startRetNode && "exits" in startRetNode ? startRetNode.exits : undefined).toEqual([
+      { label: "Больше 3 возвратов", text: "Закончить сценарий со сбоем", row: undefined },
+    ]);
+
+    expect(loopRetNode && "resumeTo" in loopRetNode ? loopRetNode.resumeTo : undefined).toBe("loop-1");
+    expect(loopRetNode && "linkKind" in loopRetNode ? loopRetNode.linkKind : undefined).toBe("return");
+    expect(loopRetNode && "lines" in loopRetNode ? loopRetNode.lines : undefined).toEqual([
+      { text: "1. Повторять до 3 раундов" },
+    ]);
+    expect(loopRetNode && "exits" in loopRetNode ? loopRetNode.exits?.[0]?.label : undefined).toBe(
+      "Больше 2 возвратов",
+    );
+
+    const html = renderWithProviders(<Scheme items={items} />);
+    expect(html).toContain('class="rch-sch-wrap has-resume"');
+    expect(html).toContain('data-resume-links="2"');
+    expect(html).toContain('data-scheme-step-id="loop-1"');
+    expect(html).toContain('data-scheme-start="true"');
+    expect(html).toContain('data-scheme-resume-to="start"');
+    expect(html).toContain('data-scheme-resume-to="loop-1"');
+    expect(html).toContain('data-scheme-link-kind="return"');
+    expect(html).toContain("В начало сценария");
+    expect(html).toContain("1. Повторять до 3 раундов");
+
+    // Проверяем расчёт геометрии сплошной стрелки от control: return (targetStep: start) к первому шагу сценария
+    const fakeEl = (top: number, left: number, width: number, height: number) =>
+      ({
+        getBoundingClientRect: () => ({
+          top,
+          left,
+          right: left + width,
+          bottom: top + height,
+          width,
+          height,
+          x: left,
+          y: top,
+          toJSON: () => ({}),
+        }),
+      }) as unknown as HTMLElement;
+    const origGcs = globalThis.getComputedStyle;
+    globalThis.getComputedStyle = (() => ({ direction: "ltr" })) as unknown as typeof getComputedStyle;
+    try {
+      const wrapEl = fakeEl(0, 0, 500, 400);
+      const firstStepEl = fakeEl(40, 80, 240, 36);
+      const retStartEl = fakeEl(260, 120, 220, 36);
+      const measured = measureResumeArrows(
+        wrapEl,
+        new Map([
+          ["loop-1", firstStepEl],
+          ["start", firstStepEl],
+        ]),
+        new Map([
+          ["src-start", { el: retStartEl, to: "start", title: "Возвращает в начало сценария", kind: "return" }],
+        ]),
+      );
+      expect(measured.arrows).toHaveLength(1);
+      expect(measured.arrows[0]?.kind).toBe("return");
+      const svgHtml = renderWithProviders(
+        <ResumeArrowsOverlay
+          width={measured.width}
+          height={measured.height}
+          arrows={measured.arrows}
+          markerId="m-ret"
+        />,
+      );
+      expect(svgHtml).toContain('class="rch-resume-path solid"');
+      expect(svgHtml).toContain('marker-end="url(#m-ret-return)"');
+      expect(svgHtml).toContain("Возвращает в начало сценария");
+    } finally {
+      globalThis.getComputedStyle = origGcs;
+    }
+  });
+
+  test("валидация сценария (ruleProblem / itemProblems) принимает control: return без ошибок", () => {
+    const tJudge = makeTask("judge", "Суд");
+    const tEsc = makeTask("esc", "Эскалация");
+    const tasks: Tasks = new Map([
+      [tJudge.uid, tJudge],
+      [tEsc.uid, tEsc],
+    ]);
+    const retStep = asRuleStep({
+      control: "return",
+      targetStep: "start",
+      maxReturns: 3,
+      onMaxReturns: [taskStep("esc")],
+    });
+    const content: RuleContent = {
+      ...emptyRule("work", "Проверка return"),
+      steps: [taskStep("judge", { stepId: "step-1" }), retStep],
+    };
+    const tFn = ((id: string) => MESSAGES[id] ?? id) as unknown as Tools["t"];
+    const tools: Tools = {
+      t: tFn,
+      text: (v) => (typeof v === "string" ? v : (v?.text ?? "")),
+      word: (k, fallback) => MESSAGES[k] ?? fallback,
+      kinds: new Map(),
+      reference: {
+        ...reference,
+        ruleStarts: ["work"],
+        ruleTargets: { areas: [], fromEvent: false },
+        ruleConditions: [],
+        ruleActions: [],
+        ruleChecks: [],
+        ruleFeatures: [],
+        templateVars: [],
+      } as unknown as Reference,
+      words: {
+        units: new Map(),
+        missing: new Set(),
+        events: [],
+        actions: [],
+        gone: () => false,
+        actionHead: () => "",
+        event: () => "",
+        eventKinds: () => [],
+        actionKinds: () => [],
+        conditionKinds: () => [],
+        checkKinds: () => [],
+        targetKind: () => undefined,
+        area: () => "",
+        noun: () => "device",
+        fields: { problem: () => "" },
+      } as unknown as RuleWords,
+      roles: [],
+      serverDomain: () => undefined,
+      schedules: [],
+      groups: [],
+      rules: [],
+      tasks,
+      notifiers: { email: [], sms: [] },
+    };
+
+    expect(ruleProblem(content, null, tools)).toBe("");
+    expect(itemProblems(content, null, tools).steps.get(retStep)).toBe("");
   });
 });
