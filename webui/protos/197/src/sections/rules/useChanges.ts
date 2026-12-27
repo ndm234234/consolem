@@ -3,7 +3,7 @@ import type { RuleContent, RuleStep, RuleTarget } from "../../core/api/gen/contr
 import { useT } from "../../core/i18n/I18n";
 import { useWord } from "../../core/i18n/useWord";
 import { changesOf, type Show } from "./changes";
-import { branchesOf, isUnitStep, modeOf, plain } from "./model";
+import { branchesOf, hasBranches, isUnitStep, modeOf, plain } from "./model";
 import { useDomains } from "../../core/domain/domain";
 import { keepServer, ruleServersQuery } from "./homeServer";
 import { same } from "./rebase";
@@ -50,6 +50,8 @@ export function useChanges(words: RuleWords) {
       // Параметры команды — каждый сам по себе: секрет среди них не показать
       const flat = (o: object) => (isAction(o) && isUnitStep(o) ? { target: o.target, ...o.params } : o);
       const was = new Map(Object.entries(flat(other)));
+      const forked = (o: object) => "control" in o && o.control === "after" && hasBranches(o as RuleStep);
+      const fork = forked(x) && !forked(other) ? [t("rules.after.fork")] : [];
       return Object.entries(flat(x))
         .filter(([k, v]) => !["yes", "no", "on", "steps", "onExhausted"].includes(k) && !same(v, was.get(k)))
         .map(([k, v]: [string, unknown]) =>
@@ -57,6 +59,7 @@ export function useChanges(words: RuleWords) {
             ? t("rules.hint.secret", { label: word(`rules.param.${k}`, k) })
             : `${word(`rules.hint.${k}`, k)} ${plain(v) || JSON.stringify(v)}`,
         )
+        .concat(fork)
         .join(", ");
     };
   const show: Omit<Show, "hint"> = {

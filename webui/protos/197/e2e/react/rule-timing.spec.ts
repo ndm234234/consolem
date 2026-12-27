@@ -114,6 +114,12 @@ test("F274: интервал в секундах — без выбора дне�
   await expect(main(page).getByText("Лимит правила — 3 запуска в минуту.")).toBeVisible();
   await main(page).getByRole("button", { name: "Поднять лимит до 6" }).click();
   await expect(main(page).getByText(/^Лимит правила/)).toHaveCount(0);
+  // Интервал поправили — дни, время и сам интервал не теряются
+  await how.getByRole("radio", { name: "В заданное время" }).click();
+  await expect(main(page).getByLabel("Время запуска")).toHaveValue("09:30");
+  await expect(main(page).getByRole("button", { name: "чт", exact: true })).toHaveAttribute("aria-pressed", "false");
+  await how.getByRole("radio", { name: "Через интервал" }).click();
+  await expect(time(page, "Интервал")).toHaveValue("00:00:10");
   await apply(page);
   expect(await ruleOf(stand.url, "Проверка по часам")).toMatchObject({
     runAt: { ...DAILY, everySec: 10 },
@@ -189,6 +195,13 @@ test("F278: у «Дождаться конца» — ветки и ожидан�
     yes: [{ control: "wait" }],
     no: [{ control: "wait" }],
   });
+  // Срок вне предела сервер не примет и у выключенного правила; «без ограничения» его не прячет
+  await step.getByRole("spinbutton", { name: "не дольше" }).fill("0");
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  const plan = page.getByRole("dialog");
+  await expect(plan.getByText(/Сервер не примет это правило/)).toBeVisible();
+  await expect(plan.getByRole("button", { name: /^Применить/ })).toBeDisabled();
+  await plan.getByRole("button", { name: "Назад" }).click();
   // Без ограничения второй ветки нет: действия из неё убирают только с согласия
   await step.getByRole("checkbox", { name: "без ограничения" }).click();
   const ask = page.getByRole("dialog", { name: "Убрать вторую ветку?" });
@@ -199,7 +212,21 @@ test("F278: у «Дождаться конца» — ветки и ожидан�
   await expect(main(page).getByText("если не закончился вовремя", { exact: true })).toHaveCount(0);
   await expect(step.getByRole("spinbutton", { name: "не дольше" })).toBeDisabled();
   await apply(page);
-  expect((await ruleOf(stand.url, "Конец шага")).steps[1]).toMatchObject({ noLimit: true, yes: [{ control: "wait" }] });
+  expect((await ruleOf(stand.url, "Конец шага")).steps[1]).toMatchObject({
+    sec: 60,
+    noLimit: true,
+    yes: [{ control: "wait" }],
+  });
+});
+
+test("F278: план говорит о разных действиях, пока в них ничего нет", async ({ page, openApp, stand }) => {
+  await openApp();
+  await openWith(page, stand.url, "Пустые ветки", { steps: [wait(5), { control: "after", sec: 60 }] });
+  await stepOf(page, 2).getByRole("checkbox", { name: "разные действия: закончился и не закончился" }).check();
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  await expect(page.getByRole("dialog").getByRole("row").last()).toContainText(
+    "(разные действия: закончился и не закончился)",
+  );
 });
 
 test("F279: «Ждать событие» кончает любое из событий; без событий — замена на «Ждать»", async ({
@@ -265,6 +292,8 @@ test("DX2: звук — до времени или события, и ещё н�
   await step.getByRole("spinbutton", { name: /^Секунд/ }).fill("30");
   await step.getByLabel("Добавить событие конца").selectOption({ label: "Детектор: движение" });
   await expect(step.getByText(/^Звук кончается через заданное время или на первом событии/)).toBeVisible();
+  // У события нет объекта — звук на нём не кончится: ошибка говорит об этом, хотя событие бывает у камеры
+  await expect(step.getByText("Выберите объект для события", { exact: false }).first()).toBeVisible();
   await step.getByRole("button", { name: "Выберите объект" }).click();
   const pick = page.getByRole("dialog", { name: /^Выбрать/ });
   await pick.getByRole("textbox").fill(camera.name);
@@ -312,6 +341,15 @@ test("система не объявила новых признаков — и�
     0,
   );
   await expect(stepOf(page, 3).getByLabel("Добавить событие")).toHaveCount(0);
+  // Секунд система не знает: в запрос они не уходят
+  await time(page, "Интервал").fill("30");
+  const bad = "Укажите интервал от 1 минуты до 7 дней, без секунд.";
+  await expect(main(page).getByText(bad).first()).toBeVisible();
+  await page.getByRole("button", { name: /^Показать план/ }).click();
+  const plan = page.getByRole("dialog");
+  await expect(plan.getByText(/Сервер не примет это правило/)).toContainText(bad);
+  await expect(plan.getByRole("button", { name: /^Применить/ })).toBeDisabled();
+  await plan.getByRole("button", { name: "Назад" }).click();
   await time(page, "Интервал").fill("00:20:00");
   await apply(page);
   const saved = await ruleOf(stand.url, "Прежняя система");

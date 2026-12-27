@@ -10,7 +10,9 @@ import type { Change } from "../changes";
 import { ChangeTable } from "../ChangeTable";
 import { allSteps, isControl, isScenario, modeOf } from "../model";
 import { same } from "../rebase";
+import { useReference } from "../queries";
 import { usePage } from "../view";
+import { fitsWait } from "../waits";
 import { widest, wideSteps } from "../wide";
 import { hasNotChosen, isEndless } from "../work/flow";
 import { isRefused } from "../acsRelay";
@@ -39,6 +41,7 @@ export function PlanDialog(props: Props) {
   const { was, content, name, changes, words, problems, blocks, crosses, note, onClose, onApply } = props;
   const t = useT();
   const { can, kinds } = useSystem();
+  const reference = useReference();
   const { open } = usePage();
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -47,10 +50,14 @@ export function PlanDialog(props: Props) {
   const toWork = mode === "work" && (!was || modeOf(was) !== "work");
   const error = problems.join("; ");
   // Правило с ошибкой применяют выключенным. Незаконченную ветку сценария — нет: на сервере ей не место.
-  // Реле СКУД в «Управлять реле» и интервал вне предела сервер тоже не примет
+  // Реле СКУД в «Управлять реле», интервал и срок «Дождаться конца» вне предела сервер тоже не примет
   const unfinished = hasNotChosen(content.steps);
+  // Интервал в секундах, который уже лежит на сервере, он принял
+  const inSeconds = !!reference?.ruleFeatures?.includes("everySec") || was?.runAt?.everySec !== undefined;
   const refused =
-    isRefused(content, words.units, kinds) || (content.start === "schedule" && !fitsInterval(content.runAt));
+    isRefused(content, words.units, kinds) ||
+    (content.start === "schedule" && !fitsInterval(content.runAt, inSeconds)) ||
+    allSteps(content.steps).some((s) => isControl(s) && s.control === "after" && !fitsWait(s.sec));
   const mustFix = content.enabled || unfinished || refused;
   const block = (error !== "" && mustFix) || blocks.length > 0;
   // Галочка — за новое или изменённое широкое действие и за переход в «Работает»

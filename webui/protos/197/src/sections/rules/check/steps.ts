@@ -14,7 +14,7 @@ import {
   type SystemStep,
   type UnitStep,
 } from "../model";
-import { isNoLimit, stepEvents, WAIT_MAX } from "../waits";
+import { fitsWait, isNoLimit, stepEvents } from "../waits";
 import { declaredFields, limitError, limitValues } from "../limits";
 import { endsOnEvent, isUntil, STEPS, unitFields } from "../stepTable";
 import { isJump, isLoop } from "../work/flow";
@@ -130,7 +130,7 @@ function controlProblem(c: RuleContent, s: ControlStep, checks: readonly string[
     case "check":
       return checkProblem(c, s, name, tools);
   }
-  return "sec" in s && !isNoLimit(s) && !within(s.sec, 1, WAIT_MAX) ? t("rules.bad.waitSec", { name }) : "";
+  return "sec" in s && !isNoLimit(s) && !fitsWait(s.sec) ? t("rules.bad.waitSec", { name }) : "";
 }
 function checkProblem(
   c: RuleContent,
@@ -194,14 +194,14 @@ function copyProblem({ params, target }: UnitStep, name: string, { t }: Tools): 
   const cameras = params["cameraIds"];
   return Array.isArray(cameras) && !cameras.length ? t("rules.bad.copyCameras", { name }) : "";
 }
-/** События конца у команды камеры: запись, экспорт */
-function endsProblem(p: Values, required: boolean, { t, text, words }: Tools): string {
+/** События конца. У записи и экспорта событие без объекта ждут от камеры шага, у звука такой камеры нет: `own` — false */
+function endsProblem(p: Values, required: boolean, { t, text, words }: Tools, own = true): string {
   const ends = (Array.isArray(p["endEvents"]) ? p["endEvents"] : []) as { event: string; deviceId?: string }[];
   if (required && !ends.length) return t("rules.bad.ends");
   return first(ends, (e) => {
     const option = eventOf(words.events, e);
     // Камеры у такого события не бывает: «камера шага» ему не подходит
-    return option && !e.deviceId && !option.kinds.some((k) => words.noun([k]) === "camera")
+    return option && !e.deviceId && !(own && option.kinds.some((k) => words.noun([k]) === "camera"))
       ? t("rules.bad.endObject", { event: text(option.event.label) })
       : "";
   });
@@ -276,7 +276,7 @@ function unitProblem(c: RuleContent, s: UnitStep, name: string, tools: Tools): s
   if (noSource(c, s.target, own, tools)) return t("rules.bad.source", { name });
   if (s.action === "unit") return unitParamsProblem(c, s, name, tools);
   if (s.action === "record") return recordProblem(c, s, name, tools);
-  if (s.action === "play" && endsOnEvent(p["until"])) return endsProblem(p, true, tools);
+  if (s.action === "play" && endsOnEvent(p["until"])) return endsProblem(p, true, tools, false);
   if (s.action === "export") return exportProblem(s, name, tools);
   if (s.action === "scan" && !Number(p["beforeSec"] ?? 60) && !Number(p["afterSec"] ?? 60))
     return t("rules.bad.scan", { name });

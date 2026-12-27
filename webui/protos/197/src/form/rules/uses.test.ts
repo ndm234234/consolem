@@ -44,3 +44,11 @@ test("ожидание события", () => {
     "wait motion",
   ]);
 });
+
+test("камера в любом событии шага «Ждать событие» и в ветках «Дождаться конца»", () => {
+  const wait = { control: "waitEvent", event: on("door", "x"), moreEvents: [on("motion", "cam")], yes: [], no: [] };
+  expect(uses({ steps: [wait] })).toEqual(["wait motion"]);
+  // Веток у «Дождаться конца» может не быть или быть одна
+  const after = { control: "after", sec: 60 };
+  expect(uses({ steps: [after, { ...after, no: [act("record", target("cam"))] }] })).toEqual(["action record"]);
+});

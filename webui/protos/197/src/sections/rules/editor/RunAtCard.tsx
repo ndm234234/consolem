@@ -34,26 +34,26 @@ export function RunAtCard({ content: c, error, onChange }: Props) {
 }
 type RunAt = NonNullable<RuleContent["runAt"]>;
 const HOUR = 3600;
-/** Сколько запусков с этим интервалом бывает за минуту. Случайный момент сближает два соседних */
-const perMinute = (sec: number, random: boolean) => Math.ceil(60 / sec) + (random ? 1 : 0);
+/** Сколько запусков с этим интервалом бывает за минуту. Случайный момент сближает два соседних: у длинного — почти никогда */
+const perMinute = (sec: number, random: boolean) => Math.ceil(60 / sec) + (random && sec < 300 ? 1 : 0);
 
 /** Запуск по времени: в заданное время выбранных дней или через интервал. */
 export function RunAtFields({ content: c, onChange }: Omit<Props, "error">) {
   const t = useT();
   const features = useReference()?.ruleFeatures;
-  // Выбор переключили и сразу вернули — прежние дни и время на месте
-  const [turned, setTurned] = useState<{ from: RunAt; to: RunAt } | null>(null);
+  // Выбор переключили и вернули — то, что набрали в каждом из двух, на месте
+  const [left, setLeft] = useState<Partial<Record<"time" | "interval", RunAt>>>({});
   const at = c.runAt;
   if (!at) return null;
   const set = (runAt: RunAt) => onChange({ ...c, runAt });
   const sec = intervalSec(at);
+  const now = sec === undefined ? "time" : "interval";
   const turn = (how: "time" | "interval") => {
-    if (how === (sec === undefined ? "time" : "interval")) return;
+    if (how === now) return;
     const fresh =
       how === "time" ? withInterval(at, null, true) : withInterval({ days: [...DAYS], time: "00:00" }, HOUR, true);
-    const to = turned?.to === at ? turned.from : fresh;
-    setTurned({ from: at, to });
-    set(to);
+    setLeft({ ...left, [now]: at });
+    set(left[how] ?? fresh);
   };
   return (
     <>
@@ -64,7 +64,7 @@ export function RunAtFields({ content: c, onChange }: Omit<Props, "error">) {
             { id: "time", label: t("rules.start.byTime") },
             { id: "interval", label: t("rules.start.byInterval") },
           ]}
-          value={sec === undefined ? "time" : "interval"}
+          value={now}
           onChange={turn}
         />
       )}
@@ -126,7 +126,8 @@ function IntervalFields({ content: c, at, sec, onChange }: IntervalProps) {
   const set = (runAt: RunAt) => onChange({ ...c, runAt });
   const random = at.randomShift === true;
   // Дней нет — правило не запустится: поля видны, пока их не заполнят
-  const open = opened || !at.days.length || !at.time;
+  const unset = !at.days.length || !at.time;
+  const open = opened || unset;
   const need = sec > 0 ? perMinute(sec, random) : 0;
   return (
     <>
@@ -158,9 +159,11 @@ function IntervalFields({ content: c, at, sec, onChange }: IntervalProps) {
             ? t("rules.start.always")
             : t("rules.start.from", { days: days(at.days), time: at.time || "—" })}
         </span>
-        <Button small aria-expanded={open} onClick={() => setOpened(!open)}>
-          {t(open ? "rules.start.less" : "rules.start.edit")}
-        </Button>
+        {!unset && (
+          <Button small aria-expanded={open} onClick={() => setOpened(!open)}>
+            {t(open ? "rules.start.less" : "rules.start.edit")}
+          </Button>
+        )}
       </div>
       {open && <DaysAndTime at={at} label={t("rules.start.begin")} onChange={set} />}
       <p className="sub">{t(restartsDaily(at) ? "rules.start.daily" : "rules.start.long", { time: at.time || "—" })}</p>

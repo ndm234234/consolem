@@ -28,6 +28,13 @@ describe("интервал правила", () => {
   it("ноль остаётся ошибкой, а не пустым интервалом", () => {
     expect(withInterval(at, 0, true)).toEqual({ ...at, everySec: 0 });
   });
+  it("предел — от секунды до 7 дней; без everySec секунд нет", () => {
+    const fits = (sec: number, inSeconds: boolean) => fitsInterval(withInterval(at, sec, inSeconds), inSeconds);
+    expect([1, 30, 60, 604_800].map((sec) => fits(sec, true))).toEqual([true, true, true, true]);
+    expect([0, 604_801].map((sec) => fits(sec, true))).toEqual([false, false]);
+    expect([0, 30, 90, 60, 172_800].map((sec) => fits(sec, false))).toEqual([false, false, false, true, true]);
+    expect(fitsInterval(at, false)).toBe(true);
+  });
   it("круглосуточно — все дни с полуночи", () => {
     expect(isAllDay(at)).toBe(true);
     expect(isAllDay({ ...at, time: "10:00" })).toBe(false);
@@ -50,7 +57,11 @@ describe("время «ЧЧ:ММ:СС»", () => {
     for (const bad of ["", "1:", ":30", "1:75", "1:2:3:4", "abc", "-5", "1.5"]) expect(parseHms(bad)).toBeNull();
   });
   it("в пределе от секунды до 7 дней; нет его — тоже годится", () => {
-    expect([at, { ...at, everySec: 1 }, { ...at, everyMin: 10_080 }].map(fitsInterval)).toEqual([true, true, true]);
-    expect([0, 604_801, 1.5].map((everySec) => fitsInterval({ ...at, everySec }))).toEqual([false, false, false]);
+    expect([at, { ...at, everySec: 1 }, { ...at, everyMin: 10_080 }].map((x) => fitsInterval(x, true))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect([0, 604_801, 1.5].map((everySec) => fitsInterval({ ...at, everySec }, true))).toEqual([false, false, false]);
   });
 });

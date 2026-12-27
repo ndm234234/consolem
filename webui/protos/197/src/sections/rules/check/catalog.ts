@@ -29,9 +29,9 @@ export function catalogProblem(c: RuleContent, tools: Tools): string {
     if (c.whenLogic === "any" && c.triggers.length > 1 && !has("whenAny")) return off(t("rules.bad.whenAny"));
     if (c.condLogic === "any" && c.conditions.length > 1 && !has("condAny")) return off(t("rules.bad.condAny"));
     const at = c.start === "schedule" ? c.runAt : null;
-    if (at?.everySec && !has("everySec")) return off(t("rules.start.inSeconds"));
-    const repeats = at && (at.everyMin || (at.randomShift && !at.everySec));
-    return repeats && !has("every") ? off(t("rules.start.repeat")) : "";
+    // Интервал в секундах там, где есть только минуты, — ошибка самого интервала (`launchProblem`)
+    if (at?.everySec) return has("everySec") || has("every") ? "" : off(t("rules.start.byInterval"));
+    return (at?.everyMin || at?.randomShift) && !has("every") ? off(t("rules.start.byInterval")) : "";
   };
   const ranges = () => {
     const all = [

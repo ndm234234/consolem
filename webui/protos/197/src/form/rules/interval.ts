@@ -21,10 +21,14 @@ export function withInterval(at: RunAt, sec: number | null, inSeconds: boolean):
   const whole = sec > 0 && sec % 60 === 0 && (sec <= DAY || !inSeconds);
   return { days, time, ...(whole ? { everyMin: sec / 60 } : { everySec: sec }), ...(randomShift && { randomShift }) };
 }
-/** Интервал не задан или в пределе. Другой сервер не примет и у выключенного правила */
-export function fitsInterval(at: RunAt | null | undefined) {
+/**
+ * Интервал не задан или в пределе. Другой сервер не примет и у выключенного правила. Секунды система без `everySec` не
+ * понимает: там интервал — целые минуты.
+ */
+export function fitsInterval(at: RunAt | null | undefined, inSeconds: boolean) {
   const sec = intervalSec(at);
-  return sec === undefined || (Number.isInteger(sec) && sec >= 1 && sec <= INTERVAL_MAX);
+  if (sec === undefined) return true;
+  return Number.isInteger(sec) && sec >= 1 && sec <= INTERVAL_MAX && (inSeconds || at?.everySec === undefined);
 }
 /** Круглосуточно, каждый день */
 export const isAllDay = (at: RunAt) => at.days.length === 7 && at.time === "00:00";

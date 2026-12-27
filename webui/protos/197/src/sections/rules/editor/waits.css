@@ -13,6 +13,9 @@
 .wt-time > input[type="time"] {
   width: 112px;
 }
+.wt-time > input.bad {
+  border-color: var(--one-danger);
+}
 .wt-time > label {
   margin: 0;
 }
