@@ -84,8 +84,8 @@ async function without(page: Page, ...features: string[]) {
   });
 }
 
-/** Подсказка у «Годность действия»: только в правиле, где шаг ждёт */
-const VALID_AFTER_WAIT = "Если шаг ждёт, срок для следующих действий считают с конца ожидания.";
+/** Подсказка у «Выполнить не позже»: только в правиле, где шаг ждёт */
+const VALID_AFTER_WAIT = "Если шаг ждёт, сервер считает время для следующих действий с конца ожидания.";
 
 test("F274: интервал в секундах — без выбора дней; лимит запусков поднимают тут же", async ({
   page,
@@ -100,6 +100,8 @@ test("F274: интервал в секундах — без выбора дне�
     ratePerMinute: 3,
     steps: [wait(1)],
   });
+  // События у правила нет — и о событии поле не говорит
+  await expect(main(page).getByText("с после запуска")).toBeVisible();
   const how = page.getByRole("radiogroup", { name: "Когда запускать" });
   await how.getByRole("radio", { name: "Через интервал" }).click();
   await expect(main(page).getByText("Работает: круглосуточно, каждый день")).toBeVisible();

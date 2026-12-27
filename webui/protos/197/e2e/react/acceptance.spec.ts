@@ -352,13 +352,15 @@ test.describe("форма правила", () => {
     await page.getByRole("treeitem", { name: RULE }).click();
   });
 
-  test("А-18: годность и состояние", async ({ page, stand }) => {
+  test("А-18: «Выполнить не позже» и состояние", async ({ page, stand }) => {
     const main = page.getByRole("main");
     await expect(main.locator(".sub", { hasText: /^Сервер: / })).toBeVisible();
-    const valid = page.getByRole("spinbutton", { name: "Годность действия" });
+    const valid = page.getByRole("spinbutton", { name: "Выполнить не позже" });
+    await expect(main.getByText("с после события")).toBeVisible();
+    await expect(main.getByText("Если это время прошло, сервер не выполнит действие.")).toBeVisible();
     await valid.fill("5");
     await valid.blur();
-    await expect(main.getByText("Годность действия должна быть от 10 до 600 секунд").first()).toBeVisible();
+    await expect(main.getByText("«Выполнить не позже»: укажите время от 10 до 600 секунд.").first()).toBeVisible();
     await valid.fill("120");
     await valid.blur();
     await applyRule(page);

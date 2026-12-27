@@ -157,9 +157,11 @@ function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "
                 value={c.validForSec ?? 30}
                 onChange={(validForSec) => onChange({ ...c, validForSec })}
               />{" "}
-              {t("rules.valid.after")}
+              {t(byEvent ? "rules.valid.after" : "rules.valid.afterRun")}
             </div>
-            {allSteps(c.steps).some(isWaiting) && <p className="sub">{t("rules.valid.waits")}</p>}
+            <p className="sub">
+              {t("rules.valid.late")} {allSteps(c.steps).some(isWaiting) && t("rules.valid.waits")}
+            </p>
           </div>
         )}
       </div>
