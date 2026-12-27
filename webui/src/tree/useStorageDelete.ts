@@ -6,9 +6,10 @@ import { useSystem } from "../core/kinds/SystemProvider";
 import { unitsQuery } from "../core/units/lists";
 import { unitQuery } from "../core/units/queries";
 import { useStorages } from "../form/storage/useVolumes";
+import { folderNames } from "./folderMoves";
 
-/** Удаление хранилища, тома, папки или детектора словами; другой объект — null. */
-export function useStorageDelete(unit: Unit | undefined) {
+/** Удаление хранилища, тома, папки или детектора словами; другой объект — null. inner — папки внутри этой. */
+export function useStorageDelete(unit: Unit | undefined, inner: readonly Unit[]) {
   const t = useT();
   const system = useSystem();
   const archive = unit && isOf(system, unit.kind, "vms.archive/1") ? unit : null;
@@ -20,17 +21,12 @@ export function useStorageDelete(unit: Unit | undefined) {
   }).data;
   const owner = useQuery({ ...unitQuery(volume?.parentId ?? ""), enabled: volume?.parentId != null }).data;
   const folder = unit && isOf(system, unit.kind, "core.folder/1") ? unit : null;
-  // Устройства папки и всех вложенных, как в старой
-  const all = useQuery({
-    ...unitsQuery({ implements: "core.folder/1", domainId: folder?.domainId ?? "" }),
-    enabled: folder?.domainId != null,
-  }).data;
-  const nested = folder ? below(folder.uid, all ?? []) : [];
+  // Устройства папки и всех вложенных
   const inside = useQueries({
-    queries: (folder ? [folder.uid, ...nested] : []).map((id) => unitsQuery({ folderId: id })),
+    queries: (folder ? [folder, ...inner] : []).map((f) => unitsQuery({ folderId: f.uid })),
   });
   if (folder) {
-    const read = all !== undefined && inside.every((q) => q.data !== undefined);
+    const read = inside.every((q) => q.data !== undefined);
     const kept = read
       ? new Set(
           inside
@@ -41,7 +37,9 @@ export function useStorageDelete(unit: Unit | undefined) {
       : undefined;
     return {
       title: t("delete.folder"),
-      text: t("delete.folder.text", { name: folder.name }),
+      text: inner.length
+        ? t("delete.folder.textInner", { name: folder.name, ...folderNames(inner) })
+        : t("delete.folder.text", { name: folder.name }),
       warn: kept ? t("delete.folder.stay", { n: kept }) : null,
       done: null,
     };
@@ -73,10 +71,4 @@ export function useStorageDelete(unit: Unit | undefined) {
     warn: null,
     done: t("delete.volume.done"),
   };
-}
-
-/** Вложенные папки на любую глубину. */
-function below(uid: string, folders: readonly Unit[]): string[] {
-  const kids = folders.filter((f) => f.parentId === uid).map((f) => f.uid);
-  return [...kids, ...kids.flatMap((k) => below(k, folders))];
 }

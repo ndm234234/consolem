@@ -9,6 +9,7 @@ import { rulesQuery, useNamedRules } from "../core/rules";
 import { findUnits, unitsQuery } from "../core/units/lists";
 import { isDetRule } from "../form/detectors/detRule";
 import { useNames } from "../form/RefField";
+import { folderNames } from "./folderMoves";
 import { runsFile } from "./runsFile";
 
 /** Регистратор: его камеры при удалении остаются, без родителя */
@@ -81,6 +82,8 @@ export function useGoneDetRules(units: readonly Unit[]) {
 
 interface Props {
   units: readonly Unit[];
+  /** Папки внутри выбранных: сервер удалит их тоже */
+  inner: readonly Unit[];
   /** Правок черновика, которые пропадут */
   lost: number;
   /** Отмечены, но не удаляются: серверы и домены */
@@ -89,7 +92,7 @@ interface Props {
   kept: readonly string[];
 }
 /** Что пропадёт вместе с удалёнными. */
-export function DeleteLines({ units, lost, skipped, kept }: Props) {
+export function DeleteLines({ units, inner, lost, skipped, kept }: Props) {
   const t = useT();
   const text = useText();
   const system = useSystem();
@@ -136,10 +139,10 @@ export function DeleteLines({ units, lost, skipped, kept }: Props) {
   const count = {
     detectors: cameras.length ? inside.length : 0,
     ownDetectors: one ? 0 : of("vms.detector/1").length,
-    folders: one ? 0 : of("core.folder/1").length,
     archives: of("vms.archive/1").length,
     volumes: one ? 0 : of("vms.volume/1").length,
   };
+  const picked = one ? [] : of("core.folder/1");
   const rec = cameras.filter(({ properties: p }) => p["archiveId"]).length;
   const lines = [
     one
@@ -147,7 +150,7 @@ export function DeleteLines({ units, lost, skipped, kept }: Props) {
           kind: text(system.kinds.get(one.kind)?.label) || one.kind,
           name: one.name,
         })
-      : t("delete.count", { n: units.length }),
+      : t("delete.count", { n: units.length + inner.length }),
     cameras.length > 0 && t("delete.cameras", { n: cameras.length, rec }),
     count.detectors > 0 && t("delete.detectors", { n: count.detectors }),
     count.ownDetectors > 0 && t("delete.ownDetectors", { n: count.ownDetectors }),
@@ -184,7 +187,13 @@ export function DeleteLines({ units, lost, skipped, kept }: Props) {
       }),
     folders > 0 && t("delete.placed", { n: folders }),
     lost > 0 && t("delete.drafts", { n: lost }),
-    count.folders > 0 && t("delete.folders", { n: count.folders }),
+    picked.length > 0 && t("delete.folders", folderNames(picked)),
+    inner.length > 0 && t("delete.folders.inner", folderNames(inner)),
+    // Отмеченные вместе с папкой устройства консоль удаляет: останутся только неотмеченные
+    picked.length > 0 &&
+      (picked.length === units.length
+        ? t("delete.folders.stay")
+        : t("delete.folders.stayRest", { n: picked.length + inner.length })),
     count.archives > 0 && t("delete.archives", { n: count.archives }),
     count.volumes > 0 && t("delete.volumes", { n: count.volumes }),
   ].filter((x) => x !== false);

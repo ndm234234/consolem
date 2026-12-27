@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Unit } from "../core/api/gen/contract.schemas";
-import { folderPlan, leaving } from "./folderMoves";
+import { folderPlan, innerFolders, leaving } from "./folderMoves";
 
 const folder = (uid: string, parentId: string | null) =>
   ({ uid, kind: "folder", name: uid.toUpperCase(), parentId, domainId: "d", properties: {} }) as unknown as Unit;
@@ -35,6 +35,15 @@ test("удалить папку, из которой план выносит п�
   expect(names(["a"], move("c", "a"))).toEqual([]);
   expect(names(["x"], move("c", null))).toEqual([]);
   expect(names(["a"])).toEqual([]);
+});
+
+test("вместе с папкой сервер удаляет все вложенные, выбранные тоже: каждую называем один раз", () => {
+  const names = (ids: string[]) => innerFolders(all, ids).map((f) => f.uid);
+  expect(names(["a"])).toEqual(["b", "c"]);
+  expect(names(["a", "b"])).toEqual(["b", "c"]);
+  // Между выбранными — невыбранная
+  expect(names(["a", "c", "x"])).toEqual(["b", "c"]);
+  expect(names(["c", "x"])).toEqual([]);
 });
 
 test("путь к объекту — через папки по плану", () => {

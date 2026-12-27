@@ -24,7 +24,7 @@ import { Button } from "../ui/Button";
 import { Confirm } from "../ui/Confirm";
 import { Dialog } from "../ui/Dialog";
 import { toast } from "../ui/toasts";
-import { readHolding, useLeaving } from "./folderMoves";
+import { readHolding, useFolderDelete } from "./folderMoves";
 import { useStorageDelete } from "./useStorageDelete";
 import { DeleteLines, useGoneDetRules } from "./DeleteLines";
 import { dropGoneRules } from "../form/detectors/detRule";
@@ -67,20 +67,23 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
     (u) => !isKept(u) && canDelete(system, u.kind) && !isDriverOwned(system, u) && !denialOf(u, "delete"),
   );
   const picked = new Set(own.map((u) => u.uid));
-  // Содержимое удаляется вместе с родителем
-  const units = own.filter((u) => u.parentId === null || !picked.has(u.parentId));
-  // Отмечены, но не удаляются; у серверов и доменов свои окна. Содержимое отмеченного родителя уйдёт вместе с ним
-  const rest = all.filter((u) => !picked.has(u.uid) && !picked.has(u.parentId ?? ""));
-  const skipped = rest.filter((u) => isOf(system, u.kind, "vms.server/1") || isOf(system, u.kind, "core.domain/1"));
-  const one = units.length === 1 ? units[0] : undefined;
-  const label = one ? `«${one.name}»` : t("delete.count", { n: units.length });
-  const storage = useStorageDelete(one);
-  const detRules = useGoneDetRules(units);
   const foldersIn = (list: readonly Unit[]) =>
     list.filter((u) => isOf(system, u.kind, "core.folder/1")).map((u) => u.uid);
-  const { held, error: heldError } = useLeaving(foldersIn(units));
+  // Вложенные папки сервер удаляет вместе с внешней: окно называет их и считает
+  const { inner, held, error: heldError } = useFolderDelete(foldersIn(own));
+  const innerIds = new Set(inner?.map((f) => f.uid));
+  // Содержимое удаляется вместе с родителем, папка — и вместе с любой внешней: второй раз сервер её не найдёт
+  const units = own.filter((u) => !picked.has(u.parentId ?? "") && !innerIds.has(u.uid));
+  // Отмечены, но не удаляются; у серверов и доменов свои окна. Содержимое отмеченного родителя уйдёт вместе с ним
+  const rest = all.filter((u) => !picked.has(u.uid) && !picked.has(u.parentId ?? "") && !innerIds.has(u.uid));
+  const skipped = rest.filter((u) => isOf(system, u.kind, "vms.server/1") || isOf(system, u.kind, "core.domain/1"));
+  const one = units.length === 1 ? units[0] : undefined;
+  const detRules = useGoneDetRules(units);
+  const total = units.length + (inner?.length ?? 0);
+  const label = one ? `«${one.name}»` : t("delete.count", { n: total });
+  const storage = useStorageDelete(one, inner ?? []);
   const edited = drafts.getState().drafts;
-  const lost = units.reduce((sum, u) => sum + (edited[u.uid]?.edits.length ?? 0), 0);
+  const lost = [...units, ...(inner ?? [])].reduce((sum, u) => sum + (edited[u.uid]?.edits.length ?? 0), 0);
 
   const hasFiles = (u: Unit) => "keepFiles" in Object(system.kinds.get(u.kind)?.deleteOptions?.["properties"]);
   const optionsOf = (u: Unit) => hasFiles(u) && { options: { keepFiles } };
@@ -145,7 +148,10 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
     /** left — кого удалить не вышло; list — кого удаляли сейчас. */
     const settle = async (list: readonly Unit[], left: ReadonlyMap<string, unknown>) => {
       const gone = list.filter((u) => !left.has(u.uid));
-      for (const u of gone) dropDraft(u.uid);
+      const goneIds = new Set(gone.map((u) => u.uid));
+      // В порядке дерева внешняя папка идёт раньше вложенной
+      for (const f of inner ?? []) if (goneIds.has(f.parentId ?? "")) goneIds.add(f.uid);
+      for (const uid of goneIds) dropDraft(uid);
       const dropped = await dropDetRules(rules);
       rules = rules.filter((r) => !dropped.has(r.id));
       const { place, go } = nav.getState();
@@ -205,7 +211,14 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
       const [first] = left.values();
       updateJob(id, (now) => ({ ...now, busy: undefined }));
       showReport(
-        { kind: "delete", title: label, operation: { ...NO_OPERATION, id }, rows, repeat },
+        {
+          kind: "delete",
+          // Итог отчёта считает строки, а вложенных папок в них нет
+          title: one ? label : t("delete.count", { n: units.length }),
+          operation: { ...NO_OPERATION, id },
+          rows,
+          repeat,
+        },
         t("delete.failed", { n: left.size, reason: problemText(first) }),
       );
     };
@@ -249,7 +262,7 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
       </Confirm>
     );
   }
-  if (!read.data || !held) return null;
+  if (!read.data || !inner || !held) return null;
   if (held.length) {
     return (
       <Dialog
@@ -287,7 +300,7 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
       }
       action={t("delete.action")}
       danger
-      count={units.length}
+      count={total}
       {...(words && { countText: words.count })}
       onClose={onClose}
       onConfirm={() => {
@@ -307,6 +320,7 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
       ) : (
         <DeleteLines
           units={units}
+          inner={inner}
           lost={lost}
           skipped={skipped.length}
           kept={rest.filter((u) => !skipped.includes(u)).map((u) => u.name)}

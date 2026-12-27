@@ -9,6 +9,10 @@ const ENTRY = uid("40000021");
 const NIGHT = uid("40000022");
 const HANGAR = uid("40000018");
 const OTHER_SITES = uid("40000017");
+const PARKING = uid("40000019");
+const OFFICE = uid("40000001");
+const LOBBY = uid("40000003");
+const SHOP = uid("40000006");
 
 // Что бы сценарий ни делал, запрос с неверными данными консоль не шлёт
 const refused: string[] = [];
@@ -192,7 +196,119 @@ test("подпапку вынесли в плане: её прежнюю пап�
   await apply(page);
   await expect(row(page, "Ангар", 2)).not.toContainText("не применено");
   await remove();
-  await expect(dialog).toContainText("Будет удалена папка «Прочие площадки»");
+  // «Ангар» вынесли, внутри осталась одна «Парковка»
+  await expect(dialog).toContainText("Консоль удалит папку «Прочие площадки» и 1 папку внутри неё: «Парковка».");
+});
+
+test("окно удаления папки называет вложенные и просит их общее число", async ({ page, openApp, stand }) => {
+  await page.clock.install();
+  await openApp(`#node=${HANGAR}&tab=gen`);
+  await row(page, "Прочие площадки").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Удалить папку" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(
+    "Консоль удалит папку «Прочие площадки» и 2 папки внутри неё: «Ангар», «Парковка».",
+  );
+  await expect(dialog).toContainText("Устройства останутся в системе (");
+  const remove = dialog.getByRole("button", { name: "Удалить" });
+  await dialog.getByRole("textbox").fill("1");
+  await expect(remove).toBeDisabled();
+  await dialog.getByRole("textbox").fill("3");
+  await remove.click();
+  await countdownUntil(page, page.getByText("«Прочие площадки» — удалено"));
+  for (const id of [OTHER_SITES, HANGAR, PARKING]) expect((await fetch(`${stand.url}/units/${id}`)).status).toBe(404);
+});
+
+test("отметили папки: окно называет их и вложенные, число — вместе с вложенными", async ({ page, openApp }) => {
+  await openApp(`#node=${OTHER_SITES}`);
+  const mark = (name: string) => row(page, name).getByRole("checkbox").click();
+  await mark("Инвентаризация");
+  await mark("Прочие площадки");
+  const dialog = page.getByRole("dialog");
+  const FOLDERS = ["папок: 2 («Инвентаризация», «Прочие площадки»)", "папок внутри них: 2 («Ангар», «Парковка»)"];
+  // Вместе с камерами: останутся только неотмеченные
+  await page.getByRole("button", { name: "Ещё" }).click();
+  await page.getByRole("menuitem", { name: "Удалить… (37)" }).click();
+  for (const text of FOLDERS) await expect(dialog).toContainText(text);
+  await expect(dialog).toContainText("неотмеченные устройства из этих папок останутся в системе");
+  // Камер 35, папок 2 и ещё 2 внутри них
+  await expect(dialog).toContainText("ввести число удаляемых объектов: 39");
+  await dialog.getByRole("button", { name: "Отменить" }).click();
+  // Только папки
+  await page.getByRole("button", { name: /^Папки 2$/ }).click();
+  await page.getByRole("button", { name: "Удалить… (2)" }).click();
+  await expect(dialog).toContainText("4 объекта");
+  for (const text of FOLDERS) await expect(dialog).toContainText(text);
+  await expect(dialog.getByRole("listitem").filter({ hasText: /^устройства из этих папок останутся/ })).toBeVisible();
+  await dialog.getByRole("textbox").fill("2");
+  await expect(dialog.getByRole("button", { name: "Удалить" })).toBeDisabled();
+  await dialog.getByRole("textbox").fill("4");
+  await expect(dialog.getByRole("button", { name: "Удалить" })).toBeEnabled();
+});
+
+test("удаляют папку с многими вложенными: 10 имён и «и ещё», правки вложенных пропадают вместе с ними", async ({
+  page,
+  openApp,
+}) => {
+  await page.clock.install();
+  await openApp(`#node=${SHOP}&tab=gen`);
+  await row(page, "Цех").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Переименовать" }).click();
+  await expect(page.getByRole("treeitem").getByRole("textbox")).toBeFocused();
+  await page.keyboard.type("Цех 1");
+  await page.keyboard.press("Enter");
+  await expect(plan(page)).toBeVisible();
+  await row(page, "Офис на Тверской").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Удалить папку" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(/и 15 папок внутри неё: («[^»]+», ){9}«[^»]+» и ещё 5\./);
+  await expect(dialog).toContainText("Неприменённые правки пропадут: 1");
+  await dialog.getByRole("textbox").fill("16");
+  await dialog.getByRole("button", { name: "Удалить" }).click();
+  await countdownUntil(page, page.getByText("«Офис на Тверской» — удалено"));
+  await expect(plan(page)).toHaveCount(0);
+});
+
+test("отметили папку и папку глубже в ней: сервер получает одну внешнюю, отказа нет", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await page.clock.install();
+  await openApp(`#node=${LOBBY}&tab=gen`);
+  // Между ними — «Главное здание», его не отмечали
+  await row(page, "Входная группа").getByRole("checkbox").click();
+  await row(page, "Офис на Тверской").getByRole("checkbox").click();
+  await page.getByRole("button", { name: /^Папки 2$/ }).click();
+  await page.getByRole("button", { name: "Удалить… (2)" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Консоль удалит папку «Офис на Тверской» и 15 папок внутри неё");
+  const sent: string[][] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && new URL(r.url()).pathname.endsWith("/objects/delete"))
+      sent.push((r.postDataJSON() as { items: { id: string }[] }).items.map((x) => x.id));
+  });
+  await dialog.getByRole("textbox").fill("16");
+  await dialog.getByRole("button", { name: "Удалить" }).click();
+  await countdownUntil(page, page.getByText("«Офис на Тверской» — удалено"));
+  expect(sent).toEqual([[OFFICE]]);
+  await expect(page.getByText(/Не удалено/)).toHaveCount(0);
+  expect((await fetch(`${stand.url}/units/${LOBBY}`)).status).toBe(404);
+});
+
+test("список папок не прочитан: удалить папку нельзя, окно называет причину", async ({ page, openApp }) => {
+  await openApp(`#node=${HANGAR}&tab=gen`);
+  // Прежний список папок консоль уже знает, но он мог устареть
+  await expect(row(page, "Прочие площадки")).toBeVisible();
+  await page.route(/\/units\?.*implements=core\.folder/, (route) => route.abort());
+  await row(page, "Прочие площадки").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Удалить папку" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Удаление");
+  await expect(dialog.getByRole("button", { name: "Удалить" })).toHaveCount(0);
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Закрыть" }).click();
+  await expect(row(page, "Прочие площадки")).toBeVisible();
 });
 
 test("отметка папок в таблице: сервер принимает список наблюдения", async ({ page, openApp }) => {
@@ -217,7 +333,7 @@ test("подпапку вынесли, пока шёл отсчёт удален
   await row(page, "Прочие площадки").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Удалить папку" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("textbox").fill("1");
+  await dialog.getByRole("textbox").fill("3");
   await dialog.getByRole("button", { name: "Удалить" }).click();
   await expect(dialog).toHaveCount(0);
   await move(page, row(page, "Ангар"), "В корень домена «Домен 1»");

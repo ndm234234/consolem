@@ -60,13 +60,35 @@ export async function readFolderPlan(client: QueryClient): Promise<FolderPlan | 
   if (!moved.length) return null;
   return folderPlan(await client.query({ ...LIST, staleTime: 60_000 }), moved);
 }
-/** Кого не дать удалить вместе с этими папками (leaving); null — папки ещё не прочитаны. */
-export function useLeaving(ids: readonly string[]): { held: Unit[] | null; error: Error | null } {
+/** Папки внутри этих на сервере, на любой глубине, в порядке дерева: сервер удаляет их вместе с этими. */
+export function innerFolders(folders: readonly Unit[], ids: readonly string[]): Unit[] {
+  const { list, chain } = foldersOf(folders);
+  return list().filter((f) => chain(f.uid).some(({ uid }) => uid !== f.uid && ids.includes(uid)));
+}
+
+/** Столько папок окно удаления называет по именам: все на большой системе оно не вместит */
+const NAMES = 10;
+export const folderNames = (list: readonly Unit[]) => ({
+  n: list.length,
+  names: list
+    .slice(0, NAMES)
+    .map((f) => `«${f.name}»`)
+    .join(", "),
+  more: Math.max(0, list.length - NAMES),
+});
+
+/** Удаление этих папок: inner — вложенные, их сервер удалит тоже; held — кого не дать удалить (leaving).
+ * null — список папок ещё не прочитан заново: по старому окно назвало бы не всех. */
+export function useFolderDelete(ids: readonly string[]): {
+  inner: Unit[] | null;
+  held: Unit[] | null;
+  error: Error | null;
+} {
   const moved = useMovedFolders();
-  const on = moved.length > 0 && ids.length > 0;
-  const { data, error } = useQuery({ ...LIST, enabled: on });
-  if (!on) return { held: [], error: null };
-  return data ? { held: leaving(data, moved, ids), error: null } : { held: null, error };
+  const { data, error, isFetchedAfterMount } = useQuery({ ...LIST, enabled: ids.length > 0 });
+  if (!ids.length) return { inner: [], held: [], error: null };
+  if (error || !data || !isFetchedAfterMount) return { inner: null, held: null, error };
+  return { inner: innerFolders(data, ids), held: leaving(data, moved, ids), error: null };
 }
 /** Папки из ids, вместе с которыми сервер сейчас удалил бы вынесенную планом. Пока шёл отсчёт, план мог измениться. */
 export async function readHolding(client: QueryClient, ids: readonly string[]): Promise<ReadonlySet<string>> {
