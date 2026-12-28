@@ -166,8 +166,8 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
     fields: [
       field("sound")("file"),
       pick("until", optional),
-      text("seconds", { on: (v) => v["until"] === "time" }),
-      field("endEvents")("endEvents", { on: (v) => v["until"] === "endEvent" }),
+      text("seconds", { on: (v) => v["until"] === "time" || v["until"] === "timeOrEvent" }),
+      field("endEvents")("endEvents", { on: (v) => endsOnEvent(v["until"]) }),
     ],
   },
   stop: { group: "notify", fields: [] },
@@ -257,6 +257,8 @@ export const unitFields = (key: string, values: Values): string[] =>
     ? ["exportAgent", "archive"]
     : (STEPS[key]?.fields ?? []).filter((f) => f.type === "unit" && (f.on?.(values) ?? true)).map((f) => f.id);
 export const isUntil = (duration: unknown) => duration === "endEvent" || duration === "minOrEvent";
+/** Звук кончается на событии — или раньше, по времени: сервер требует и секунды, и события */
+const endsOnEvent = (until: unknown) => until === "endEvent" || until === "timeOrEvent";
 /** Поля, где набирают число */
 export const NUMBERS = new Set([
   "preset",

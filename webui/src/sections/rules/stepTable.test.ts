@@ -14,6 +14,14 @@ describe("dropHidden", () => {
       afterSec: 5,
     });
   });
+  it("звук: у каждого способа закончить — свои поля, у «время или событие» — оба", () => {
+    const all = { file: "a.wav", seconds: 5, endEvents: [{ event: "motion" }] };
+    const kept = (until: string) => Object.keys(dropHidden("play", { ...all, until }));
+    expect(kept("file")).toEqual(["file", "until"]);
+    expect(kept("time")).toEqual(["file", "seconds", "until"]);
+    expect(kept("endEvent")).toEqual(["file", "endEvents", "until"]);
+    expect(kept("timeOrEvent")).toEqual(["file", "seconds", "endEvents", "until"]);
+  });
   it("шаг без условий видимости не меняется", () => {
     expect(dropHidden("alarm", { priority: "high" })).toEqual({ priority: "high" });
   });

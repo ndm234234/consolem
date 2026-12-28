@@ -347,6 +347,39 @@ test("F293: по слову «голос» находят звук на устр
   });
 });
 
+test("DX2: звук «через заданное время или после события» просит и секунды, и событие конца", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  const speaker = pick((await unitsOf(stand.url, "spk")).filter((u) => Array.isArray(u.properties["audioFiles"])));
+  const [sound] = speaker.properties["audioFiles"] as { path: string }[];
+  const play = { type: "unitAction", action: "play", target: on(speaker.uid), params: { file: sound?.path } };
+  await openWith(page, stand.url, "Сирена до события", { steps: [play] });
+  const step = stepOf(page);
+  await field(step, "Закончить").selectOption({ label: "через заданное время или после события" });
+  await step.getByRole("spinbutton", { name: /^Секунд/ }).fill("45");
+  await step.getByLabel("Добавить событие конца").selectOption({ label: "Детектор: огонь" });
+  // Без объекта сервер ждёт событие самого динамика
+  const camera = (await read<Unit>(`${stand.url}/units/${CAMERA}`)).name;
+  await step.getByTitle("Объект, чьё событие кончает запись").click();
+  const units = page.getByRole("dialog", { name: /^Выбрать/ });
+  await units.getByRole("textbox").fill(camera);
+  await units
+    .getByRole("checkbox", { name: new RegExp(`^${camera}`) })
+    .first()
+    .click();
+  await units.getByRole("button", { name: "Готово" }).click();
+  await apply(page);
+  const [saved] = await stepsOf(stand.url, "Сирена до события");
+  expect(saved?.["params"]).toMatchObject({
+    until: "timeOrEvent",
+    seconds: 45,
+    endEvents: [{ event: "fire", deviceId: CAMERA }],
+  });
+});
+
 test("F283: у голоса оператора выбирают динамик", async ({ page, openApp, stand }) => {
   await openApp();
   await openWith(page, stand.url, "Голос оператора", { steps: [mail] });
