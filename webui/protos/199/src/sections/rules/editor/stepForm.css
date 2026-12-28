@@ -1,0 +1,90 @@
+/* Поля сообщения — строками, подпись слева. Колонка подписей одна и та же и под «Ещё параметры» */
+.st-form {
+  order: 2;
+}
+.st-form .un-params {
+  grid-template-columns: 136px minmax(0, 1fr);
+}
+.st-form .un-lb {
+  color: var(--mu);
+  font-size: 12px;
+  line-height: 1.3;
+  padding-block: calc((var(--ctrl-h) - 1.3em) / 2);
+}
+.st-form .un-ctl > .rl-f {
+  flex: none;
+  width: 100%;
+  max-width: 640px;
+}
+/* Список — по ширине своего текста, как оповещатель и камера */
+.st-form .un-ctl > .rl-f:has(> select) {
+  width: auto;
+  max-width: 100%;
+}
+.st-form .un-ctl > select {
+  max-width: 480px;
+}
+/* Предел числа — рядом с полем, а не строкой ниже */
+.st-form .rl-fn > .rl-hint {
+  flex: 0 1 auto;
+}
+.st-form .rl-via {
+  width: 100%;
+  margin: 0;
+  font-size: 12px;
+}
+.st-form .er-adv {
+  margin-top: 8px;
+}
+.st-form .er-adv > summary {
+  padding-block: 4px;
+}
+.st-flag {
+  display: flex;
+  align-items: center;
+  min-height: var(--ctrl-h);
+}
+/* Команда по своей схеме: текст с переменными — на всю ширину сетки */
+.rl-params > .g > .st-wide,
+.rl-params > .g > .rl-endev {
+  grid-column: 1 / -1;
+}
+/* События конца — сразу за своим «До какого момента», а не после всех полей */
+.rl-params > .g > .rl-endev {
+  order: 0;
+}
+
+/* Список переменных: прозрачный список лежит поверх «{…}» и открывается с поиском */
+.rl-vpick:focus-within {
+  outline: 2px solid var(--one-focus-ring);
+  outline-offset: 2px;
+}
+.rl-tpli .rl-vpick > select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.rl-vno {
+  color: var(--one-warning-text);
+}
+
+/* Полей много — ошибка шага видна и без прокрутки: она стоит у нижнего края окна */
+.st-dlg .st-dlg-why:has(.st-err) {
+  position: sticky;
+  z-index: 1;
+  bottom: -16px;
+  margin: 0 -16px -16px;
+  padding: 8px 16px;
+  border-block-start: 1px solid var(--ln);
+  background: var(--p);
+}
+/* Поле с удалённым объектом — в той же красной рамке, что незаполненное */
+.st-form .sf-bad {
+  border-color: var(--one-danger);
+}
