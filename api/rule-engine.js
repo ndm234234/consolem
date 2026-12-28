@@ -1264,7 +1264,10 @@
           if (from) return mk(null, msg("target.noEventRef", { eventRef: a.target.eventRef, deviceId: from.id }));
           return mk(single(a.target) ? single(a.target).id : null, msg(!a.target ? "target.none" : a.target.fromEvent ? "target.noEventDevice" : isGroup(a.target) ? "target.areaEmpty" : "target.deviceGone"));
         }
-        devs.forEach((n) => mk(n.id, devDown(n, keep, fromWall(o.at), !o.now, !!via) || (a.action === "scan" && !hasRecord(n, p.archive) ? msg("target.noRecord", { deviceId: n.id }) : null) || (unit && r.runAsRoleId && !roleAllows(r.runAsRoleId, n, stepRight(a, n)) ? msg("role.denied", { roleId: r.runAsRoleId, deviceId: n.id }) : null) || (unit ? hookSays("ruleStep", a.action, n, a) || null : null) || (o.flaky && o.flaky(key) ? msg("relay.timeout") : null)));
+        // «Одна случайная камера» (randomCamera, vms.camera/1 1.10): тревогу поднимает одна из камер цели. Выбор — по моменту запуска:
+        // запуск после ожидания считается заново и берёт ту же камеру
+        const one = a.action === "alarm" && p.randomCamera === true && devs.length > 1 ? (Math.floor(o.at / 1000) + Math.floor(o.at / 60000)) % devs.length : -1;
+        (one < 0 ? devs : [devs[one]]).forEach((n) => mk(n.id, devDown(n, keep, fromWall(o.at), !o.now, !!via) || (a.action === "scan" && !hasRecord(n, p.archive) ? msg("target.noRecord", { deviceId: n.id }) : null) || (unit && r.runAsRoleId && !roleAllows(r.runAsRoleId, n, stepRight(a, n)) ? msg("role.denied", { roleId: r.runAsRoleId, deviceId: n.id }) : null) || (unit ? hookSays("ruleStep", a.action, n, a) || null : null) || (o.flaky && o.flaky(key) ? msg("relay.timeout") : null)));
       });
       walk(r.steps, [], 0);
       return { steps: out, failed: stop.fail };

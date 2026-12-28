@@ -2108,6 +2108,21 @@
     await made("alarm", { priority: "normal" }, "alarm без новых полей — как раньше");
   }, { needs: ["kind:camera", "createRule", "listSchedules"], layer: "profile:vms.camera/1", since: "1.10" });
 
+  // Пункт D16: встроенный сервер (fixturePatch) раньше поднимал тревогу у всех камер цели
+  test("Тревога «одна случайная камера» (vms.camera/1 1.10): в запуске — одна из камер цели, без поля — все", async () => {
+    const env = await makeEnv({ fixturePatch: noAction("preset") });
+    const two = [camA.id, camB.id].map((uid) => ({ uid }));
+    const run = async (params) => {
+      const rule = blank({ enabled: false, steps: [act("alarm", { include: two, exclude: [], gone: [], fromEvent: false }, params)] });
+      const f = await env.ok("POST", "/rules/test", { ruleId: null, rule, events: [], at: null, branches: {}, log: false });
+      return f.steps.filter((x) => x.action && x.action.action === "alarm").map((x) => x.deviceId);
+    };
+    const picked = await run({ randomCamera: true });
+    assert.ok(picked.length === 1 && [camA.id, camB.id].includes(picked[0]), "одна из двух: " + JSON.stringify(picked));
+    assert.eq((await run({ randomCamera: false })).sort(), [camA.id, camB.id].sort(), "false — обе");
+    assert.eq((await run({})).sort(), [camA.id, camB.id].sort(), "без поля — обе, как раньше");
+  }, { needs: ["kind:camera", "testRule"], layer: "profile:vms.camera/1" });
+
   // Пункт D11 (профиль vms.detector/1 1.11) и вход
   test("Включить и выключить детектор и вход из правила (профиль vms.detector/1 1.11): disable без срока и со сроком, enable", async () => {
     const env = await makeEnv();
