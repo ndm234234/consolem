@@ -208,6 +208,23 @@ test("удаление тома: назад к томам хранилища, «
   expect((await fetch(`${stand.url}/units/${VOLUME}`)).status).toBe(404);
 });
 
+test("открыт том, а удалили его хранилище: открывается место хранилища", async ({ page, openApp, stand }) => {
+  await page.clock.install();
+  await openApp(`#node=${ARCHIVE}&tab=arch`);
+  await page.getByRole("button", { name: "Ещё" }).click();
+  await page.getByRole("menuitem", { name: /Удалить/ }).click();
+  const ask = page.getByRole("dialog").or(page.getByRole("alertdialog"));
+  await ask.getByRole("textbox").fill("1");
+  await ask.getByRole("button", { name: "Удалить", exact: true }).click();
+  // Пока идёт отсчёт, человек открыл том
+  await page.evaluate(`location.hash = "#node=${VOLUME}"`);
+  await expect(page.getByRole("combobox", { name: "Диск" })).toBeVisible();
+  await page.clock.runFor(9_000);
+  await expect(page.getByText(/Хранилище удалено/)).toBeVisible();
+  expect((await fetch(`${stand.url}/units/${VOLUME}`)).status).toBe(404);
+  await expect(page.getByRole("navigation", { name: "Путь к объекту" })).toHaveText(/Сервер — Офис$/);
+});
+
 test("том на NAS: сервер ищет записи, когда пароль введён до конца", async ({ page, openApp }) => {
   const asked: unknown[] = [];
   page.on("request", (r) => {

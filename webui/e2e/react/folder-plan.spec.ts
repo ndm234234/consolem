@@ -10,6 +10,9 @@ const NIGHT = uid("40000022");
 const HANGAR = uid("40000018");
 const OTHER_SITES = uid("40000017");
 const PARKING = uid("40000019");
+const WAREHOUSE = uid("40000032");
+const MAIN_WAREHOUSE = uid("40000033");
+const GATE = uid("30000121");
 const OFFICE = uid("40000001");
 const LOBBY = uid("40000003");
 const SHOP = uid("40000006");
@@ -343,6 +346,8 @@ test("подпапку вынесли, пока шёл отсчёт удален
   // Отчёт закрыли — перенос по-прежнему ждёт
   await page.keyboard.press("Escape");
   await expect(row(page, "Ангар", 2)).toContainText("не применено");
+  // Сервер ничего не удалил — открытая папка осталась на экране
+  await expect(page.getByRole("navigation", { name: "Путь к объекту" })).toHaveText(/Ангар$/);
 });
 
 test("поиск ставит папку и её камеры туда, где они по плану", async ({ page, openApp, stand }) => {
@@ -411,4 +416,51 @@ test("снова поставленная галочка папки не бер�
   await box.click();
   await expect.poll(count).toBeGreaterThan(other);
   expect(await count(), "отмечены только оставшиеся в папке").toBeLessThan(before);
+});
+
+/** Удалить папку через меню её строки; отсчёт ещё идёт */
+async function removeFolder(page: Page, name: string, count: number) {
+  await row(page, name).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Удалить папку" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill(String(count));
+  await dialog.getByRole("button", { name: "Удалить" }).click();
+}
+
+test("удалили папку верхнего уровня: открывается её домен, а не первый", async ({ page, openApp }) => {
+  await page.clock.install();
+  await openApp(`#node=${WAREHOUSE}`);
+  await removeFolder(page, "Складской комплекс", 7);
+  await countdownUntil(page, page.getByText("«Складской комплекс» — удалено"));
+  await expect(page.getByRole("heading", { level: 1, name: "Домен 2" })).toBeVisible();
+});
+
+test("удалили папку внутри другой: открывается та, где она лежала", async ({ page, openApp }) => {
+  await page.clock.install();
+  await openApp(`#node=${HANGAR}`);
+  await removeFolder(page, "Ангар", 1);
+  await countdownUntil(page, page.getByText("«Ангар» — удалено"));
+  await expect(page.getByRole("navigation", { name: "Путь к объекту" })).toHaveText(/Прочие площадки$/);
+});
+
+test("за время отсчёта открыли папку внутри удаляемой: потом открывается домен внешней", async ({ page, openApp }) => {
+  await page.clock.install();
+  await openApp(`#node=${MAIN_WAREHOUSE}`);
+  await removeFolder(page, "Складской комплекс", 7);
+  await row(page, "Основной склад").click();
+  const path = page.getByRole("navigation", { name: "Путь к объекту" });
+  await expect(path).toContainText("Основной склад");
+  await countdownUntil(page, page.getByText("«Складской комплекс» — удалено"));
+  await expect(page.getByRole("heading", { level: 1, name: "Домен 2" })).toBeVisible();
+});
+
+test("удалили камеру без сервера: открывается её домен", async ({ page, openApp }) => {
+  await page.clock.install();
+  await openApp(`#node=${GATE}&tab=gen`);
+  await page.locator("main").getByRole("button", { name: "Ещё" }).click();
+  await page.getByRole("menuitem", { name: "Удалить", exact: true }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("1");
+  await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
+  await countdownUntil(page, page.getByText("«Ворота №1» — удалено"));
+  await expect(page.getByRole("heading", { level: 1, name: "Домен 2" })).toBeVisible();
 });

@@ -17,6 +17,7 @@ import { nav } from "../core/nav/nav";
 import { pageOption, pagePlace } from "../core/nav/rulesPage";
 import { dismiss, NO_OPERATION, queue, updateJob, type JobRow } from "../core/ops/queue";
 import { unitsByIds } from "../core/units/lists";
+import { unitQuery } from "../core/units/queries";
 import { presentUnits } from "../core/units/present";
 import { uuid } from "../core/uuid";
 import { useShowReport } from "../form/useShowReport";
@@ -148,18 +149,24 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
     /** left — кого удалить не вышло; list — кого удаляли сейчас. */
     const settle = async (list: readonly Unit[], left: ReadonlyMap<string, unknown>) => {
       const gone = list.filter((u) => !left.has(u.uid));
-      const goneIds = new Set(gone.map((u) => u.uid));
+      const removed = new Map(gone.map((u) => [u.uid, u]));
       // В порядке дерева внешняя папка идёт раньше вложенной
-      for (const f of inner ?? []) if (goneIds.has(f.parentId ?? "")) goneIds.add(f.uid);
-      for (const uid of goneIds) dropDraft(uid);
+      for (const f of inner ?? []) if (removed.has(f.parentId ?? "")) removed.set(f.uid, f);
+      for (const uid of removed.keys()) dropDraft(uid);
       const dropped = await dropDetRules(rules);
       rules = rules.filter((r) => !dropped.has(r.id));
       const { place, go } = nav.getState();
-      const opened = gone.find((u) => u.uid === place.node);
-      // Удалили открытый том — назад к списку томов хранилища, как в старой
-      const volume = opened !== undefined && isOf(system, opened.kind, "vms.volume/1");
-      if (opened)
-        go({ app: "hw", ...(opened.parentId !== null && { node: opened.parentId }), ...(volume && { tab: "arch" }) });
+      // Сервер удаляет и всё внутри удалённого. Открыт том, а удалили хранилище — нужно место хранилища
+      const known = (uid = "") => removed.get(uid) ?? client.getQueryData(unitQuery(uid).queryKey);
+      let opened: Unit | undefined;
+      for (let at = known(place.node); at; at = known(at.parentId ?? "")) if (removed.has(at.uid)) opened = at;
+      if (opened) {
+        // Удалили открытый том — назад к списку томов хранилища, как в старой
+        const volume = isOf(system, opened.kind, "vms.volume/1");
+        // Родителя нет — объект лежал прямо в домене
+        const home = opened.parentId ?? opened.domainId;
+        go({ app: "hw", ...(home !== null && { node: home }), ...(volume && { tab: "arch" }) });
+      }
       // Удалили открытый скрипт: его страница — в «Автоматизации»
       if (place.app === "rules" && gone.some((u) => place.option === pageOption({ type: "script", id: u.uid })))
         go(pagePlace({ type: "scripts" }));
@@ -187,10 +194,11 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
       const repeat = async () => {
         if (queue.getState().job?.busy) return;
         updateJob(id, (now) => ({ ...now, busy: "delete" }));
-        const again = units.filter((u) => left.has(u.uid));
         try {
           // Версии — свежие: причину человек прочёл и решил удалить объект таким, какой он сейчас
           const now = await presentUnits([...left.keys()], system.limits.idsMax);
+          const fresh = new Map(now.units.map((u) => [u.uid, u]));
+          const again = units.filter((u) => left.has(u.uid)).map((u) => fresh.get(u.uid) ?? u);
           const still = now.units.length ? await send(now.units) : new Map<string, unknown>();
           // О ком сервер и теперь не сказал, тот не удалён, а неизвестен
           const known = new Set([...now.gone, ...now.units.map((u) => u.uid)]);
