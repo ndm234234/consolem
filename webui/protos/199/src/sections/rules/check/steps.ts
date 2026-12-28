@@ -20,6 +20,7 @@ import { endsOnEvent, isUntil, STEPS, unitFields } from "../stepTable";
 import { isJump, isLoop } from "../work/flow";
 import { acsRelayNames } from "../acsRelay";
 import { isEventRef } from "../editor/eventRef";
+import { fieldsProblem } from "./actions";
 import { first } from "./catalog";
 import { isBlank, targetProblem, within, type Notifier, type Tools } from "./tools";
 import { unitParamsProblem } from "./unitParams";
@@ -256,6 +257,8 @@ function actionProblem(
   if (isUnitStep(s) && isEmptyTarget(s.target)) return t("rules.bad.unit", { name });
   const field = emptyField(s, tools);
   if (field) return t("rules.bad.field", { name, field });
+  const own = fieldsProblem(keyOf(s), valuesOf(s), name, tools);
+  if (own) return own;
   const range = rangeProblem(s, name, tools);
   if (range) return range;
   const gone = goneProblem(s, name, tools);

@@ -200,7 +200,14 @@ export function useRuleWords(
     const name = (Array.isArray(files) ? files : []).filter(isRecord).find((f) => f["path"] === path)?.["name"];
     return typeof name === "string" ? name : "";
   };
-  const steps = useStepWords({ events, unit, role, rule, sound });
+  const steps = useStepWords({
+    events,
+    unit,
+    role,
+    rule,
+    sound,
+    properties: (uid) => units.get(uid)?.properties,
+  });
   const { extras, hidden } = useStepExtras({
     unit,
     role,

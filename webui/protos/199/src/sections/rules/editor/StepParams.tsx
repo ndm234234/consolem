@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useT } from "../../../core/i18n/I18n";
 import { useWord } from "../../../core/i18n/useWord";
@@ -7,27 +7,43 @@ import { isOf } from "../../../core/kinds/abilities";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { useNav } from "../../../core/nav/nav";
 import { unitQuery } from "../../../core/units/queries";
-import { unitsByIds } from "../../../core/units/lists";
-import type { RuleContent, RuleTarget } from "../../../core/api/gen/contract.schemas";
+import type { RuleContent, RuleTarget, Unit } from "../../../core/api/gen/contract.schemas";
 import { Switch } from "../../../form/Field";
-import { useNames } from "../../../form/RefField";
 import { asFields, typeOf, type FieldSchema } from "../../../form/schema";
 import { takesRecords } from "../../../form/storage/archive";
-import { namedUnits, sharedArchives } from "../archives";
+import { camerasOf, keepArchive, namedUnits, sharedArchives } from "../archives";
 import { actionFields, eventOf, systemKey } from "../catalog";
 import { isBlank } from "../check/tools";
 import { declaredFields, isNumeric, limitError, limitValues } from "../limits";
-import { isScenario, isUnitStep, without } from "../model";
+import { valuesForMap } from "../keepCamera";
+import { FROM_EVENT, isScenario, isUnitStep, without } from "../model";
 import { useLists, useReference } from "../queries";
-import { dropHidden, NUMBERS, relayState, STEPS, withRelayState, type RelayState, type StepField } from "../stepTable";
+import {
+  dropHidden,
+  isFromMic,
+  NUMBERS,
+  relayState,
+  STEPS,
+  withMicEnd,
+  withRelayState,
+  type RelayState,
+  type StepField,
+} from "../stepTable";
 import { soundName, stepKey, type Action } from "../stepWords";
 import { useUnitsOf } from "../useUnitsOf";
+import { CameraArchive } from "./CameraArchive";
+import { CheckFlag } from "./CheckFlag";
+import { Choice, type ChoiceProps, type Option } from "./Choice";
 import type { StepContext } from "./context";
 import { EndEvents } from "./EndEvents";
+import { HowLong } from "./HowLong";
 import { MailVia } from "./MailVia";
+import { PlaceField } from "./PlaceField";
+import { ProgramPath } from "./ProgramPath";
 import { RecipientSelect } from "./RecipientSelect";
 import { RoleSelect } from "./RoleSelect";
 import { TemplateField } from "./TemplateField";
+import { TourField } from "./TourField";
 import { UnitPick } from "./UnitPick";
 import { UnitParams } from "./UnitParams";
 import { useStepUnits, type StepUnits } from "./useStepUnits";
@@ -37,6 +53,9 @@ type Values = Readonly<Record<string, unknown>>;
 interface Props extends StepContext {
   step: Action;
   values: Values;
+  /** Архив, который снял выбор других камер; пусто — не снимал */
+  lost: string;
+  onLost: (uid: string) => void;
   onChange: (values: Record<string, unknown>) => void;
 }
 const str = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
@@ -56,8 +75,10 @@ export function StepParams(props: Props) {
       ? actionFields(kinds, step.action, undefined, values).fields.map(([id]) => id)
       : reference?.ruleActions.find((a) => systemKey(a) === key)?.fields.map((f) => f.id),
   );
+  const target = isUnitStep(step) ? step.target : null;
   const shown = (STEPS[key]?.fields ?? [])
     .filter((f) => !f.on || f.on(values))
+    .filter((f) => !f.onTarget || f.onTarget(target) || values[f.id] !== undefined)
     .filter((f) => !f.optional || declared.has(f.id) || values[f.id] !== undefined);
   if (STEPS[key]?.rows) return <StepRows key={key} fields={shown} {...props} />;
   const fields = shown.map((f) => <StepInput key={f.id} field={f} {...props} />);
@@ -101,9 +122,16 @@ function StepRows({ fields, ...props }: Props & { fields: readonly StepField[] }
   }, [lost]);
   const via = VIA[key];
   const line = via && <MailVia kind={via} notifier={str(values["notifier"])} />;
+  // Подпись галочки стоит при ней самой, у положения она одна на три числа
+  const labelOf = (f: StepField) =>
+    f.type === "check"
+      ? ""
+      : f.type === "place"
+        ? t("rules.place.label")
+        : word(`rules.param.${key}.${f.id}`, word(`rules.param.${f.id}`, f.id));
   const row = (f: StepField) => (
     <div className="un-row" key={f.id}>
-      <span className="un-lb">{word(`rules.param.${key}.${f.id}`, word(`rules.param.${f.id}`, f.id))}</span>
+      <span className="un-lb">{labelOf(f)}</span>
       <div className="un-ctl" ref={f.id === lost ? at : undefined}>
         <StepInput field={f} row {...props} />
         {f.id === "notifier" && line}
@@ -129,11 +157,12 @@ interface InputProps extends Props {
   /** Подпись уже стоит слева от поля */
   row?: boolean;
 }
-function StepInput({ field, row = false, step, values, onChange, ...ctx }: InputProps) {
+function StepInput({ field, row = false, step, values, lost, onLost, onChange, ...ctx }: InputProps) {
   const { content, words, selfId, example, checks } = ctx;
   const t = useT();
   const word = useWord();
-  const { kinds } = useSystem();
+  const system = useSystem();
+  const { kinds } = system;
   const reference = useReference();
   const { rules } = useLists();
   const key = stepKey(step);
@@ -141,13 +170,35 @@ function StepInput({ field, row = false, step, values, onChange, ...ctx }: Input
   const value = values[id];
   const name = word(`rules.param.${key}.${id}`, word(`rules.param.${id}`, id));
   const label = field.optional ? t("rules.optional", { label: name }) : name;
-  // Пустой импульс — всё ещё импульс: проверка скажет «не заполнено», как в старой, а не включит реле насовсем
-  const keepsEmpty = id === "pulseMs";
+  // Пустой импульс — всё ещё импульс: проверка скажет «не заполнено», как в старой, а не включит реле насовсем.
+  // Так и с минутами: стёртое число — не «без срока»
+  const keepsEmpty = id === "pulseMs" || field.type === "howLong";
   const set = (v: unknown) => {
     // Другая команда — другие параметры: прежние уходят
     const rest = without(key === "unit" && id === "operation" ? without(values, "parameters") : values, id);
     const gone = v === undefined || (v === "" && !keepsEmpty);
     onChange(tidy(key, gone ? rest : { ...rest, [id]: v }));
+  };
+  const setArchive = (uid: string | undefined) => {
+    onLost("");
+    set(uid);
+  };
+  /** Другая камера или карта: чужой архив и положение на плане уходят вместе с ней */
+  const setUnit = (uid: string | undefined, unit?: Unit) => {
+    const next = uid ? { ...values, [id]: uid } : without(values, id);
+    if (id !== "attachCameraId") {
+      onChange(tidy(key, id === "mapId" ? valuesForMap(next, unit?.properties["mapType"]) : next));
+      return;
+    }
+    const cameras = camerasOf(
+      attachedTo(next, content),
+      (x) => (x === unit?.uid ? unit : words.units.get(x)),
+      (kind) => isOf(system, kind, "vms.camera/1"),
+      true,
+    );
+    const kept = keepArchive(next, "attachArchive", cameras && sharedArchives(cameras));
+    onLost(kept.lost);
+    onChange(tidy(key, kept.values));
   };
   const choice = (options: readonly Option[], pickFirst = !field.optional && !value) => (
     <Choice
@@ -159,15 +210,20 @@ function StepInput({ field, row = false, step, values, onChange, ...ctx }: Input
   );
   // Единицы шага «Команда единицы»: их общие команды — список «Команда»
   const stepUnits = useStepUnits(isUnitStep(step) && step.action === "unit" ? step : null, content, words);
-  const limits = declaredFields(
-    kinds,
-    reference,
-    step,
-    isUnitStep(step) ? words.targetKind(step.target) : undefined,
-  ).find(([x]) => x === id)?.[1];
+  const declared = declaredFields(kinds, reference, step, isUnitStep(step) ? words.targetKind(step.target) : undefined);
+  const schemaOf = (name: string) => declared.find(([x]) => x === name)?.[1];
+  const limits = schemaOf(id);
+  const hint = word(`rules.paramHint.${key}.${id}`, word(`rules.paramHint.${id}`, ""));
   // Подпись слева — в пустом поле её не повторяют
   const inside = row ? (field.optional ? t("rules.notRequired") : "") : label;
   const target = isUnitStep(step) ? step.target : null;
+  // «Только у того, кто запустил»: правило запускает не человек — программы не увидит никто
+  const nobody =
+    content.start === "event"
+      ? t("rules.initiator.event")
+      : content.start === "schedule"
+        ? t("rules.initiator.schedule")
+        : "";
   switch (field.type) {
     case "template":
       return (
@@ -183,27 +239,66 @@ function StepInput({ field, row = false, step, values, onChange, ...ctx }: Input
           onChange={set}
         />
       );
-    case "unit":
-      return (
+    case "unit": {
+      const empty = word(`rules.paramEmpty.${key}.${id}`, word(`rules.paramEmpty.${id}`, "—"));
+      const gone = words.gone(str(value));
+      const pick = (
         <UnitPick
           label={name}
           schema={{ ...(field.ref && { "x-ref": field.ref }), ...limits }}
           value={str(value)}
-          empty={word(`rules.paramEmpty.${key}.${id}`, word(`rules.paramEmpty.${id}`, "—"))}
-          gone={words.gone(str(value))}
+          empty={empty}
+          gone={gone}
           quiet={id === "notifier" && (key === "ntf.email" || key === "ntf.sms")}
-          onChange={set}
+          onChange={id === "attachArchive" ? setArchive : setUnit}
         />
       );
-    case "flag":
+      if (id !== "attachArchive") return pick;
       return (
-        <FlagField
+        <CameraArchive
           label={name}
-          hint={word(`rules.paramHint.${key}.${id}`, word(`rules.paramHint.${id}`, ""))}
+          cameras={attachedTo(values, content)}
+          strict
+          watched
+          value={str(value)}
+          empty={empty}
+          gone={gone}
+          lost={lost}
+          row={row}
+          onChange={setArchive}
+        >
+          {pick}
+        </CameraArchive>
+      );
+    }
+    case "flag":
+      return <FlagField label={name} hint={hint} on={value === true} onChange={(on) => set(on || undefined)} />;
+    case "check":
+      return (
+        <CheckFlag
+          label={name}
+          hint={id === "randomCamera" && !field.onTarget?.(target) ? t("rules.alarm.randomOne") : hint}
+          warn={id === "executeOnInitiator" && value === true ? nobody : ""}
           on={value === true}
           onChange={(on) => set(on || undefined)}
         />
       );
+    case "howLong":
+      return <HowLong value={value} onChange={set} />;
+    case "tour":
+      return (
+        <TourField
+          label={name}
+          cameras={namedUnits(target, content)}
+          stop={values["command"] === "stop"}
+          value={str(value)}
+          onChange={set}
+        />
+      );
+    case "path":
+      return <ProgramPath label={name} hint={hint} value={str(value)} onChange={set} />;
+    case "place":
+      return <PlaceField values={values} schemaOf={schemaOf} onChange={(next) => onChange(tidy(key, next))} />;
     case "sound":
       return <SoundField label={name} target={target} value={str(value)} onChange={set} />;
     case "recipient":
@@ -223,7 +318,16 @@ function StepInput({ field, row = false, step, values, onChange, ...ctx }: Input
       );
     case "archive":
       return (
-        <ArchiveSelect step={key} target={target} content={content} value={str(value)} label={label} onChange={set} />
+        <ArchiveSelect
+          step={key}
+          cameras={namedUnits(target, content)}
+          value={str(value)}
+          label={label}
+          gone={words.gone(str(value))}
+          lost={lost}
+          row={row}
+          onChange={setArchive}
+        />
       );
     case "preset":
     case "operation":
@@ -265,8 +369,11 @@ function StepInput({ field, row = false, step, values, onChange, ...ctx }: Input
         : asFields(
             reference?.ruleActions.find((a) => systemKey(a) === key)?.fields.find((f) => f.id === id)?.schema ?? {},
           );
-      const all = field.options ?? schema?.enum?.map(String) ?? [];
-      const shown = all.filter((x) => id !== "duration" || x === value || !schema?.enum || schema.enum.includes(x));
+      const all = field.options ?? schema?.enum?.map(String) ?? field.fallback ?? [];
+      const shown = all
+        .filter((x) => id !== "duration" || x === value || !schema?.enum || schema.enum.includes(x))
+        // Звук с микрофона сам не кончается
+        .filter((x) => !(id === "until" && x === "file" && isFromMic(values)) || x === value);
       const ends = content.start === "event" && content.triggers.some((x) => eventOf(words.events, x)?.event.ends);
       const noEnd = id === "duration" && value !== "event" && !ends;
       const fallback = typeof schema?.default === "string" ? schema.default : "";
@@ -298,7 +405,8 @@ function StepInput({ field, row = false, step, values, onChange, ...ctx }: Input
             row={row}
             schema={limits}
             value={str(value)}
-            hint={word(`rules.paramHint.${key}.${id}`, "")}
+            // Подсказка о повторе — про файл
+            hint={key === "play" && isFromMic(values) ? "" : hint}
             onChange={set}
           />
         );
@@ -453,7 +561,7 @@ function LimitedNumber({ label, row = false, schema, value, hint: own, onChange 
 /** Поля, которых у выбранного вида записи или репликации нет, на сервер не уходят. */
 /** После правки — без полей, которые она скрыла: скрытое значение система не примет, а исправить его негде. */
 function tidy(key: string, v: Values): Record<string, unknown> {
-  const rest = dropHidden(key, v);
+  const rest = key === "play" ? withMicEnd(dropHidden(key, v)) : dropHidden(key, v);
   return key === "replicate" && rest["period"] === "last" && rest["minutes"] === undefined
     ? { ...rest, minutes: 10 }
     : rest;
@@ -461,76 +569,43 @@ function tidy(key: string, v: Values): Record<string, unknown> {
 
 /** Значение в середине фразы: «Важность: тревога» */
 const lower = (v: string) => v.charAt(0).toLowerCase() + v.slice(1);
-type Option = readonly [id: string, label: ReactNode, disabled?: boolean];
-interface ChoiceProps {
-  label: string;
-  value: string;
-  options: readonly Option[];
-  onChange: (value: string) => void;
-}
-function Choice({ label, value, options, onChange }: ChoiceProps) {
-  return (
-    <div className="rl-f">
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-        {options.map(([id, text, disabled]) => (
-          <option key={id} value={id} disabled={disabled}>
-            {text}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
 /** Свойства объекта, когда он в цели один. */
 function useOnlyUnit(target: RuleTarget | null): Values | undefined {
   const only = target?.include.length === 1 && !target.include[0]?.area ? target.include[0]?.uid : undefined;
   const { data } = useQuery({ ...unitQuery(only ?? ""), enabled: only !== undefined });
   return only === undefined ? undefined : data?.properties;
 }
-interface ArchiveProps extends Omit<ChoiceProps, "options"> {
+/** Камера вложения: выбранная, а без неё — камеры событий правила. */
+const attachedTo = (values: Values, content: RuleContent) =>
+  values["attachCameraId"] ? [str(values["attachCameraId"])] : namedUnits(FROM_EVENT, content);
+
+interface ArchiveProps extends Omit<ChoiceProps, "options" | "onChange"> {
+  onChange: (uid: string | undefined) => void;
   step: string;
-  target: RuleTarget | null;
-  content: RuleContent;
+  cameras: readonly string[];
+  gone: boolean;
+  lost: string;
+  row: boolean;
 }
-function ArchiveSelect({ step, target, content, ...props }: ArchiveProps) {
-  return step === "scan" ? (
-    <WrittenSelect cameras={namedUnits(target, content)} {...props} />
-  ) : (
-    <AnyArchive step={step} {...props} />
+/** Архив записи: у «Проверить архив» камеры не известны — только основная запись, у остальных — любое хранилище. */
+function ArchiveSelect({ step, cameras, gone, lost, row, ...props }: ArchiveProps) {
+  const t = useT();
+  const empty = t(step === "scan" ? "rules.arch.main" : step === "replicate" ? "rules.arch.replica" : "rules.arch.own");
+  return (
+    <CameraArchive {...props} cameras={cameras} empty={empty} gone={gone} lost={lost} row={row}>
+      {step !== "scan" && <AnyArchive empty={empty} {...props} />}
+    </CameraArchive>
   );
 }
-/** Что проверить: основная запись или другой архив камеры; камер несколько — архив, куда пишут все. */
-function WrittenSelect({
-  cameras,
-  ...props
-}: Omit<ArchiveProps, "step" | "target" | "content"> & { cameras: string[] }) {
-  const t = useT();
-  const system = useSystem();
-  const { data } = useQuery({
-    queryKey: ["units", "archivesOf", cameras],
-    enabled: cameras.length > 0,
-    queryFn: () => unitsByIds(cameras, system.limits.idsMax),
-  });
-  // Датчик из другого события правила проверку не получит: сервер берёт только камеры
-  const own = sharedArchives((data ?? []).filter((u) => isOf(system, u.kind, "vms.camera/1")).map((u) => u.properties));
-  // Уже выбранный виден и после смены камеры
-  const ids = [...new Set(props.value ? [...own, props.value] : own)];
-  const names = useNames(ids);
-  const options = ids.map((id): Option => [id, names.get(id) ?? id]);
-  return <Choice {...props} options={[["", t("rules.arch.main")], ...options]} />;
-}
-/** Куда писать: у записи по умолчанию — свой архив камеры. */
-function AnyArchive({ step, ...props }: Omit<ArchiveProps, "target" | "content">) {
-  const t = useT();
+/** Любое хранилище, куда идёт запись. */
+function AnyArchive({ empty, ...props }: Omit<ChoiceProps, "options"> & { empty: string }) {
   const system = useSystem();
   const units = useUnitsOf({ implements: ["vms.archive/1"] }).units.filter(
     (a) => takesRecords(system, a) || a.uid === props.value,
   );
-  const own = t(step === "replicate" ? "rules.arch.replica" : "rules.arch.own");
   const unknown: Option[] =
     props.value && !units.some((u) => u.uid === props.value) ? [[props.value, props.value]] : [];
-  return <Choice {...props} options={[["", own], ...units.map((u): Option => [u.uid, u.name]), ...unknown]} />;
+  return <Choice {...props} options={[["", empty], ...units.map((u): Option => [u.uid, u.name]), ...unknown]} />;
 }
 
 interface OfUnitProps extends Omit<ChoiceProps, "options" | "onChange"> {

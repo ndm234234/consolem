@@ -88,3 +88,64 @@
 .st-form .sf-bad {
   border-color: var(--one-danger);
 }
+
+/* Галочка со словами под ней: отдельной строкой после полей */
+.st-check {
+  order: 8;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.st-check > .rl-flag {
+  width: fit-content;
+  margin-top: 4px;
+}
+.st-check > .sub {
+  margin-inline-start: 24px;
+}
+.st-form .st-check > .rl-flag {
+  align-items: center;
+  min-height: var(--ctrl-h);
+  margin-top: 0;
+}
+.st-warn {
+  color: var(--one-warning-text);
+}
+.st-calm {
+  display: flex;
+  align-items: center;
+  min-height: var(--ctrl-h);
+}
+
+/* «На сколько [10] мин [ ] без срока» — одной строкой */
+.st-long {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.st-long > input {
+  width: 72px;
+}
+.st-long > .rl-flag {
+  margin: 0;
+  margin-inline-start: 8px;
+}
+
+/* Широта, долгота и масштаб — одно место на карте */
+.st-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.st-place > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.st-place input {
+  width: 112px;
+}
+.st-place > label:nth-of-type(3) > input {
+  width: 64px;
+}

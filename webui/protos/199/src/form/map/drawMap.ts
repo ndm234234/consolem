@@ -1,4 +1,5 @@
 import type { LatLng, Leaflet } from "./leaflet";
+import { addTiles, insideWorld, ZOOM } from "./tiles";
 
 /** Точка и азимут камеры. */
 export interface Spot {
@@ -28,21 +29,8 @@ export const turn = (degrees: number) => ((Math.round(degrees) % 360) + 360) % 3
 export function drawMap(L: Leaflet, { box, center, spot, azimuth, onMove, onFail }: Options): SpotMap {
   let now: Spot | null = spot;
   let angle = azimuth;
-  let loaded = 0;
-  let failed = 0;
-  const map = L.map(box, { center: [center.lat, center.lon], zoom: center.zoom, minZoom: 2, maxZoom: 19 });
-  const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19,
-    attribution:
-      '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
-  }).addTo(map);
-  tiles.on("tileload", () => {
-    loaded++;
-  });
-  tiles.on("tileerror", () => {
-    failed++;
-    if (!loaded && failed >= 3) onFail();
-  });
+  const map = L.map(box, { center: [center.lat, center.lon], zoom: center.zoom, ...ZOOM });
+  addTiles(L, map, onFail);
   // Атрибуты SVG не читают var(): цвета берём готовыми
   const css = getComputedStyle(document.documentElement);
   const accent = css.getPropertyValue("--one-accent").trim() || "currentColor";
@@ -70,8 +58,7 @@ export function drawMap(L: Leaflet, { box, center, spot, azimuth, onMove, onFail
     handle.setLatLng(end);
   };
   const put = (lat: number, lon: number) => {
-    const inside = lon >= -180 && lon <= 180 ? lon : ((lon + 540) % 360) - 180;
-    now = { lat: Math.min(90, Math.max(-90, lat)), lon: inside, azimuth: angle };
+    now = { ...insideWorld(lat, lon), azimuth: angle };
     if (!map.hasLayer(dot)) for (const layer of [dot, line, handle]) layer.addTo(map);
     draw();
     onMove(now);

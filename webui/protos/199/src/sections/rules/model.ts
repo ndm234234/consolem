@@ -162,6 +162,7 @@ const UNIT_FIELDS = [
   "attachArchive",
   "speakerId",
   "mapId",
+  "micId",
 ];
 function fieldUnits(values: Readonly<Record<string, unknown>>): string[] {
   const named = UNIT_FIELDS.flatMap((name) => values[name]);

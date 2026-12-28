@@ -19,6 +19,8 @@ export interface LeafletMap {
   latLngToLayerPoint: (at: At) => XY;
   layerPointToLatLng: (at: XY) => LatLng;
   setView: (at: At, zoom: number) => void;
+  getCenter: () => LatLng;
+  getZoom: () => number;
   fitBounds: (box: readonly At[], options: object) => void;
   invalidateSize: () => void;
   remove: () => void;

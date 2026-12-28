@@ -35,7 +35,8 @@ interface Props {
   /** Канал назвать вместе с его устройством: «Канал 1 · Dahua NVR» */
   owners?: boolean;
   self: { uid: string; domainId: string | null } | null;
-  onChange: (value: string[]) => void;
+  /** Выбранные uid и те из объектов, что уже прочитаны списком */
+  onChange: (value: string[], units: readonly Unit[]) => void;
 }
 
 /** Объектов больше — вместо списка поле с поиском по серверу */
@@ -55,7 +56,7 @@ export function RefField({
   label,
   gone,
   self,
-  onChange,
+  onChange: onPick,
 }: Props) {
   const t = useT();
   const system = useSystem();
@@ -80,6 +81,7 @@ export function RefField({
         signal,
       ),
   });
+  const onChange = (next: string[]) => onPick(next, found.data?.filter((u) => next.includes(u.uid)) ?? []);
   const names = useNames(value);
   const chosen: Choice[] = value.map((uid) => ({ uid, name: names.get(uid) ?? gone ?? uid }));
   const channels = owners ? (found.data ?? []).filter((u) => u.kind === "channel") : [];
