@@ -25,13 +25,16 @@ const order = async (page: Page, cameras: number) => {
   await expect(page.getByText(/^около /)).toBeVisible();
 };
 /** Стенд, где запись камеры не выгружается: её сервер записи не отвечает */
-const failing = async (page: Page, url: string, name: string, more: object = {}) => {
+const failing = async (page: Page, url: string, name: string | string[], more: object = {}) => {
   const { items } = (await (await fetch(`${url}/units?implements=vms.camera/1&limit=200`)).json()) as {
     items: { uid: string; name: string }[];
   };
-  const camera = items.find((c) => c.name === name);
-  if (!camera) throw new Error(`нет камеры «${name}»`);
-  const stand = { ...more, exportFail: { [camera.uid]: "unreachable" } };
+  const cameras = [name].flat().map((x) => {
+    const camera = items.find((c) => c.name === x);
+    if (!camera) throw new Error(`нет камеры «${x}»`);
+    return [camera.uid, "unreachable"];
+  });
+  const stand = { ...more, exportFail: Object.fromEntries(cameras) as Record<string, string> };
   const reset = await fetch(`${url}/test/reset`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -265,14 +268,14 @@ test("вышла часть камер: об этом говорят уведо�
   await main.getByLabel("Пароль", { exact: true }).fill("Секрет-файла");
   await go(page).click();
   await page.getByRole("tab", { name: "Журнал" }).click();
-  await expect(page.getByText("Экспорт готов частично. Не вышло камер: 1 из 2")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Экспорт готов частично. Камер без файла: 1 из 2")).toBeVisible({ timeout: 20_000 });
   await page.locator(".ttu").getByRole("button", { name: "Показать" }).click();
 
   const row = page.locator("#tree .n", { hasText: "Главный вход +1" });
-  await expect(row).toContainText("не вышло: 1 из 2");
+  await expect(row).toContainText("не удалось: 1 из 2");
   await expect(row.getByTitle("Готово частично")).toBeVisible();
   await expect(main.getByText("Готово частично", { exact: true })).toBeVisible();
-  await expect(main.getByText("Не вышло камер: 1 из 2")).toBeVisible();
+  await expect(main.getByText("Камер без файла: 1 из 2")).toBeVisible();
   await expect(main.getByText("Готово", { exact: true })).toHaveCount(0);
 
   await expect(main.getByRole("row", { name: /\.zip/ })).toContainText("с паролем");
@@ -297,10 +300,10 @@ test("вышла часть камер: об этом говорят уведо�
     await ask.getByRole("button", { name: "Повторить", exact: true }).click();
   };
   await repeat();
-  await expect(main.getByText("Не вышло", { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(main.getByText("Не удалось", { exact: true })).toBeVisible({ timeout: 20_000 });
   await row.click();
   const next = "Чтобы повторить ещё раз, нажать «Открыть повтор», затем «Повторить неудачные».";
-  await expect(main.getByText(`У этой выгрузки уже есть повтор. Его состояние: «Не вышло». ${next}`)).toBeVisible();
+  await expect(main.getByText(`У этой выгрузки уже есть повтор. Его состояние: «Не удалось». ${next}`)).toBeVisible();
   await expect(retry).toHaveCount(0);
   const open = main.getByRole("button", { name: "Открыть повтор" });
   await open.click();
@@ -421,11 +424,21 @@ test("не вышла ни одна камера: в другом разделе
   await pick(page, ["Запасной вход"]);
   await go(page).click();
   await page.getByRole("tab", { name: "Журнал" }).click();
-  const said = page.locator(".ttu").filter({ hasText: "Экспорт не вышел" });
+  // Уведомление называет камеру и причину
+  const said = page.locator(".ttu").filter({ hasText: "Запасной вход»: сервер записи не отвечает" });
   await expect(said).toBeVisible({ timeout: 20_000 });
   expect(await jobs(stand.url)).toMatchObject([{ state: "failed" }]);
   await said.getByRole("button", { name: "Показать" }).click();
-  await expect(page.getByRole("main").getByText("Не вышло", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main").getByText("Не удалось", { exact: true })).toBeVisible();
+});
+
+test("не вышли все камеры, и их несколько: уведомление говорит, что файлов нет", async ({ page, openApp, stand }) => {
+  await openApp();
+  await failing(page, stand.url, ["Главный вход", "Запасной вход"]);
+  await pick(page, ["Главный вход", "Запасной вход"]);
+  await go(page).click();
+  await page.getByRole("tab", { name: "Журнал" }).click();
+  await expect(page.getByText("Экспорт не удался. Файлов нет ни с одной из 2 камер")).toBeVisible({ timeout: 20_000 });
 });
 
 test("выгрузку отменили сами: уведомления о неудаче нет", async ({ page, openApp, stand }) => {
@@ -436,5 +449,5 @@ test("выгрузку отменили сами: уведомления о не
   await page.getByRole("tab", { name: "Журнал" }).click();
   await expect.poll(async () => (await jobs(stand.url))[0]?.state).toBe("cancelled");
   await page.waitForTimeout(500);
-  await expect(page.getByText("Экспорт не вышел")).toHaveCount(0);
+  await expect(page.getByText(/Не удалось выгрузить|Экспорт не удался/)).toHaveCount(0);
 });

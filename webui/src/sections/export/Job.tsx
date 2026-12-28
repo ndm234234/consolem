@@ -12,6 +12,7 @@ import {
   absentCameras,
   dropExport,
   failedCameras,
+  failedWords,
   isRunning,
   outcome,
   retryOf,
@@ -73,7 +74,7 @@ export function Job({ job, reference }: { job: Export; reference: ExportReferenc
             <span className="sub">{t("exp.done", { ...progress })}</span>
           ) : (
             // Отмена — не неудача: числа рядом с ней нет
-            state !== "cancelled" && <span className="sub">{t("exp.failedCameras", failed)}</span>
+            state !== "cancelled" && <span className="sub">{t("exp.failedCameras", failedWords(job))}</span>
           )}
           <Actions job={job} retry={retry} reference={reference} title={words.title(job)} />
         </div>

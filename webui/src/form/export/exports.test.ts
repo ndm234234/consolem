@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Export, ExportPart } from "../../core/api/gen/contract.schemas";
-import { absentCameras, failedCameras, outcome, retryOf } from "./exports";
+import { absentCameras, failedCameras, failedCode, failedWords, outcome, retryOf } from "./exports";
 
 const parts = (...list: [uid: string, state: ExportPart["state"]][]) =>
   list.map(([uid, state]) => ({ uid, state, percent: 100 }));
@@ -15,6 +15,21 @@ test("неудачные камеры: считаем камеры, а не ча
 test("в общем файле нет камеры, от которой не вышло ничего", () => {
   expect(absentCameras(job({ parts: parts(["a", "ok"], ["a", "fail"], ["b", "fail"], ["b", "fail"]) }))).toEqual(["b"]);
   expect(absentCameras(job({ parts: parts(["a", "ok"], ["b", "ok"]) }))).toEqual([]);
+});
+
+test("«без файла» — только когда неудачные камеры не дали ничего", () => {
+  const some = (...list: Parameters<typeof parts>) => failedWords(job({ parts: parts(...list) }));
+  expect(some(["a", "ok"], ["b", "fail"])).toEqual({ n: 1, total: 2, some: "no" });
+  expect(some(["a", "ok"], ["a", "fail"], ["b", "fail"])).toEqual({ n: 2, total: 2, some: "yes" });
+});
+
+test("причину называем, когда она одна", () => {
+  const codes = (...list: ExportPart["code"][]) =>
+    failedCode(job({ parts: list.map((code) => ({ uid: "a", state: "fail", percent: 0, ...(code && { code }) })) }));
+  expect(codes("offline", "offline")).toBe("offline");
+  expect(codes("offline", "limit")).toBeUndefined();
+  expect(codes("offline", undefined)).toBeUndefined();
+  expect(codes(undefined)).toBeUndefined();
 });
 
 test("«Готово» — только когда вышли все камеры", () => {

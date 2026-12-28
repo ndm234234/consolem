@@ -121,7 +121,7 @@ function General({ unit }: { unit: Unit }) {
         <button type="button" className="lk" onClick={openDevices}>
           {t("server.devices")}
         </button>
-        . {t("server.devicesHow")}
+        .
       </p>
     </>
   );

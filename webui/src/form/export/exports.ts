@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { Export } from "../../core/api/gen/contract.schemas";
+import type { Export, ExportPart } from "../../core/api/gen/contract.schemas";
 
 export const EXPORTS = ["exports"];
 // «Печать»: готовый файл этих заданий надо открыть
@@ -16,6 +16,16 @@ export function failedCameras({ parts }: Export): { n: number; total: number } {
 export function absentCameras({ parts }: Export): string[] {
   const got = new Set(parts.filter((p) => p.state === "ok").map((p) => p.uid));
   return [...new Set(parts.map((p) => p.uid))].filter((uid) => !got.has(uid));
+}
+/** Числа для слов о неудачных камерах. `some`: кто-то из них часть файлов дал, «без файла» о нём сказать нельзя. */
+export function failedWords(job: Export): { n: number; total: number; some: "yes" | "no" } {
+  const failed = failedCameras(job);
+  return { ...failed, some: absentCameras(job).length < failed.n ? "yes" : "no" };
+}
+/** Одна причина на все неудачные части. Причин несколько или сервер их не назвал — причины нет. */
+export function failedCode({ parts }: Export): ExportPart["code"] {
+  const codes = new Set(parts.filter((p) => p.state === "fail").map((p) => p.code));
+  return codes.size === 1 ? [...codes][0] : undefined;
 }
 /** Состояние для человека: «Готово» сервер пишет и тогда, когда файл дала только часть камер. */
 export function outcome(job: Export): Export["state"] | "partly" {
