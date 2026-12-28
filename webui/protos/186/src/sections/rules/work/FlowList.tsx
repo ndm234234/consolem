@@ -2,15 +2,17 @@ import { Fragment, useState, type ReactNode } from "react";
 import { Row } from "../scheme/Row";
 import type { RuleRunWork, RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
-import { Confirm } from "../../../ui/Confirm";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { Icon } from "../../../ui/Icon";
 import type { StepContext } from "../editor/context";
 import { GroupedSelect } from "../editor/GroupedSelect";
+import { InsertSelect } from "../editor/PlusSelect";
 import { StepFields } from "../editor/StepFields";
-import { keepTarget, optionId, useStepOptions, type StepOption, taskOptions } from "../editor/StepKind";
+import { keepTarget, optionId } from "../editor/StepKind";
+import { useDropQuestion } from "../editor/useDropQuestion";
 import { useMoves } from "../editor/useMoves";
 import { DEPTH_MAX, hasBranches, isControl } from "../model";
+import { yesNo } from "../waits";
 import { IconButton, NumberInput } from "../parts";
 import { useReference } from "../queries";
 import { CallFields } from "./CallFields";
@@ -24,19 +26,17 @@ import {
   isNotChosen,
   isTask,
   loopBeside,
-  newLoop,
   NOT_CHOSEN,
   OUTCOMES,
   outOfLoop,
   ROUNDS_MAX,
-  withOutcome,
   worksIn,
   worksUnder,
 } from "./flow";
 import { usePage } from "../view";
-import { creatable } from "./create";
-import { NewTaskDialog } from "./NewTaskDialog";
-import { runTask, type Tasks } from "./tasks";
+import { OutcomeSelect, outcomesOf, outcomeValue } from "./OutcomeSelect";
+import type { Tasks } from "./tasks";
+import { useNewItem } from "./useNewItem";
 
 interface Context extends StepContext {
   /** null — ещё не прочитаны */
@@ -51,88 +51,15 @@ interface ListProps extends Context {
   /** Вынести пункт из повтора: есть только у списка самого повтора */
   onOut?: (i: number) => void;
 }
-/** Задания ещё нет: завести его, не уходя со сценария */
-const NEW_TASK = "new";
-const JUMPS = ["continue", "break"] as const;
-const useDeepest = () => useReference()?.limits.ruleDepth ?? DEPTH_MAX;
-
-/** Правка уберёт вложенные пункты: сначала вопрос. */
-function useDropQuestion() {
-  const t = useT();
-  const [asking, setAsking] = useState<{ n: number; run: () => void } | null>(null);
-  const ask = (n: number, run: () => void) => {
-    if (n > 0) setAsking({ n, run });
-    else run();
-  };
-  const question = asking && (
-    <Confirm
-      title={t("rules.work.drop")}
-      action={t("rules.remove")}
-      cancel={t("common.cancel")}
-      onConfirm={asking.run}
-      onClose={() => setAsking(null)}
-    >
-      <p>{t("rules.work.drop.text", { n: asking.n })}</p>
-      <p className="sub">{t("rules.canReset")}</p>
-    </Confirm>
-  );
-  return { ask, question };
-}
-
-/** Один список, как у правил: задания, действия, ход выполнения. Задания — первыми. */
-function useItemOptions({ content, tasks, depth = 0, inLoop = false }: Context): StepOption[] {
-  const t = useT();
-  const deepest = useDeepest();
-  const { control } = useSystem();
-  // Следующий пункт и так ждёт конца прежнего. Чем кончится сценарий после «Прервать», контракт ещё не сказал
-  const own = useStepOptions(content, depth).filter((o) => o.id !== "c:after" && o.id !== "c:abort");
-  const flow = t("rules.ctl");
-  const jumps = JUMPS.filter(control).map((jump): StepOption => ({
-    id: `c:${jump}`,
-    label: t(`rules.ctl.${jump}`),
-    group: flow,
-    make: () => ({ control: jump }),
-  }));
-  const loop: StepOption = {
-    id: "c:loop",
-    label: t("rules.work.loop"),
-    group: flow,
-    alias: t("rules.work.loopFind"),
-    make: () => newLoop(),
-  };
-  return [
-    ...(control("runWork") ? taskOptions(tasks?.values() ?? [], t("rules.work.tasks")) : []),
-    ...own.map((o): StepOption => ({ ...o, make: () => withoutEvent(o.make(), t("rules.work.ask")) })),
-    // Повтора внутри повтора не бывает: запуск называет один раунд
-    ...(control("loop") && !inLoop && depth < deepest ? [loop] : []),
-    ...(inLoop ? jumps : []),
-  ];
-}
-/** События у сценария нет: «устройство из события» и «{камера}» в вопросе ему не подходят */
-function withoutEvent(s: RuleStep | null, text: string): RuleStep | null {
-  if (!s || !isControl(s)) return s;
-  return s.control === "check" ? { ...s, target: null } : s.control === "ask" ? { ...s, text } : s;
-}
-
 /** Задания и действия по порядку: строка на каждое, под ней — только те исходы, которые настроили. */
 export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListProps) {
   const { tasks, words, depth = 0, inLoop = false } = ctx;
   const t = useT();
   const { open } = usePage();
-  const deepest = useDeepest();
-  const options = useItemOptions(ctx);
-  const [creating, setCreating] = useState(false);
-  const system = useSystem();
-  const canCreate = system.control("runWork") && creatable(system, "task").length > 0;
-  const tasksEnd = options.findLastIndex((o) => o.id.startsWith("w:")) + 1;
-  const toAdd = canCreate
-    ? options.toSpliced(tasksEnd, 0, {
-        id: NEW_TASK,
-        label: `${t("work.new.task")}…`,
-        group: t("rules.work.tasks"),
-        make: () => null,
-      })
-    : options;
+  const { control } = useSystem();
+  const { deepest, kindsAt, optionsAt, pick, dialog } = useNewItem(ctx.content, tasks);
+  const options = kindsAt(depth, inLoop);
+  const toAdd = optionsAt(depth, inLoop);
   const { said, say, move, focusOn, taker } = useMoves(steps, prefix, onChange);
   const { question, ask } = useDropQuestion();
   // Исходы открыли: пока в них ничего не выбрали, это не правка
@@ -143,18 +70,11 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
     setOpened((was) => was.map((x) => (x === step ? next : x)));
     onChange(steps.with(i, next));
   };
-  const append = (made: RuleStep) => {
-    focusOn(steps.length, "kind");
-    onChange([...steps, made]);
-  };
-  const add = (id: string) => {
-    if (id === NEW_TASK) {
-      setCreating(true);
-      return;
-    }
-    const made = options.find((o) => o.id === id)?.make();
-    if (made) append(made);
-  };
+  const add = (at: number, id: string) =>
+    pick(id, (made) => {
+      focusOn(at, "kind");
+      onChange(steps.toSpliced(at, 0, made));
+    });
   const replace = (i: number, step: RuleStep, id: string) => {
     const option = options.find((o) => o.id === id);
     const made = option?.make();
@@ -162,9 +82,9 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
     const next = keepTarget(made, step, words, option?.kinds);
     if (isTask(step) && isTask(next)) {
       const changed = changeTask(step, next, tasks?.get(next.kind)?.outcomes ?? OUTCOMES);
-      ask(changed.lost, () => put(i, changed.step));
-    } else if (hasBranches(step) && hasBranches(next)) put(i, { ...next, yes: step.yes, no: step.no });
-    else ask(worksUnder(step), () => put(i, next));
+      ask("work.drop", changed.lost, () => put(i, changed.step));
+    } else if (hasBranches(step) && hasBranches(next)) put(i, { ...next, yes: step.yes ?? [], no: step.no ?? [] });
+    else ask("work.drop", worksUnder(step), () => put(i, next));
   };
   return (
     <>
@@ -180,6 +100,11 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
         const outcomes = isTask(step) && (opened.includes(step) || hasOn);
         return (
           <Fragment key={i}>
+            <InsertSelect
+              label={t("rules.insert.beforeWork", { n: num })}
+              options={toAdd}
+              onChange={(id) => add(i, id)}
+            />
             <Row at={`then:${num}`} className="rl-row" role="group" aria-label={t("rules.work.item", { n: num })}>
               <div className="rl-n">{num}</div>
               {isLoop(step) ? (
@@ -254,7 +179,7 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
                   type="button"
                   className="lk lk-act"
                   onClick={() =>
-                    ask(worksUnder(step), () => {
+                    ask("work.drop", worksUnder(step), () => {
                       const cleared: RuleRunWork = { ...step };
                       delete cleared.on;
                       setOpened((was) => was.filter((x) => x !== step));
@@ -265,7 +190,7 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
                   {t("agt.work.resetOutcomes")}
                 </button>
               )}
-              {system.control("loop") && !inLoop && canRepeat(step, depth, deepest) && (
+              {control("loop") && !inLoop && canRepeat(step, depth, deepest) && (
                 <button
                   type="button"
                   className="lk lk-act"
@@ -310,7 +235,7 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
                 <IconButton
                   icon="x"
                   label={t("rules.stepRemove", { n: num, k: 0 })}
-                  onClick={() => ask(worksUnder(step), () => onChange(steps.toSpliced(i, 1)))}
+                  onClick={() => ask("work.drop", worksUnder(step), () => onChange(steps.toSpliced(i, 1)))}
                 />
               </div>
             </Row>
@@ -327,7 +252,7 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
               }}
               // С последним пунктом уходит и повтор, а с ним — ветка «раунды кончились»
               onOut={(k) =>
-                ask(isLoop(step) && step.steps.length === 1 ? worksIn(step.onExhausted ?? []) : 0, () => {
+                ask("work.drop", isLoop(step) && step.steps.length === 1 ? worksIn(step.onExhausted ?? []) : 0, () => {
                   say(t("rules.work.outSaid", { n: `${num}.${k + 1}` }));
                   onChange(outOfLoop(steps, i, k));
                 })
@@ -344,12 +269,12 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
             first={`${t("rules.work.add")}…`}
             unknown=""
             options={toAdd}
-            onChange={add}
+            onChange={(id) => add(steps.length, id)}
           />
         </div>
       </div>
       {question}
-      {creating && <NewTaskDialog onCreated={(task) => append(runTask(task))} onClose={() => setCreating(false)} />}
+      {dialog}
     </>
   );
 }
@@ -406,16 +331,16 @@ function Inner({ step, num, outcomes, onChange, onOut, ...ctx }: InnerProps) {
   }
   if (!hasBranches(step)) return null;
   const above = step.control === "check" ? [...checks, step.what] : checks;
-  return (["yes", "no"] as const).map((b) => {
+  return yesNo(step).map(([b, inner]) => {
     const title = t(`rules.branch.${step.control}.${b}`);
     return (
       <div className="rl-br" key={b} role="group" aria-label={title}>
         <div className="rl-brh">{title}</div>
-        {!step[b].length && <p className="sub rl-nothing">{t("rules.work.go")}</p>}
+        {!inner.length && <p className="sub rl-nothing">{t("rules.work.go")}</p>}
         <FlowList
           {...ctx}
           checks={above}
-          steps={step[b]}
+          steps={inner}
           prefix={`${num}${t(`rules.branch.letter.${b}`)}.`}
           depth={depth + 1}
           onChange={(list) => onChange({ ...step, [b]: list })}
@@ -429,20 +354,18 @@ type OutcomesProps = Context & { step: RuleRunWork; num: string; onChange: (step
 /** Строка на исход: что делать. */
 function Outcomes({ step, num, onChange, ...ctx }: OutcomesProps) {
   const t = useT();
-  const declared = ctx.tasks?.get(step.kind)?.outcomes ?? OUTCOMES;
-  // Исход, которого у задания больше нет, виден, пока его ветку не убрали
   return (
     <div className="wk-outs">
-      {OUTCOMES.filter((o) => declared.includes(o) || step.on?.[o]).map((o) => (
+      {outcomesOf(step, ctx.tasks?.get(step.kind)?.outcomes).map(({ outcome: o, absent, steps, put }) => (
         <Exit
           key={o}
           {...ctx}
           badge={<span className={`wk-badge ${o}`}>{t(`rules.outcome.${o}`)}</span>}
           label={t("rules.work.outcomeN", { n: num, outcome: t(`rules.outcome.${o}`) })}
-          absent={!declared.includes(o) ? "gone" : o === "ok" ? "go" : "fail"}
-          steps={step.on?.[o]}
+          absent={absent}
+          steps={steps}
           prefix={`${num}${t(`rules.branch.letter.${o}`)}.`}
-          onChange={(list) => onChange(withOutcome(step, o, list))}
+          onChange={(list) => onChange(put(list))}
         />
       ))}
     </div>
@@ -460,52 +383,21 @@ interface ExitProps extends Context {
 }
 /** Что дальше: одна строка. Вложенный список — только когда здесь выполняют свои задания. */
 function Exit({ badge, label, absent, steps, prefix, onChange, ...ctx }: ExitProps) {
-  const t = useT();
   const { depth = 0, inLoop = false } = ctx;
-  const deepest = useDeepest();
-  const { control } = useSystem();
-  const { question, ask } = useDropQuestion();
+  const deepest = useReference()?.limits.ruleDepth ?? DEPTH_MAX;
   // Один переход бывает и выбором в строке, и пунктом своего списка
   const [own, setOwn] = useState(false);
-  const only = steps?.length === 1 ? steps[0] : undefined;
-  const value = !steps ? "" : only && isJump(only) && !own ? only.control : steps.length ? "steps" : "go";
-  const choose = (v: string) => {
-    setOwn(v === "steps");
-    if (v === "") onChange(undefined);
-    else if (v === "steps") onChange([NOT_CHOSEN]);
-    else onChange(v === "continue" || v === "break" ? [{ control: v }] : []);
-  };
   return (
     <div className="wk-out">
-      <div className="wk-out-line">
-        {badge}
-        <Icon name="chevron-right" />
-        <select
-          aria-label={label}
-          value={value}
-          onChange={(e) => {
-            const v = e.target.value;
-            ask(worksIn(steps ?? []), () => choose(v));
-          }}
-        >
-          <option value="">{t(`rules.work.${absent}`)}</option>
-          {(absent !== "go" || value === "go") && <option value="go">{t("rules.work.go")}</option>}
-          {/* Переход — тоже вложенный пункт: глубже предела его не поставить */}
-          {depth < deepest && (
-            <>
-              {/* Уже выбранный переход виден, даже если система его больше не объявляет */}
-              {inLoop &&
-                JUMPS.filter((x) => control(x) || x === value).map((x) => (
-                  <option key={x} value={x}>
-                    {t(`rules.ctl.${x}`)}
-                  </option>
-                ))}
-              <option value="steps">{t("rules.work.steps")}</option>
-            </>
-          )}
-        </select>
-      </div>
-      {value === "steps" && steps && (
+      <OutcomeSelect
+        {...{ badge, label, absent, steps, own, inLoop }}
+        canNest={depth < deepest}
+        onChange={(list, isOwn) => {
+          setOwn(isOwn);
+          onChange(list);
+        }}
+      />
+      {steps && outcomeValue(steps, own) === "steps" && (
         <div className="rl-br">
           <FlowList
             {...ctx}
@@ -516,7 +408,6 @@ function Exit({ badge, label, absent, steps, prefix, onChange, ...ctx }: ExitPro
           />
         </div>
       )}
-      {question}
     </div>
   );
 }

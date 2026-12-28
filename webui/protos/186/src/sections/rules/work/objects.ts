@@ -31,15 +31,26 @@ import { isTask, OUTCOMES } from "./flow";
 
 const NONE: readonly Unit[] = [];
 
-/** Объекты профиля. units: null — ещё не прочитаны, failed — и не прочитались. Нет такого вида — пусто. */
-export function useUnitsOf(profile: string, enabled = true): { units: readonly Unit[] | null; failed: boolean } {
-  const { kinds, can } = useSystem();
-  const own = (hasWork({ kinds }) && kindsWith(kinds, [profile])) || [];
-  const known = own.length > 0 && can("listUnits");
-  const { data, isError } = useQuery({ ...unitsQuery({ kind: own.join(",") }), enabled: known && enabled });
-  return { units: known ? (data ?? null) : NONE, failed: isError };
+interface UnitsOf {
+  units: readonly Unit[] | null;
+  failed: boolean;
+  /** Первый ответ уже был, хотя бы отказ */
+  asked: boolean;
 }
 export const PROFILE = { scenario: "core.task/1", task: "core.step/1" } as const;
+const WORK: readonly string[] = Object.values(PROFILE);
+/**
+ * Объекты профиля. units: null — ещё не прочитаны, failed — и не прочитались. Нет такого вида — пусто. Задания и
+ * сценарии система объявляет вместе: нет одного из видов — пусты оба. Другие профили (скрипты) от них не зависят.
+ */
+export function useUnitsOf(profile: string, enabled = true): UnitsOf {
+  const { kinds, can } = useSystem();
+  const shown = !WORK.includes(profile) || hasWork({ kinds });
+  const own = (shown && kindsWith(kinds, [profile])) || [];
+  const known = own.length > 0 && can("listUnits");
+  const { data, isError, isFetched } = useQuery({ ...unitsQuery({ kind: own.join(",") }), enabled: known && enabled });
+  return { units: known ? (data ?? null) : NONE, failed: isError, asked: isFetched };
+}
 export const useTaskUnits = () => useUnitsOf("core.step/1");
 
 /** Сценарий — объект (core.task/1) и правило с его ходом. Открывают его по правилу, а без хода — по объекту. */
