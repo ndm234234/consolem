@@ -207,3 +207,17 @@ test("поток, декодер и сжатие кадра — словами: 
   await page.reload();
   await expect(main.getByLabel("Поток", { exact: true }).getByRole("option", { selected: true })).toHaveText("Второй");
 });
+
+// И-126: под именем — «1 изменение», внизу карточки — «2 изменения»
+test("детектор: число правок называет одно место — низ карточки", async ({ page, openApp }) => {
+  await openApp(`#node=${MOTION}`);
+  const head = page.locator(".dw-head");
+  await expect(head).toContainText("Детектор работает с этими настройками");
+  await head.getByLabel("Имя").fill("Движение у входа");
+  await expect(head).toContainText("Изменения не применены");
+  await page.getByRole("slider", { name: "Чувствительность" }).fill("20");
+  await expect(page.locator("#cardFoot")).toContainText("Не применено: 2 изменения");
+  await expect(page.getByText(/\d+ изменени[ея]/)).toHaveCount(1);
+  await page.getByRole("button", { name: "Сбросить" }).click();
+  await expect(head).toContainText("Детектор работает с этими настройками");
+});

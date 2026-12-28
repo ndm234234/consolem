@@ -130,13 +130,6 @@ test("детектор, «Все параметры»: свойства этог
   await main(page).getByRole("button", { name: "Вернуться к настройке" }).click();
 });
 
-test("детектор: правка имени не меняет «Детектор работает с этими настройками»", async ({ page, openApp }) => {
-  await openApp(`#node=${DETECTOR}`);
-  await main(page).getByRole("textbox", { name: "Имя", exact: true }).last().fill("Проверка 1");
-  await expect(page.locator("#cardFoot")).toContainText("Не применено: 1 изменение — Имя");
-  await expect(main(page).getByText("Детектор работает с этими настройками")).toBeVisible();
-});
-
 test("камера, надпись: цвет, который уже выбран, правки не даёт", async ({ page, openApp }) => {
   await openApp(`#node=${CAMERA}&tab=vid`);
   const block = main(page).getByRole("region", { name: "Наложение текста" });

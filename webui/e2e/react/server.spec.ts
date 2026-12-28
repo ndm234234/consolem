@@ -212,3 +212,24 @@ test("роль сервера: текущая и «Резервный»", async 
   await expect(options).toHaveCount(2);
   await expect(options.last()).toHaveText("Резервный");
 });
+
+// И-55: «Общие» говорили, что устройств у сервера нет, а вкладка «Устройства» показывала его камеры
+for (const [where, slice] of [
+  ["", ""],
+  [" в срезе «Хранилища»", "&slice=arch"],
+] as const)
+  test(`сервер, «Общие»${where}: об устройствах сказано то же, что на вкладке «Устройства», и ссылка ведёт на неё`, async ({
+    page,
+    openApp,
+  }) => {
+    await openApp(`#node=${SERVER}&tab=gen${slice}`);
+    const main = page.getByRole("main");
+    await expect(main.getByText(/не привязаны к серверу/)).toHaveCount(0);
+    await main
+      .getByRole("paragraph")
+      .filter({ hasText: "Устройства" })
+      .getByRole("button", { name: "Устройства" })
+      .click();
+    await expect(page.locator(".tabs .tab.on")).toHaveText("Устройства");
+    await expect(main.getByText("Главный вход").first()).toBeVisible();
+  });

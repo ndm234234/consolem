@@ -11,6 +11,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { keep } from "../../core/kept";
 import { nav, useNav } from "../../core/nav/nav";
 import { pagePlace, SCRIPTS_LIST } from "../../core/nav/rulesPage";
+import { nodePlace } from "../../core/nav/usualTab";
 import { unitsQuery } from "../../core/units/lists";
 import { useZoneName } from "../../core/units/timezones";
 import { Chips } from "../../form/Chips";
@@ -93,6 +94,12 @@ function General({ unit }: { unit: Unit }) {
   const domainId = unit.domainId ?? "";
   const domain = useNames(domainId ? [domainId] : []).get(domainId) ?? "—";
   const offline = unit.status?.link === "offline";
+  const openDevices = () => {
+    const { place } = nav.getState();
+    // У сервера в срезе «Хранилища» такой вкладки нет
+    if (place.slice === "arch") go({ app: "hw", node: unit.uid, tab: "cams" }, { link: true });
+    else go({ ...nodePlace(place, unit.uid), tab: "cams" });
+  };
   return (
     <>
       <LinkBadge unit={unit} of="server" /> <span className="sub">{t(offline ? "server.lost" : "server.works")}</span>
@@ -111,7 +118,7 @@ function General({ unit }: { unit: Unit }) {
       </p>
       <p className="sub">
         {t("server.devicesWhere")}{" "}
-        <button type="button" className="lk" onClick={() => go(nav.getState().place, { link: true })}>
+        <button type="button" className="lk" onClick={openDevices}>
           {t("server.devices")}
         </button>
         . {t("server.devicesHow")}

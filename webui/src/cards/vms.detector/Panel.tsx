@@ -1,8 +1,7 @@
-import { FormattedMessage } from "react-intl";
 import { useTypeText } from "../../form/detectors/useTypeText";
 import type { Unit } from "../../core/api/gen/contract.schemas";
-import { draftRows, isRecord, pointerPath, shown, type Path } from "../../core/draft/draft";
-import { dropPaths, editUnit, openDrafts, useDrafts } from "../../core/draft/drafts";
+import { draftRows, isRecord, pointerPath, shown } from "../../core/draft/draft";
+import { cardUids, dropPaths, editUnit, openDrafts, pageSteps, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
 import { canRename } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
@@ -49,7 +48,6 @@ import { KindBody } from "./kinds/KindBody";
 import { ModeSection } from "./kinds/Processor";
 import { ScanWindow } from "./kinds/ScanWindow";
 import { useFieldError, useKind } from "./kinds/useKind";
-import { planLines } from "./planLines";
 import { Recognition } from "./Recognition";
 import { RulesTab, useDetectorRules } from "./RulesTab";
 import { SubTab } from "./SubTab";
@@ -96,7 +94,7 @@ export function Panel(props: Props) {
     tabs.push({ id: "rules", label: t("rail.automation"), n: (rules.own ? 1 : 0) + rules.det.length });
   return (
     <>
-      <Head unit={unit} camera={camera} settings={settings} list={list} blocked={clash.blocked} />
+      <Head unit={unit} camera={camera} settings={settings} blocked={clash.blocked} />
       <ClashNote unit={unit} clash={clash} />
       {tabs.length > 1 && (
         <div className="tabs dw-ptabs" role="tablist">
@@ -122,30 +120,21 @@ export function Panel(props: Props) {
   );
 }
 
-const CARD_FIELDS = new Set(["enabled", "detectorKind", "analyticsKind", "stream", "params", "labels", "alarmKinds"]);
-const isCardField = (path: Path) => path[0] === "name" || (path[0] === "properties" && CARD_FIELDS.has(path[1] ?? ""));
-
-type HeadProps = Pick<Props, "unit" | "camera" | "settings" | "list"> & { blocked: boolean };
-function Head({ unit, camera, settings, list, blocked }: HeadProps) {
+type HeadProps = Pick<Props, "unit" | "camera" | "settings"> & { blocked: boolean };
+function Head({ unit, camera, settings, blocked }: HeadProps) {
   const t = useT();
   const system = useSystem();
   // Имя детектора правят здесь же: щелчок по имени — ввод, как в поле «Имя» других карточек
   const name = useDrafts((s) => shown(unit, s.drafts[unit.uid], ["name"]));
   const focusable = useFocusable(unit.uid, ["name"]);
   const type = useTypeText()(unit);
-  const ids = [unit.uid, ...list.subs.map((s) => s.id)];
-  const edits = useDrafts((s) => {
+  // Сколько правок, говорит одно место — низ карточки (CardFoot). Здесь — только что они есть, у тех же объектов
+  const unapplied = useDrafts((s) => {
     const open = openDrafts(s);
-    const own = open[unit.uid];
-    // Как в старой: правки полей карточки (имя, «Включён», вид, поток, «Дополнительно») счёт окна не меняют
-    const rows = own ? draftRows(own, s.accepted[unit.uid]).filter(({ path }) => !isCardField(path)) : [];
-    const lines = own ? planLines(own.base, rows, t, camera ?? undefined) : null;
-    // Одно свойство бывает в плане несколькими строками
-    const extra = lines
-      ? [...lines].reduce((n, [name, list]) => n + (CARD_FIELDS.has(name) ? 0 : list.length - 1), 0)
-      : 0;
-    const others = ids.slice(1).reduce((n, id) => n + (open[id]?.edits.length ?? 0) + (s.steps[id]?.length ?? 0), 0);
-    return rows.length + (s.steps[unit.uid]?.length ?? 0) + others + extra;
+    return (
+      pageSteps(s.steps, unit.uid).length > 0 ||
+      cardUids(open, unit.uid).some((id) => open[id] && draftRows(open[id], s.accepted[id]).length > 0)
+    );
   });
   const on = settings.values["enabled"] !== false;
   const license = useDetectorLicense(unit, on);
@@ -189,10 +178,8 @@ function Head({ unit, camera, settings, list, blocked }: HeadProps) {
       </p>
       <div className="dw-state">
         {license && <LicenseNote license={license} />}
-        {edits ? (
-          <span className="dw-dirty">
-            <FormattedMessage id="card.unapplied" values={{ n: edits, b: (x) => x }} />
-          </span>
+        {unapplied ? (
+          <span className="dw-dirty">{t("det.unapplied")}</span>
         ) : (
           !license?.lacks &&
           (fault ? (

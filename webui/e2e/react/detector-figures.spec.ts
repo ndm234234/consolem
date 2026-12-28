@@ -73,7 +73,7 @@ test("зона: название, передняя сторона и перес�
   await expect(page.getByText(/детектор ждёт пересечения границы/)).toBeVisible();
   // Поле зоны — строка плана; точки зоны те же, строки «Зоны» нет
   await expect(page.getByRole("button", { name: "Показать план (2)" })).toBeVisible();
-  await expect(page.locator(".dw-dirty")).toContainText("2 изменения");
+  await expect(page.locator("#cardFoot")).toContainText("Не применено: 2 изменения");
   await apply(page, /Зона «Зона 1»: передняя сторонаНетСторона 2–3/, /Зона «Зона 1»: пересечение границыНетВнутрь/);
   const saved = { shape: "polygon", frontEdge: 1, crossing: "in" };
   expect((await propertiesOf(stand.url, MOTION))["zone"]).toMatchObject(saved);
