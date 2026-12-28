@@ -1,5 +1,6 @@
 import { useT } from "../../../core/i18n/I18n";
 import { useNav } from "../../../core/nav/nav";
+import { useNames } from "../../../form/RefField";
 import { sharedTours } from "../archives";
 import { Choice, type Option } from "./Choice";
 import { useCameras } from "./useCameras";
@@ -18,6 +19,7 @@ export function TourField({ label, cameras, stop, value, onChange }: Props) {
   const t = useT();
   const go = useNav((s) => s.go);
   const { list, reading } = useCameras(cameras);
+  const names = useNames(cameras.length === 1 ? [...cameras] : []);
   if (!list && !reading)
     return (
       <>
@@ -35,7 +37,8 @@ export function TourField({ label, cameras, stop, value, onChange }: Props) {
     );
   const tours = sharedTours(list ?? []);
   const alien = value !== "" && !tours.some((x) => x.id === value);
-  const [only] = cameras;
+  const [only = ""] = cameras;
+  const name = names.get(only);
   return (
     <>
       <Choice
@@ -48,22 +51,20 @@ export function TourField({ label, cameras, stop, value, onChange }: Props) {
         ]}
         onChange={onChange}
       />
-      {list && !tours.length && (
+      {list && !tours.length && (cameras.length > 1 || name) && (
         <div className="sub">
           {cameras.length > 1 ? (
             t("rules.tour.noneShared")
           ) : (
             <>
-              {t("rules.tour.none")}{" "}
-              {only !== undefined && (
-                <button
-                  type="button"
-                  className="lk"
-                  onClick={() => go({ app: "hw", node: only, tab: "ptz" }, { link: true })}
-                >
-                  {t("rules.tour.open")}
-                </button>
-              )}
+              {t("rules.tour.none", { name: name ?? "" })}{" "}
+              <button
+                type="button"
+                className="lk"
+                onClick={() => go({ app: "hw", node: only, tab: "ptz" }, { link: true })}
+              >
+                {t("rules.tour.open")}
+              </button>
             </>
           )}
         </div>

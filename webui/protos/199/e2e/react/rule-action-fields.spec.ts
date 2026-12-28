@@ -145,7 +145,7 @@ test("F276: обход выбирают из обходов камеры, у д�
 
   await list(step, "Обход").selectOption("Обход входа");
   await retarget(page, step, door, spare);
-  await expect(step).toContainText("У камеры нет обходов");
+  await expect(step).toContainText("У камеры «Запасной вход» нет обходов");
   await expect(list(step, "Обход")).toHaveValue("");
   await step.getByRole("button", { name: "Открыть вкладку PTZ" }).click();
   await expect(page.getByRole("tab", { name: /^Туры/ })).toBeVisible();
