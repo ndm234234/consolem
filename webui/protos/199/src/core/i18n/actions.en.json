@@ -1,6 +1,8 @@
 {
   "rules.step.disable": "Turn off the camera",
   "rules.step.disableAny": "Turn off a camera, a detector or a sensor",
+  "note.byRule": "A rule turned off the camera.",
+  "note.byRuleNamed": "Turned off by the rule “{name}”.",
   "rules.step.ptz.tour": "PTZ camera tour",
   "rules.short.ptz.tour": "Tour",
   "rules.value.stopSlideshow": "stop the slideshow",

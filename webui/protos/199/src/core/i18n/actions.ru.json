@@ -1,6 +1,8 @@
 {
   "rules.step.disable": "Выключить камеру",
   "rules.step.disableAny": "Выключить камеру, детектор или датчик",
+  "note.byRule": "Камеру выключило правило.",
+  "note.byRuleNamed": "Выключена правилом «{name}».",
   "rules.step.ptz.tour": "Обход поворотной камеры",
   "rules.short.ptz.tour": "Обход",
   "rules.value.stopSlideshow": "остановить слайд-шоу",

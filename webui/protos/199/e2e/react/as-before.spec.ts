@@ -130,9 +130,9 @@ test("правило выключает детектор на время", async
   // Человек ищет «детектор»: рядом стоит и обратное действие — «Включить детектор на время»
   await page.getByRole("combobox", { name: "Добавить действие" }).last().click();
   await page.getByPlaceholder("Поиск в списке…").fill("детектор");
-  await page.locator(".cbx").getByRole("option", { name: "Выключить камеру, детектор или датчик на время" }).click();
+  await page.locator(".cbx").getByRole("option", { name: "Выключить камеру, детектор или датчик" }).click();
   const step = page.getByRole("group", { name: "Действие 4", exact: true });
-  await step.getByLabel("Минут").fill("10");
+  await step.getByLabel("На сколько").fill("10");
   await step.getByRole("button", { name: "Устройство из события" }).click();
   await pickOnly(page, "Лица TV");
   await expect(step.getByRole("button", { name: "Лица TV" })).toBeVisible();

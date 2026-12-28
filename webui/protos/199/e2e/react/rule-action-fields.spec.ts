@@ -113,6 +113,13 @@ test("D11: камеру выключают на минуты или без ср�
   expect((await saved(stand.url, "Ремонт"))["params"]).toEqual({});
 });
 
+test("D11: карточка камеры называет правило, а «на время» не обещает", async ({ page, openApp }) => {
+  await openApp(`#node=${SPARE}`);
+  const note = page.getByRole("main").getByText(/^Выключена правилом/);
+  await expect(note).toContainText("Выключена правилом «Обслуживание — выключить камеры входа».");
+  await expect(note).not.toContainText("на время");
+});
+
 test("F276: обход выбирают из обходов камеры, у другой камеры он свой", async ({ page, openApp, stand }) => {
   await openApp();
   const [door, spare] = await Promise.all([DOOR, SPARE].map((uid) => nameOf(stand.url, uid)));
