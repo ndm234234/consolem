@@ -217,6 +217,16 @@ test("D16: тревога — одна случайная камера и зап
     recordToArchive: true,
   });
   expect((await saved(stand.url, "Тревога двора", 1))["params"]).toEqual({ priority: "normal" });
+  // Пробный запуск поднимает тревогу у одной камеры из двух
+  await page.getByRole("button", { name: "Пробный запуск…" }).click();
+  const trial = page.getByRole("dialog");
+  await trial.getByRole("button", { name: "Запустить пробно" }).click();
+  await expect(trial.getByRole("listitem").filter({ hasText: "одна случайная камера" })).toHaveCount(1);
+});
+
+test("D16: «Архив тревог» у камеры говорит и о тревоге, которую подняло правило", async ({ page, openApp }) => {
+  await openApp(`#node=${DOOR}&tab=rec`);
+  await expect(page.getByText("Видео тревоги, которую подняло правило, он пишет сюда")).toBeVisible();
 });
 
 test("D15: карта оператору — монитор и положение, у плана положения нет", async ({ page, openApp, stand }) => {
