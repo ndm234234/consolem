@@ -566,14 +566,15 @@ test("домен не отвечает: об объектах, которых н
   await expect(page.getByText(/— удалено$/)).toHaveCount(0);
   await report(page).getByRole("button", { name: "Повторить неудачные (2)" }).click();
   await expect(report(page)).toHaveAccessibleName(/удалено 0 · неизвестно 2$/);
-  // Просить удалить некого: ни одного объекта консоль не видит
-  expect(sent).toHaveLength(1);
-
-  for (const url of [LOST, ONE, MANY]) await page.unroute(url);
+  // Повтор кончился — только теперь сервер отвечает сам: иначе ответ на этот повтор даст уже он
   await expect(report(page).getByRole("button", { name: "Повторить неудачные (2)" })).not.toHaveAttribute(
     "aria-busy",
     "true",
   );
+  // Просить удалить некого: ни одного объекта консоль не видит
+  expect(sent).toHaveLength(1);
+
+  for (const url of [LOST, ONE, MANY]) await page.unroute(url);
   expect((await fetch(`${stand.url}/units/${GOOD.uid}`)).status).toBe(200);
   await report(page).getByRole("button", { name: "Повторить неудачные (2)" }).click();
   await expect(report(page)).toHaveCount(0);
