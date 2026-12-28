@@ -1159,6 +1159,21 @@
       if (isGroup(a.target)) return nodes(a.target, ok, a.action);
       return [single(a.target)].filter(Boolean);
     }
+    // Случайный объект шага: свой у каждого правила, шага и момента запуска. Запуск после ожидания считается заново и берёт прежний
+    // объект (o.ran), хотя состав области мог измениться
+    function oneOf(devs, r, key, o) {
+      const id = (o.pre || "") + key, was = o.ran && o.ran.get(id), same = was && devs.find((n) => n.id === was);
+      if (same) return same;
+      const seed = `${r.id}|${id}|${+o.at}`;
+      let h = 2166136261;
+      for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+      // Перемешать: у суммы выше младшие биты зависят только от младших битов букв
+      h = Math.imul(h ^ (h >>> 16), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      const one = devs[((h ^ (h >>> 16)) >>> 0) % devs.length];
+      if (o.ran) o.ran.set(id, one.id);
+      return one;
+    }
     function stepsFor(r, o) {
       // stop: abort — запуск идёт к концу; fail — сценарий кончился ошибкой (исход шага без своей ветки, цикл без break и без
       // onExhausted); jump — continue или break, его снимает охватывающий цикл. cur — раунд цикла
@@ -1264,10 +1279,8 @@
           if (from) return mk(null, msg("target.noEventRef", { eventRef: a.target.eventRef, deviceId: from.id }));
           return mk(single(a.target) ? single(a.target).id : null, msg(!a.target ? "target.none" : a.target.fromEvent ? "target.noEventDevice" : isGroup(a.target) ? "target.areaEmpty" : "target.deviceGone"));
         }
-        // «Одна случайная камера» (randomCamera, vms.camera/1 1.10): тревогу поднимает одна из камер цели. Выбор — по моменту запуска:
-        // запуск после ожидания считается заново и берёт ту же камеру
-        const one = a.action === "alarm" && p.randomCamera === true && devs.length > 1 ? (Math.floor(o.at / 1000) + Math.floor(o.at / 60000)) % devs.length : -1;
-        (one < 0 ? devs : [devs[one]]).forEach((n) => mk(n.id, devDown(n, keep, fromWall(o.at), !o.now, !!via) || (a.action === "scan" && !hasRecord(n, p.archive) ? msg("target.noRecord", { deviceId: n.id }) : null) || (unit && r.runAsRoleId && !roleAllows(r.runAsRoleId, n, stepRight(a, n)) ? msg("role.denied", { roleId: r.runAsRoleId, deviceId: n.id }) : null) || (unit ? hookSays("ruleStep", a.action, n, a) || null : null) || (o.flaky && o.flaky(key) ? msg("relay.timeout") : null)));
+        // «Одна случайная камера» (randomCamera, vms.camera/1 1.10): тревогу поднимает одна из камер цели
+        (a.action === "alarm" && p.randomCamera === true && devs.length > 1 ? [oneOf(devs, r, key, o)] : devs).forEach((n) => mk(n.id, devDown(n, keep, fromWall(o.at), !o.now, !!via) || (a.action === "scan" && !hasRecord(n, p.archive) ? msg("target.noRecord", { deviceId: n.id }) : null) || (unit && r.runAsRoleId && !roleAllows(r.runAsRoleId, n, stepRight(a, n)) ? msg("role.denied", { roleId: r.runAsRoleId, deviceId: n.id }) : null) || (unit ? hookSays("ruleStep", a.action, n, a) || null : null) || (o.flaky && o.flaky(key) ? msg("relay.timeout") : null)));
       });
       walk(r.steps, [], 0);
       return { steps: out, failed: stop.fail };
@@ -1280,7 +1293,8 @@
        Ход с людьми: live — шаг ask, escalate без исхода в br останавливает запуск: result waiting, в невидимом
        поле pause — { key, control }; who — кто и когда решил шаг по ключу пути; checks — проверки уже идущего
        запуска; queued — запуск встал в очередь; записи шагов journal.write — в невидимом поле notes: [{ key, ruleId, step, level, text }]; busyAs — как судить занятость вместо r.repeat.
-       ran — пройденные шаги runrule: Map ключ шага → его строки или null (правило журнал не писало).
+       ran — пройденные шаги runrule: Map ключ шага → его строки или null (правило журнал не писало);
+       у тревоги «одна случайная камера» — uid выбранной камеры (oneOf).
        Сценарий задачи (start: work): workId — корневая работа, works — uid дочерних по ключу шага, why — причина исхода */
     function fire(r, o) {
       const at = o.at, d = wall(at), via = o.via || (r.start === "schedule" ? "sched" : r.start), i = o.i || 0, watch = o.watch !== undefined ? o.watch : !!r.logOnly;

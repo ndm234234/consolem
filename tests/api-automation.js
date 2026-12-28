@@ -530,6 +530,25 @@
     assert.eq(seen.map((m) => [m.type, m.entityId, m.payload.fireId, m.payload.roleId]), [["prompt.opened", p.id, f.id, guardRole]], "поток");
   }, { needs: [...PROMPTS, "kind:camera"] });
 
+  test("Вопрос после тревоги «одна случайная камера»: в папку добавили камеры, пока ждали ответа, — камера в запуске прежняя", async () => {
+    const inFolder = (x) => FX.devices.filter((d) => d.type === "camera" && x.deviceIds.includes(d.id)).length;
+    const f = FX.folders.find((x) => inFolder(x) >= 2);
+    const alarm = act("alarm", area("folder", f.id), { randomCamera: true });
+    const env = await makeEnv({ fixturePatch: patched({ steps: [alarm, ask({ yes: [], no: [] })] }), actAs: "root" });
+    if (!env.builtin) ApiTest.skip("выбор камеры проверяется у встроенного сервера");
+    const one = (x) => x.steps.filter((s) => s.action && s.action.action === "alarm").map((s) => s.deviceId);
+    const was = await run(env);
+    assert.eq([was.result, one(was).length], ["waiting", 1], "одна камера, запуск ждёт");
+    for (const c of FX.devices.filter((d) => d.type === "camera" && !f.deviceIds.includes(d.id)).slice(0, 5)) {
+      const u = await env.ok("GET", `/units/${c.id}`);
+      await env.ok("PATCH", `/units/${c.id}`, { folders: (u.folders || []).concat(f.id) }, { "If-Match": `"${u.version}"` });
+    }
+    await env.advance(ask().sec + 1);
+    const now = await fireOf(env, was.id);
+    assert.ok(now.result !== "waiting", "запуск закончился: " + now.result);
+    assert.eq(one(now), one(was), "камера прежняя");
+  }, { needs: [...PROMPTS, "kind:camera", "runRule"], layer: "profile:vms.camera/1" });
+
   test("Вопрос: первый ответ считается — ветка идёт, запись запуска та же, вопрос закрыт, повтор — 409", async () => {
     const env = await envWith({ steps: [ask()] });
     const seen = [];
@@ -2108,17 +2127,21 @@
     await made("alarm", { priority: "normal" }, "alarm без новых полей — как раньше");
   }, { needs: ["kind:camera", "createRule", "listSchedules"], layer: "profile:vms.camera/1", since: "1.10" });
 
-  // Пункт D16: встроенный сервер (fixturePatch) раньше поднимал тревогу у всех камер цели
+  // Пункт D16: встроенный сервер раньше поднимал тревогу у всех камер цели. Как выбирает настоящая система — её дело
   test("Тревога «одна случайная камера» (vms.camera/1 1.10): в запуске — одна из камер цели, без поля — все", async () => {
-    const env = await makeEnv({ fixturePatch: noAction("preset") });
+    const env = await makeEnv();
+    if (!env.builtin) ApiTest.skip("выбор камеры проверяется у встроенного сервера");
     const two = [camA.id, camB.id].map((uid) => ({ uid }));
-    const run = async (params) => {
+    const run = async (params, at) => {
       const rule = blank({ enabled: false, steps: [act("alarm", { include: two, exclude: [], gone: [], fromEvent: false }, params)] });
-      const f = await env.ok("POST", "/rules/test", { ruleId: null, rule, events: [], at: null, branches: {}, log: false });
+      const f = await env.ok("POST", "/rules/test", { ruleId: null, rule, events: [], at: at || null, branches: {}, log: false });
       return f.steps.filter((x) => x.action && x.action.action === "alarm").map((x) => x.deviceId);
     };
-    const picked = await run({ randomCamera: true });
-    assert.ok(picked.length === 1 && [camA.id, camB.id].includes(picked[0]), "одна из двух: " + JSON.stringify(picked));
+    // Запуск каждые 10 минут, как по расписанию: тревогу поднимают обе камеры, по одной за раз
+    const picks = [];
+    for (let i = 0; i < 12; i++) picks.push(await run({ randomCamera: true }, new Date(env.now + i * 600000).toISOString()));
+    assert.ok(picks.every((x) => x.length === 1), "за запуск — одна камера: " + JSON.stringify(picks));
+    assert.eq([...new Set(picks.flat())].sort(), [camA.id, camB.id].sort(), "за 12 запусков — обе");
     assert.eq((await run({ randomCamera: false })).sort(), [camA.id, camB.id].sort(), "false — обе");
     assert.eq((await run({})).sort(), [camA.id, camB.id].sort(), "без поля — обе, как раньше");
   }, { needs: ["kind:camera", "testRule"], layer: "profile:vms.camera/1" });
