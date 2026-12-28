@@ -657,11 +657,16 @@
       const k = actKinds(a)[0];
       return k ? actDesc(k, a.action) : null;
     }
-    // Схема параметров действия: обязательные (required), числа в пределах (minimum, maximum), шаблоны (x-template)
+    // Схема параметров действия: обязательные (required и ветки if/then/else), числа в пределах (minimum, maximum), шаблоны (x-template)
     const propsOf = (d) => ((d && d.params) || {}).properties || {};
+    // Условие if (подмножество, как у play динамика): properties с const или enum и required — поле задано. Вложенных if и allOf
+    // у команд для правил нет, и здесь их не читают
+    const fitsIf = (c, p) => (c.required || []).every((f) => p[f] != null && p[f] !== "") &&
+      Object.entries(c.properties || {}).every(([f, s]) => p[f] == null || ((!("const" in s) || p[f] === s.const) && (!s.enum || s.enum.includes(p[f]))));
+    const requiredOf = (sc, p) => (sc.required || []).concat(sc.if ? ((fitsIf(sc.if, p) ? sc.then : sc.else) || {}).required || [] : []);
     function paramIssue(a, d) {
       const p = paramsOf(a), props = propsOf(d);
-      const miss = (((d && d.params) || {}).required || []).find((f) => !String(p[f] ?? "").trim());
+      const miss = requiredOf((d && d.params) || {}, p).find((f) => !String(p[f] ?? "").trim());
       if (miss) return msg("action.field", { action: a.action, field: miss });
       const out = Object.keys(props).find((f) => typeof p[f] === "number" && ((props[f].minimum != null && p[f] < props[f].minimum) || (props[f].maximum != null && p[f] > props[f].maximum)));
       return out ? msg("action.field", { action: a.action, field: out }) : null;
@@ -724,10 +729,11 @@
         if (a.action === "record" && p.duration === "endEvent" && !(p.endEvents || []).length) return msg("action.field", { action: a.action, field: "endEvents" });
         // Экспорт (пункт D10): until schedule — нужно существующее расписание scheduleId, endEvent — события конца endEvents, как у записи.
         // Звук на устройстве (пункты D14, DX2): until time — нужны seconds, endEvent — endEvents, timeOrEvent (vms.talk/1 1.4) — оба
-        // поля. Без until — как раньше
+        // поля. Без until — как раньше. Звук с микрофона (пункт F283, vms.talk/1 1.5) сам не кончается: until file ему не годится
         if (unit && a.action === "export" && p.until === "schedule" && !schById(p.scheduleId)) return msg("action.field", { action: a.action, field: "scheduleId" });
         if (unit && ["export", "play"].includes(a.action) && ["endEvent", "timeOrEvent"].includes(p.until) && !(p.endEvents || []).length) return msg("action.field", { action: a.action, field: "endEvents" });
         if (unit && a.action === "play" && ["time", "timeOrEvent"].includes(p.until) && !(p.seconds > 0)) return msg("action.field", { action: a.action, field: "seconds" });
+        if (unit && a.action === "play" && p.source === "mic" && p.micId && (p.until || "file") === "file") return msg("action.field", { action: a.action, field: "until" });
         if (a.action === "scan" && (p.beforeSec ?? 60) === 0 && (p.afterSec ?? 60) === 0) return msg("action.scanWindow");
         if (unit) {
           const why = paramIssue(a, d);

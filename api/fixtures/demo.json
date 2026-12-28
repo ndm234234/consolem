@@ -13472,7 +13472,7 @@
          "text": "Случайная камера",
          "lang": "ru"
         },
-        "description": "Пункт D16 (профиль vms.camera/1 1.10): тревогу поднимает не камера цели, а случайная камера из её группы. Нет поля — false"
+        "description": "Пункт D16 (профиль vms.camera/1 1.10): цель — несколько камер или область — тревогу поднимает одна случайная камера из них; цель — одна камера — случайная камера из её группы. Нет поля — false"
        },
        "recordToArchive": {
         "type": "boolean",
@@ -14008,7 +14008,8 @@
          "key": "field.camera.ptz.tour.command",
          "text": "Команда",
          "lang": "ru"
-        }
+        },
+        "x-ui-order": 1
        },
        "tour": {
         "type": "string",
@@ -14016,13 +14017,28 @@
          "key": "field.camera.ptz.tour.tour",
          "text": "Обход",
          "lang": "ru"
-        }
+        },
+        "x-ui-order": 2,
+        "description": "id тура из tours камеры. command stop без tour — остановить тур, который идёт"
+       },
+       "holdSec": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 86400,
+        "x-label": {
+         "key": "field.camera.ptz.tour.holdSec",
+         "text": "Удерживать, с",
+         "lang": "ru"
+        },
+        "x-ui-order": 3,
+        "description": "С vms.camera/1 1.21, только command start. Сколько секунд правило не отдаёт управление камерой после команды — то же, что holdSec у preset. Нет поля или 0 — правило управление не удерживает; при command stop не учитывается"
        }
       }
      },
      "right": {
       "level": "FULL"
-     }
+     },
+     "description": "Пункт F276 (профиль vms.camera/1 1.21): правило начинает или останавливает тур PTZ камеры (tours, профиль vms.ptz/1)"
     },
     {
      "id": "ptz.test",
@@ -17408,6 +17424,32 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+       "source": {
+        "type": "string",
+        "enum": [
+         "file",
+         "mic"
+        ],
+        "default": "file",
+        "x-label": {
+         "key": "field.spk.play.source",
+         "text": "Что воспроизвести",
+         "lang": "ru"
+        },
+        "x-enum-labels": {
+         "file": {
+          "key": "field.spk.play.source.file",
+          "text": "звуковой файл",
+          "lang": "ru"
+         },
+         "mic": {
+          "key": "field.spk.play.source.mic",
+          "text": "звук с микрофона",
+          "lang": "ru"
+         }
+        },
+        "description": "Пункт F283 (профиль vms.talk/1 1.5): file — файл file, как раньше; mic — живой звук микрофона micId. Нет поля — file"
+       },
        "file": {
         "type": "string",
         "x-label": {
@@ -17416,13 +17458,29 @@
          "lang": "ru"
         }
        },
+       "micId": {
+        "type": "string",
+        "x-label": {
+         "key": "field.spk.play.micId",
+         "text": "Микрофон",
+         "lang": "ru"
+        },
+        "x-ref": {
+         "kinds": [
+          "mic"
+         ]
+        },
+        "x-ui-widget": "ref",
+        "description": "Пункт F283 (профиль vms.talk/1 1.5): объект вида mic, чей звук идёт в динамик при source mic"
+       },
        "until": {
         "type": "string",
         "enum": [
          "file",
          "time",
          "endEvent",
-         "timeOrEvent"
+         "timeOrEvent",
+         "stop"
         ],
         "default": "file",
         "x-label": {
@@ -17450,9 +17508,14 @@
           "key": "field.spk.play.until.timeOrEvent",
           "text": "через заданное время или после события",
           "lang": "ru"
+         },
+         "stop": {
+          "key": "field.spk.play.until.stop",
+          "text": "пока правило не остановит звук",
+          "lang": "ru"
          }
         },
-        "description": "Пункты D14, DX2 (профиль vms.talk/1 1.3): file — как раньше, до конца файла; time — звук идёт seconds секунд (файл повторяется); endEvent — до первого события из endEvents. time без seconds и endEvent без endEvents — правило не годится (action.field). С 1.4: timeOrEvent — что наступит раньше, seconds секунд или событие из endEvents: нужны оба поля"
+        "description": "Пункты D14, DX2 (профиль vms.talk/1 1.3): file — как раньше, до конца файла; time — звук идёт seconds секунд (файл повторяется); endEvent — до первого события из endEvents. time без seconds и endEvent без endEvents — правило не годится (action.field). С 1.4: timeOrEvent — что наступит раньше, seconds секунд или событие из endEvents: нужны оба поля. С 1.5: stop — звук идёт, пока его не остановит команда stop (файл повторяется). Звук с микрофона (source mic) сам не кончается: нужно любое значение, кроме file, — иначе правило не годится (action.field until)"
        },
        "seconds": {
         "type": "integer",
@@ -17504,9 +17567,26 @@
         "description": "Пункт DX2 (профиль vms.talk/1 1.4): сколько секунд звук идёт ещё после события при until endEvent. Нет поля или 0 — звук кончается сразу"
        }
       },
-      "required": [
-       "file"
-      ]
+      "if": {
+       "properties": {
+        "source": {
+         "const": "mic"
+        }
+       },
+       "required": [
+        "source"
+       ]
+      },
+      "then": {
+       "required": [
+        "micId"
+       ]
+      },
+      "else": {
+       "required": [
+        "file"
+       ]
+      }
      },
      "right": {
       "level": "PLAY"
@@ -41710,6 +41790,32 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
+     "mapType": {
+      "x-label": {
+       "key": "field.monitor.map.mapType",
+       "text": "Тип карты",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "plan",
+       "geo"
+      ],
+      "x-enum-labels": {
+       "plan": {
+        "key": "enum.monitor.map.mapType.plan",
+        "text": "план",
+        "lang": "ru"
+       },
+       "geo": {
+        "key": "enum.monitor.map.mapType.geo",
+        "text": "карта местности",
+        "lang": "ru"
+       }
+      },
+      "readOnly": true,
+      "description": "Пункт D15: plan — план (рисунок этажа, схема), geo — карта местности: у неё есть широта, долгота и масштаб, и действие правила client.view задаёт, какое место показать. Тип задают в клиенте мониторинга. Нет поля — тип не известен"
+     },
      "cameras": {
       "x-label": {
        "key": "field.monitor.map.cameras",
@@ -41881,7 +41987,7 @@
     "text": "Камера",
     "lang": "ru"
    },
-   "version": "1.20",
+   "version": "1.21",
    "uses": [
     {
      "id": "vms.archive/1",
@@ -42598,7 +42704,7 @@
     "text": "Разговор",
     "lang": "ru"
    },
-   "version": "1.4",
+   "version": "1.5",
    "properties": [
     "channel",
     "enabled",
@@ -67808,6 +67914,7 @@
    "name": "План 1 этажа",
    "version": "1",
    "properties": {
+    "mapType": "plan",
     "cameras": [
      {
       "camera": "30000041-0000-4000-8000-000000000000",
@@ -67837,6 +67944,7 @@
    "name": "Парковка",
    "version": "1",
    "properties": {
+    "mapType": "geo",
     "cameras": []
    },
    "status": {}
@@ -67849,6 +67957,7 @@
    "name": "Склад",
    "version": "1",
    "properties": {
+    "mapType": "plan",
     "cameras": [
      {
       "camera": "30000044-0000-4000-8000-000000000000",
@@ -91233,7 +91342,22 @@
      },
      {
       "id": "mapId",
-      "optional": true
+      "optional": true,
+      "schema": {
+       "type": "string",
+       "x-label": {
+        "key": "rules.param.mapId",
+        "text": "Карта",
+        "lang": "ru"
+       },
+       "x-ref": {
+        "kinds": [
+         "monitor.map"
+        ]
+       },
+       "x-ui-widget": "ref",
+       "description": "Карта, которую показать при view map. Нет поля — карту выбирает оператор"
+      }
      },
      {
       "id": "monitorNo",
@@ -91283,7 +91407,33 @@
       "id": "path"
      },
      {
+      "id": "args",
+      "optional": true,
+      "schema": {
+       "type": "string",
+       "x-label": {
+        "key": "rules.param.args",
+        "text": "Параметры запуска",
+        "lang": "ru"
+       },
+       "description": "Пункт F280: параметры командной строки. Нет поля — программа запускается без параметров"
+      }
+     },
+     {
       "id": "roleId"
+     },
+     {
+      "id": "executeOnInitiator",
+      "optional": true,
+      "schema": {
+       "type": "boolean",
+       "x-label": {
+        "key": "rules.param.executeOnInitiator",
+        "text": "Только у того, кто запустил правило",
+        "lang": "ru"
+       },
+       "description": "Пункт F280: программа запускается только на том рабочем месте оператора, с которого человек запустил правило, и только если у него есть роль roleId. Правило запустило событие, расписание или другое правило — программа не запускается ни у кого. Нет поля — false: у всех операторов с ролью"
+      }
      }
     ]
    },

@@ -3104,6 +3104,8 @@
     const mk = await env.ok("GET", "/kinds/monitor.map");
     assert.eq(mk.capabilities || [], [], "карту не создать, не переименовать и не удалить");
     assert.ok(mk.schema.properties.cameras.readOnly === true, "камеры на карте — только для чтения");
+    const type = mk.schema.properties.mapType;
+    assert.ok(type ? (type.readOnly === true && ["plan", "geo"].every((x) => type.enum.includes(x))) : !env.builtin, "тип карты (пункт D15) — только для чтения: план или карта местности");
     const maps = await env.pages("/units?kind=monitor.map&limit=1000");
     // Данные набора у каждой системы свои: проверяем вид записи, а не число карт и калибровку стенда
     assert.ok(maps.length >= 1 && maps.every((m) => Array.isArray(m.properties.cameras)), "в наборе есть карта со списком камер");

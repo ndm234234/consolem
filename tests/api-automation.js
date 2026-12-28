@@ -2165,6 +2165,68 @@
     }
   }, { needs: ["kind:spk", "kind:camera", "createRule"], layer: "profile:vms.talk/1", since: "1.4" });
 
+  // Пункт F283 (профиль vms.talk/1 1.5): звук с микрофона на динамик
+  test("Звук с микрофона (профиль vms.talk/1 1.5): play с source mic — нужны micId и конец звука; until stop; без source — как раньше, file обязателен", async () => {
+    const env = await makeEnv();
+    const spk = (await env.list("/units?kind=spk"))[0], mic = (await env.list("/units?kind=mic"))[0];
+    const play = (await env.ok("GET", "/kinds/spk")).actions.find((a) => a.id === "play");
+    assert.eq(play.params.properties.micId["x-ref"].kinds, ["mic"], "micId ссылается на микрофон");
+    const send = (params) => env.call("POST", "/rules", blank({ steps: [act("play", dev(spk.uid), params)] }));
+    const made = await send({ source: "mic", micId: mic.uid, until: "time", seconds: 60 });
+    assert.status(made, 201, null, "микрофон на минуту");
+    assert.eq([made.body.steps[0].params.source, made.body.steps[0].params.micId], ["mic", mic.uid], "источник и микрофон сохранены");
+    assert.status(await send({ source: "mic", micId: mic.uid, until: "stop" }), 201, null, "микрофон до команды stop");
+    assert.status(await send({ source: "mic", micId: mic.uid, until: "endEvent", endEvents: [{ event: "motion", deviceId: camA.id }] }), 201, null, "микрофон до события");
+    assert.status(await send({ file: "a.wav" }), 201, null, "файл без source — как раньше");
+    assert.status(await send({ source: "file", file: "a.wav", until: "stop" }), 201, null, "файл до команды stop");
+    for (const [params, field] of [[{}, "file"], [{ source: "file" }, "file"], [{ source: "mic", until: "stop" }, "micId"], [{ source: "mic", micId: mic.uid }, "until"], [{ source: "mic", micId: mic.uid, until: "file" }, "until"]]) {
+      const res = await send(params), what = JSON.stringify(params);
+      assert.status(res, 422, "RULE_INVALID", what);
+      assert.eq([issue(res), res.body.params.issue.params.field], ["action.field", field], what);
+    }
+  }, { needs: ["kind:spk", "kind:mic", "kind:camera", "createRule", "action:spk/play/source=mic", "action:spk/play/until=stop"], layer: "profile:vms.talk/1", since: "1.5" });
+
+  // Пункт F276 (профиль vms.camera/1 1.21): удержание управления у обхода
+  test("Обход поворотной камеры (профиль vms.camera/1 1.21): holdSec у ptz.tour — 0…86400; без него и без обхода — как раньше", async () => {
+    const env = await makeEnv();
+    const send = (params) => env.call("POST", "/rules", blank({ steps: [act("ptz.tour", dev(camA.id), params)] }));
+    const made = await send({ command: "start", tour: "t1", holdSec: 30 });
+    assert.status(made, 201, null, "обход с удержанием");
+    assert.eq(made.body.steps[0].params.holdSec, 30, "holdSec сохранён");
+    assert.status(await send({ command: "start", tour: "t1", holdSec: 0 }), 201, null, "0 — не удерживать");
+    assert.status(await send({ command: "start", tour: "t1" }), 201, null, "без holdSec — как раньше");
+    assert.status(await send({ command: "stop" }), 201, null, "остановить обход, который идёт");
+    for (const holdSec of [-1, 86401]) {
+      const res = await send({ command: "start", tour: "t1", holdSec });
+      assert.status(res, 422, "RULE_INVALID", `holdSec ${holdSec}`);
+      assert.eq([issue(res), res.body.params.issue.params.field], ["action.field", "holdSec"], `holdSec ${holdSec}`);
+    }
+  }, { needs: ["kind:camera", "createRule", "action:camera/ptz.tour/holdSec"], layer: "profile:vms.camera/1", since: "1.21" });
+
+  // Пункты F280, D15: поля каталога у действий клиента
+  test("Программа и карта на рабочем месте оператора: client.program — args и executeOnInitiator; client.view — mapId ссылается на карту; без новых полей — как раньше", async () => {
+    const env = await makeEnv();
+    const r = await env.ok("GET", "/reference"), role = FX.access.roles[0];
+    const fields = (action) => (r.ruleActions.find((x) => x.source === "client" && x.action === action) || {}).fields || [];
+    const post = (step) => env.call("POST", "/rules", blank({ steps: [Object.assign({ source: "client", roleId: role.id }, step)] }));
+    const hasArgs = fields("program").some((f) => f.id === "args"), mapId = fields("view").find((f) => f.id === "mapId");
+    // Каталог действий у каждой системы свой; встроенный сервер объявляет всё, иначе тест прошёл бы и без новых полей
+    if (env.builtin) assert.eq([hasArgs, !!(mapId && mapId.schema["x-ref"])], [true, true], "набор объявляет параметры запуска и карту");
+    if (hasArgs) {
+      assert.status(await post({ action: "program", path: "C:\\Tools\\report.exe" }), 201, null, "путь и роль — как раньше");
+      const full = await post({ action: "program", path: "C:\\Tools\\report.exe", args: "--today", executeOnInitiator: true });
+      assert.status(full, 201, null, "с параметрами запуска, только у инициатора");
+      assert.eq([full.body.steps[0].args, full.body.steps[0].executeOnInitiator], ["--today", true], "поля сохранены");
+      assert.ok(fields("program").filter((f) => ["args", "executeOnInitiator"].includes(f.id)).every((f) => f.optional), "новые поля необязательны");
+    }
+    if (mapId && mapId.schema && mapId.schema["x-ref"]) {
+      assert.eq(mapId.schema["x-ref"].kinds, ["monitor.map"], "карту выбирают из карт домена");
+      const map = (await env.list("/units?kind=monitor.map"))[0];
+      if (map) assert.eq((await post({ action: "view", view: "map", mapId: map.uid })).body.steps[0].mapId, map.uid, "карта сохранена");
+    }
+    assert.status(await post({ action: "view", view: "map" }), 201, null, "карта не выбрана — как раньше");
+  }, { needs: ["createRule", "getReference", "ruleAction:client.program", "ruleAction:client.view"] });
+
   // Пункты D14, D15, D17: действия клиента и письма
   test("Действия клиента и письма (0.45.0): client.sound.stop, client.voice.stop, client.view — новые значения и поля карты, ntf.email — оповещатель, агент экспорта, вложение, «всё в одном письме»", async () => {
     const env = await makeEnv();

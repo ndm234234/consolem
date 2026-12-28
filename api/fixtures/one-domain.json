@@ -12749,7 +12749,7 @@
          "text": "Случайная камера",
          "lang": "ru"
         },
-        "description": "Пункт D16 (профиль vms.camera/1 1.10): тревогу поднимает не камера цели, а случайная камера из её группы. Нет поля — false"
+        "description": "Пункт D16 (профиль vms.camera/1 1.10): цель — несколько камер или область — тревогу поднимает одна случайная камера из них; цель — одна камера — случайная камера из её группы. Нет поля — false"
        },
        "recordToArchive": {
         "type": "boolean",
@@ -13176,7 +13176,8 @@
          "key": "field.camera.ptz.tour.command",
          "text": "Команда",
          "lang": "ru"
-        }
+        },
+        "x-ui-order": 1
        },
        "tour": {
         "type": "string",
@@ -13184,13 +13185,28 @@
          "key": "field.camera.ptz.tour.tour",
          "text": "Обход",
          "lang": "ru"
-        }
+        },
+        "x-ui-order": 2,
+        "description": "id тура из tours камеры. command stop без tour — остановить тур, который идёт"
+       },
+       "holdSec": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 86400,
+        "x-label": {
+         "key": "field.camera.ptz.tour.holdSec",
+         "text": "Удерживать, с",
+         "lang": "ru"
+        },
+        "x-ui-order": 3,
+        "description": "С vms.camera/1 1.21, только command start. Сколько секунд правило не отдаёт управление камерой после команды — то же, что holdSec у preset. Нет поля или 0 — правило управление не удерживает; при command stop не учитывается"
        }
       }
      },
      "right": {
       "level": "FULL"
-     }
+     },
+     "description": "Пункт F276 (профиль vms.camera/1 1.21): правило начинает или останавливает тур PTZ камеры (tours, профиль vms.ptz/1)"
     },
     {
      "id": "ptz.test",
@@ -20196,6 +20212,32 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
+     "mapType": {
+      "x-label": {
+       "key": "field.monitor.map.mapType",
+       "text": "Тип карты",
+       "lang": "ru"
+      },
+      "type": "string",
+      "enum": [
+       "plan",
+       "geo"
+      ],
+      "x-enum-labels": {
+       "plan": {
+        "key": "enum.monitor.map.mapType.plan",
+        "text": "план",
+        "lang": "ru"
+       },
+       "geo": {
+        "key": "enum.monitor.map.mapType.geo",
+        "text": "карта местности",
+        "lang": "ru"
+       }
+      },
+      "readOnly": true,
+      "description": "Пункт D15: plan — план (рисунок этажа, схема), geo — карта местности: у неё есть широта, долгота и масштаб, и действие правила client.view задаёт, какое место показать. Тип задают в клиенте мониторинга. Нет поля — тип не известен"
+     },
      "cameras": {
       "x-label": {
        "key": "field.monitor.map.cameras",
@@ -20365,7 +20407,7 @@
     "text": "Камера",
     "lang": "ru"
    },
-   "version": "1.20",
+   "version": "1.21",
    "uses": [
     {
      "id": "vms.archive/1",
@@ -20958,7 +21000,7 @@
     "text": "Разговор",
     "lang": "ru"
    },
-   "version": "1.4",
+   "version": "1.5",
    "properties": [
     "channel",
     "enabled",
