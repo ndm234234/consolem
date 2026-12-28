@@ -27,6 +27,7 @@
   "rules.paramHint.alarm.recordToArchive": "The alarm archive is set for the camera. If it is not set, this is the main archive.",
   "rules.alarm.randomOne": "One camera is selected: a random camera of its group raises the alarm.",
   "rules.disable.forGoodHint": "The rule does not turn the object on again. A different rule or an administrator turns it on.",
+  "rules.paramHint.client.program.executeOnInitiator": "The program starts if this person has the role from the “Role” field. It does not open for the other operators.",
   "rules.initiator.event": "An event starts the rule, not a person: the program does not start for any operator.",
   "rules.initiator.schedule": "A schedule starts the rule, not a person: the program does not start for any operator.",
   "rules.tour.any": "any tour in progress",

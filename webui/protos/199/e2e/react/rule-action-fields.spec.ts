@@ -370,6 +370,9 @@ test("F280: программу выбирают среди файлов серв
   await step.getByRole("textbox", { name: /^Параметры запуска/ }).fill("/on 5");
   const mine = step.getByRole("checkbox", { name: "Только у того, кто запустил правило" });
   await mine.check();
+  await expect(step).toContainText("Программа запустится, если у этого человека есть роль из поля «Роль»");
+  // Блок схемы называет программу
+  await expect(page.getByRole("main")).toContainText("Программа · «C:\\Tools\\siren.exe»");
   // Правило запускает событие: запустившего нет
   await expect(step).toContainText("программа не запустится ни у кого");
   await step.getByRole("button", { name: "Обзор…" }).click();
