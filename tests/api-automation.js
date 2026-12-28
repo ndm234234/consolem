@@ -1197,10 +1197,12 @@
     const env = await makeEnv();
     const sched = (runAt) => blank({ start: "schedule", runMode: "always", runAt });
     const late = await env.ok("POST", "/rules", sched({ days: [1, 2, 3, 4, 5, 6, 7], time: "22:00", everySec: 2700 }));
+    // Начали в понедельник — в 21 день попадают куски двух понедельников, и запусков от двух до четырёх: начинаем со вторника
+    const zone = FX.timezone;
+    if (new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "short" }).format(new Date(env.now)) === "Mon") await env.advance(86400);
     // Три правила: у каждого свой случайный сдвиг, он зависит от id
     const weekly = [];
     for (let i = 0; i < 3; i++) weekly.push(await env.ok("POST", "/rules", sched({ days: [1], time: "10:00", everySec: 604800, randomShift: true })));
-    const zone = FX.timezone;
     const wall = (f) => new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(f.at)).split(" ");
     // Часы идут короткими шагами: запуск не должен потеряться, когда проверка попала между выбранным днём и запуском
     for (let i = 0; i < 21 * 4; i++) await env.advance(21600);
