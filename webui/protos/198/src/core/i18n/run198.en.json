@@ -1,6 +1,0 @@
-{
-  "rules.runWhy.off": "To run, select the state “Works”",
-  "rules.runWhy.dirty": "To run, apply the changes",
-  "rules.runWhy.broken": "To run, correct the errors",
-  "rules.runWhy.pending": "To run, cancel the deletion"
-}
