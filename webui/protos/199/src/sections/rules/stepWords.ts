@@ -24,6 +24,8 @@ interface Names {
   sound: (uid: string, path: string) => string;
   /** Прочитанные свойства объекта */
   properties: (uid: string) => Values | undefined;
+  /** Имя устройства, под которым стоит объект; пусто — его нет или он не прочитан */
+  owner: (uid: string) => string;
 }
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
@@ -35,7 +37,7 @@ export const soundName = (path: string) => path.split(/[\\/]/).findLast(Boolean)
 export const stepKey = (s: Action) => (isUnitStep(s) ? s.action : systemKey(s));
 
 /** Действие словами: что делает и с какими значениями, без устройства. */
-export function useStepWords({ events, unit, role, rule, sound, properties }: Names) {
+export function useStepWords({ events, unit, role, rule, sound, properties, owner }: Names) {
   const t = useT();
   const text = useText();
   const word = useWord();
@@ -200,7 +202,11 @@ export function useStepWords({ events, unit, role, rule, sound, properties }: Na
       case "ntf.sms":
         return [...said(p["to"]), ...quoted(p["text"], fill)];
       case "play": {
-        if (isFromMic(p)) return p["micId"] ? [t("rules.rest.mic", { name: unit(str(p["micId"])) })] : [];
+        if (isFromMic(p)) {
+          const mic = str(p["micId"]);
+          // Микрофоны разных камер зовутся одинаково
+          return mic ? [t("rules.rest.mic", { name: [unit(mic), owner(mic)].filter(Boolean).join(" · ") })] : [];
+        }
         const path = str(p["file"]);
         const named = isUnitStep(s) ? s.target?.include.map((i) => sound(i.uid, path)).find(Boolean) : "";
         return path ? [`«${named || soundName(path)}»`] : [];
