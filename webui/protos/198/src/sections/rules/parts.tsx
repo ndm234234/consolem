@@ -7,6 +7,7 @@ import { Confirm } from "../../ui/Confirm";
 import { Icon, type IconName } from "../../ui/Icon";
 import { pageOption } from "../../core/nav/rulesPage";
 import { usePage } from "./view";
+import "./runWhy.css";
 
 interface HeadProps {
   title: ReactNode;
@@ -14,9 +15,11 @@ interface HeadProps {
   under?: string;
   actions?: ReactNode;
   sub?: ReactNode;
+  /** Текст под кнопками: место под него есть и тогда, когда он пуст */
+  note?: { id: string; text: string } | undefined;
   children?: ReactNode;
 }
-export function PageHead({ title, under, actions, sub, children }: HeadProps) {
+export function PageHead({ title, under, actions, sub, note, children }: HeadProps) {
   const t = useT();
   return (
     <div className="hd">
@@ -33,7 +36,16 @@ export function PageHead({ title, under, actions, sub, children }: HeadProps) {
         <h1 className="hd-ti">{title}</h1>
         {actions}
       </div>
-      {sub !== undefined && <p className="sub">{sub}</p>}
+      {note ? (
+        <div className="hd-sub">
+          <p className="sub">{sub}</p>
+          <p className="sub hd-note" id={note.id}>
+            {note.text}
+          </p>
+        </div>
+      ) : (
+        sub !== undefined && <p className="sub">{sub}</p>
+      )}
       {children}
     </div>
   );

@@ -1,0 +1,13 @@
+/* Место под текст есть всегда: он появляется и уходит, а шапка и вкладки стоят */
+.hd-sub {
+  display: flex;
+  gap: 16px;
+}
+.hd-sub > .sub:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.hd-sub > .hd-note {
+  flex: 0 0 300px;
+  text-align: end;
+}

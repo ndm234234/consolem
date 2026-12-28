@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { putSchedule } from "../../core/api/gen/contract";
 import type { Rule, RuleContent } from "../../core/api/gen/contract.schemas";
 import { ifMatch } from "../../core/api/request";
@@ -125,6 +125,7 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
     owner: edited.owner || me,
     serverId: edited.serverId ?? autoServer ?? null,
   };
+  const noteId = useId();
   const [tab, setTab] = useState<(typeof TABS)[number]>("cfg");
   const [plan, setPlan] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -197,11 +198,16 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
           </span>
         }
         sub={<Summary text={words.summary(content)} full={words.summary(content, true)} />}
+        note={
+          can("runRule")
+            ? { id: noteId, text: t(problems.length ? "rules.runWhy.broken" : "rules.runWhy.dirty") }
+            : undefined
+        }
         actions={
           <NewActions
             name={content.name}
             operatorMenu={content.operatorMenu}
-            broken={problems.length > 0}
+            noteId={noteId}
             untestable={ownProblem !== ""}
             onTest={() => setTesting(true)}
             onDelete={dropLater}
