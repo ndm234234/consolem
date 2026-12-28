@@ -390,6 +390,7 @@ test("F283: звук с микрофона — микрофон с именем 
   await mics.selectOption(MIC);
   await list(step, "Закончить").selectOption({ label: "когда правило остановит звук" });
   await expect(step.getByRole("spinbutton")).toHaveCount(0);
+  await expect(step).toContainText("Звук остановит действие «Остановить звук на устройстве»");
   // Текст правила и план — тоже с устройством
   await expect(page.getByRole("main")).toContainText(`микрофон «Микрофон · ${door}»`);
   await apply(page);

@@ -379,6 +379,14 @@ function StepInput({ field, row = false, step, values, lost, onLost, onChange, .
       const noEnd = id === "duration" && value !== "event" && !ends;
       const fallback = typeof schema?.default === "string" ? schema.default : "";
       const listed = shown.map((x): Option => [x, words.valueOf(step, id, x), noEnd && x === "event"]);
+      // Чем остановить: само такое действие не кончится
+      if (id === "until" && value === "stop")
+        return (
+          <>
+            {choice(listed)}
+            <div className="sub">{t("rules.play.stopHint")}</div>
+          </>
+        );
       // Важность записи в журнал: нет значения — сервер ставит обычную (прототип 177)
       return choice(
         key === "journal.write" && id === "level"

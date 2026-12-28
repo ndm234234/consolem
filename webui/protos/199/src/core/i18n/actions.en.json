@@ -52,6 +52,7 @@
   "rules.rest.tour": "“{name}”",
   "rules.rest.randomCamera": "one random camera",
   "rules.rest.alarmArchive": "recording to the alarm archive",
+  "rules.play.stopHint": "The “Stop the sound on a device” action stops the sound: in a different rule or as a subsequent step.",
   "rules.rest.mic": "microphone “{name}”",
   "rules.bad.disable": "“{name}”: set for how many minutes to turn it off.",
   "rules.bad.tour": "“{name}”: select a tour.",

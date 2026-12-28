@@ -52,6 +52,7 @@
   "rules.rest.tour": "«{name}»",
   "rules.rest.randomCamera": "одна случайная камера",
   "rules.rest.alarmArchive": "запись в архив тревог",
+  "rules.play.stopHint": "Звук остановит действие «Остановить звук на устройстве» — в другом правиле или следующим шагом.",
   "rules.rest.mic": "микрофон «{name}»",
   "rules.bad.disable": "«{name}»: укажите, на сколько минут выключить.",
   "rules.bad.tour": "«{name}»: выберите обход.",
