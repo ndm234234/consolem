@@ -3,6 +3,7 @@ import { useT } from "../core/i18n/I18n";
 import { canRename, isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { busyOf, queue } from "../core/ops/queue";
+import { isInCard } from "../ui/pressed";
 import { toast } from "../ui/toasts";
 import { useFreeKeys } from "../ui/useFreeKeys";
 import { useCutPaste } from "./cutPaste";
@@ -28,7 +29,10 @@ interface Props {
   mark: { check: (row: NodeRow) => Promise<void>; visible: () => void };
   slice: string;
 }
-/** Клавиши дерева: действуют во всём «Оборудовании», где бы ни щёлкнули. */
+/** Щёлкнули карточку — эти клавиши её: прокрутка. Дереву они вернутся, когда щёлкнут его */
+const CARD_KEYS: ReadonlySet<string> = new Set(["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", " "]);
+
+/** Клавиши дерева: действуют во всём «Оборудовании»; стрелки и пробел — пока не щёлкнули карточку. */
 export function useTreeKeys({ rows, current, at, area, move, flip, fold, mark, slice }: Props) {
   const t = useT();
   const system = useSystem();
@@ -69,6 +73,7 @@ export function useTreeKeys({ rows, current, at, area, move, flip, fold, mark, s
   };
   const plain = (e: KeyboardEvent): (() => void) | undefined => {
     if (e.key === "Escape") return escape();
+    if (CARD_KEYS.has(e.key) && isInCard(e)) return;
     if (e.key === "ArrowDown") return () => step(at, 1);
     if (e.key === "ArrowUp") return () => step(at, -1);
     if ((e.key === "Delete" || e.key === "Backspace") && marked.size > 1)

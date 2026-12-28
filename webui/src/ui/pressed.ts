@@ -5,14 +5,17 @@ interface Pressed {
   at: DOMRect | null;
   /** Кнопка, если последней была мышь, а не клавиша */
   button: HTMLElement | null;
+  /** Из дерева и карточки последней нажали карточку */
+  card: boolean;
 }
-const last = createStore<Pressed>(() => ({ at: null, button: null }));
+const last = createStore<Pressed>(() => ({ at: null, button: null, card: false }));
 function remember({ target }: PointerEvent) {
   if (target instanceof Element)
-    last.setState({
+    last.setState((s) => ({
+      card: target.closest("main") !== null || (s.card && target.closest("#aside") === null),
       at: (target.closest("button, [role=treeitem]") ?? target).getBoundingClientRect(),
       button: target.closest<HTMLElement>("button, a[href], [role=button]"),
-    });
+    }));
 }
 // В проверках без браузера документа нет
 if (typeof document !== "undefined") {
@@ -24,6 +27,11 @@ if (typeof document !== "undefined") {
 export function pressedAt() {
   const at = last.getState().at ?? new DOMRect(8, 8);
   return { getBoundingClientRect: () => at };
+}
+
+/** Клавишу нажали в карточке: фокус в ней, а если его нет нигде — последней щёлкнули её, а не дерево. */
+export function isInCard({ target }: KeyboardEvent): boolean {
+  return target instanceof Element && target !== document.body ? target.closest("main") !== null : last.getState().card;
 }
 
 /** Кнопка, которую нажали мышью, а фокуса она не получила: Safari на Mac его кнопкам не даёт. */

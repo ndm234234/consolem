@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { clickApply, expect, test } from "../stand.ts";
+import { clickApply, countdownUntil, expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 const id = (n: number) => `${n}-0000-4000-8000-000000000000`;
@@ -176,7 +176,7 @@ test("удаление хранилища: по умолчанию файлы з
   await expect(ask.getByLabel(/^Оставить файлы записей/)).not.toBeChecked();
   await ask.getByRole("textbox").fill("1");
   await ask.getByRole("button", { name: "Удалить", exact: true }).click();
-  await page.clock.runFor(9_000); // ещё секунда идёт сама: уведомление видно 2 с
+  await page.clock.runFor(9_000); // ещё секунда идёт сама: уведомление видно всего несколько секунд
   await expect(page.getByText("Хранилище удалено. Консоль удалила и файлы записей.")).toBeVisible();
   expect((await fetch(`${stand.url}/units/${NETWORK}`)).status).toBe(404);
 });
@@ -295,4 +295,21 @@ test("встроенное хранилище: правило по шаблон�
     triggers: [{ event: "device.restored", target: { include: [{ uid: camera.parentId }] } }],
     steps: [{ action: "replicate" }],
   });
+});
+
+// И-143: удалили сетевое хранилище, а дерево переключалось на «Оборудование»
+test("удалили хранилище в срезе «Хранилища»: дерево остаётся в этом срезе", async ({ page, openApp, stand }) => {
+  await page.clock.install();
+  await openApp(`#node=${NETWORK}&tab=arch&slice=arch`);
+  const slice = page.locator("#aside").getByRole("button", { name: /^Хранилища \d/ });
+  await expect(slice).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Ещё" }).click();
+  await page.getByRole("menuitem", { name: /Удалить/ }).click();
+  const ask = page.getByRole("dialog").or(page.getByRole("alertdialog"));
+  await ask.getByRole("textbox").fill("1");
+  await ask.getByRole("button", { name: "Удалить", exact: true }).click();
+  await countdownUntil(page, page.getByText(/^Хранилище удалено/));
+  expect((await fetch(`${stand.url}/units/${NETWORK}`)).status).toBe(404);
+  await expect(page.getByRole("treeitem", { selected: true })).toContainText("Домен 1");
+  await expect(slice).toHaveAttribute("aria-pressed", "true");
 });

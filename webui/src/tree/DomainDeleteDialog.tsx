@@ -9,6 +9,7 @@ import { dropDraft } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { useProblemText } from "../core/i18n/useProblemText";
 import { nav } from "../core/nav/nav";
+import { nodePlace } from "../core/nav/usualTab";
 import { Confirm } from "../ui/Confirm";
 import { toast } from "../ui/toasts";
 import { summaryOf, useDomainFacts } from "./domainFacts";
@@ -41,7 +42,7 @@ export function DomainDeleteDialog({ domain, onClose }: { domain: Unit; onClose:
       dropDraft(domain.uid);
       if (chosen && [domain.uid, null].includes(nav.getState().domain)) chooseDomain(to ?? null);
       const { place, go } = nav.getState();
-      if (place.node?.endsWith(domain.uid)) go({ app: "hw", ...(to !== undefined && { node: to }) });
+      if (place.node?.endsWith(domain.uid)) go(nodePlace(place, to));
       toast(t("domain.deleted"));
     } catch (e) {
       toast(problemText(e));

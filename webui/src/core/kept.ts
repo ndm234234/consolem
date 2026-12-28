@@ -11,6 +11,12 @@ const kept = createStore<Readonly<Record<string, Slot | undefined>>>(() => ({}))
 /** Запомнить до перезагрузки: увидит useKept с тем же ключом. */
 export const keep = (key: string, value: unknown, owner = "") => kept.setState({ [key]: { owner, value } });
 
+/** Что запомнено сейчас: для действия, которое кончилось без экрана. */
+export const keptNow = <T>(key: string, first: T): T => {
+  const slot = kept.getState()[key];
+  return slot ? (slot.value as T) : first;
+};
+
 /**
  * Как useState, но значение живёт до перезагрузки: уход на другую вкладку и на другой объект его не теряет.
  * owner — чьё значение: открыли то же у другого, и прежнее забыто. Без ключа — обычный useState.

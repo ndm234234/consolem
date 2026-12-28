@@ -3,7 +3,7 @@ import { useCallback, useEffect } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { ApiError } from "../../core/api/problem";
 import { useDomainChoice, useDomains } from "../../core/domain/domain";
-import { keep, useKept } from "../../core/kept";
+import { keep, keptNow, useKept } from "../../core/kept";
 import { isOf } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { useNav } from "../../core/nav/nav";
@@ -80,6 +80,9 @@ export function useListPlace(): ListPlace | null | undefined {
   const { of, id, name, nested } = place;
   return { of, id, name, nested, opened: !chosen.includes(id) };
 }
+
+/** Папка или сервер, чей список открыт за карточкой детектора; "" — вся система. */
+export const listPlaceId = () => keptNow(AT, "");
 
 /** Открыть список детекторов: папку, сервер или, без них, всю систему. */
 export function useListGo() {

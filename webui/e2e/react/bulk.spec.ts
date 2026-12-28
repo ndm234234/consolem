@@ -1,4 +1,4 @@
-import { expect, test } from "../stand.ts";
+import { countdownUntil, expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 const FOLDER = "Входные группы";
@@ -120,4 +120,27 @@ test("над объектом идёт операция: плана его ка�
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // Консоль всё ещё спрашивает об операции
   await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+// И-142: режим отметки оставался, и щелчок по домену отмечал весь домен
+test("удалили отмеченные: режим отметки выключен, щелчок по домену открывает его страницу", async ({
+  page,
+  openApp,
+}) => {
+  await page.clock.install();
+  await openApp(`#node=${ONE}&tab=gen`);
+  await check(page, "Главный вход").click();
+  await check(page, "Запасной вход").click();
+  await expect(page.locator("#selBar")).toContainText("Отмечено 2");
+  await page.locator("#tree").press("Delete");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("2");
+  await dialog.getByRole("button", { name: "Удалить", exact: true }).click();
+  await expect(page.locator("#selBar")).toHaveCount(0);
+  await countdownUntil(page, page.getByText("2 объекта — удалено"));
+
+  await page.getByRole("treeitem", { name: "Домен 1" }).locator(".nm").click();
+  await expect(page.getByRole("heading", { name: /^\d+ объект/ })).toHaveCount(0);
+  await expect(page.locator("#selBar")).toHaveCount(0);
+  await expect(page.locator(".tabs").getByRole("button", { name: "Лицензии", exact: true })).toBeVisible();
 });

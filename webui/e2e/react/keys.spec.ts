@@ -3,19 +3,20 @@ import { expect, test } from "../stand.ts";
 
 test.use({ ui: "new" });
 const SERVER = "20000001-0000-4000-8000-000000000000";
+const CAMERA = "30000013-0000-4000-8000-000000000000";
 const row = (page: Page, name: string) => page.getByRole("treeitem", { name }).first();
 const isOpen = (page: Page, name: string) => expect(row(page, name)).toHaveAttribute("aria-selected", "true");
 const pick = (page: Page, name: string) => row(page, name).locator(".nm").click();
 const backButton = (page: Page) => page.locator("header .hd-nav button").first();
 
-test("клавиши дерева действуют сразу после загрузки и после щелчка по карточке", async ({ page, openApp }) => {
+test("клавиши дерева действуют сразу после загрузки и после щелчка по дереву", async ({ page, openApp }) => {
   await openApp();
   await isOpen(page, "Домен 1");
   // Стрелка ведёт к строке, которая видна сейчас: ждём, пока дерево прочитает папки домена
   await expect(row(page, "Входные группы")).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await isOpen(page, "Входные группы");
-  await page.locator("main .sc").click({ position: { x: 3, y: 3 } });
+  await pick(page, "Входные группы");
   await page.keyboard.press("ArrowDown");
   await expect(row(page, "Входные группы")).toHaveAttribute("aria-selected", "false");
   await page.keyboard.press("ArrowUp");
@@ -157,4 +158,30 @@ test("выборка: Ctrl+щелчок берёт открытую папку, 
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await isOpen(page, "Входные группы");
+});
+
+// И-125: щёлкнули серое поле и нажали стрелку — консоль открывала соседний объект
+test("щёлкнули в карточке: стрелки её не закрывают, а после щелчка по дереву снова ведут по нему", async ({
+  page,
+  openApp,
+}) => {
+  await openApp(`#node=${CAMERA}&tab=gen`);
+  const opened = page.getByRole("treeitem", { selected: true });
+  await expect(opened).toContainText("Главный вход");
+  // Как обычно: камеру открыли щелчком в дереве
+  await opened.locator(".nm").click();
+  // Серое поле щелчка не берёт: обычный click() ждал бы, пока оно откроется
+  const closed = page.getByRole("main").getByLabel("ID", { exact: true });
+  await expect(closed).toBeDisabled();
+  await closed.scrollIntoViewIfNeeded();
+  const box = await closed.boundingBox();
+  if (!box) throw new Error("закрытого поля нет");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  for (const key of ["ArrowDown", "ArrowUp", "ArrowUp", "ArrowRight", "ArrowLeft"]) {
+    await page.keyboard.press(key);
+    await expect(opened).toContainText("Главный вход");
+  }
+  await opened.locator(".nm").click();
+  await page.keyboard.press("ArrowDown");
+  await expect(opened).not.toContainText("Главный вход");
 });

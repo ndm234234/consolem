@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "../stand.ts";
+import { countdownUntil, expect, test } from "../stand.ts";
 
 // Прототип 180: срез «Детекторы» без папок в дереве. Вид выбирает дерево, папку — фильтр списка; папка, открытая на
 // другом срезе, остаётся в адресе и сужает список. Сколько детекторов в папке, считаем по серверу, а не по экрану
@@ -318,6 +318,21 @@ test("карточка детектора: «К списку детекторо�
   await main(page).getByRole("link", { name: "Детектор 10" }).click();
   await expect(main(page).getByRole("button", { name: "Детекторы камеры «Главный вход»" })).toBeVisible();
   await expect(main(page).getByRole("button", { name: "К списку детекторов" })).toHaveCount(0);
+});
+
+// И-143: после удаления консоль уходила со среза «Детекторы» к камере
+test("детектор удалили из карточки: открыт тот же список, а не камера на «Оборудовании»", async ({ page, openApp }) => {
+  await page.clock.install();
+  await openApp(at(ENTRY, "det"));
+  await rows(page).first().locator(".dl-link").first().click();
+  await expect(main(page).getByRole("button", { name: "К списку детекторов" })).toBeVisible();
+  await main(page).getByRole("button", { name: "Удалить…", exact: true }).click();
+  const ask = page.getByRole("dialog").or(page.getByRole("alertdialog"));
+  await ask.getByRole("textbox").fill("1");
+  await ask.getByRole("button", { name: "Удалить", exact: true }).click();
+  await countdownUntil(page, page.getByText(/ — удалено$/));
+  await expect(title(page)).toHaveText(/^Детекторы/);
+  await expect(line(page)).toContainText("открытая папка «Входная группа»");
 });
 
 test("столбцы: вид выбран — вместо вида папка; узкий список — три столбца, остальное второй строкой", async ({

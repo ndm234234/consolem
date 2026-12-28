@@ -15,6 +15,7 @@ import { denialOf } from "../core/kinds/rights";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { nav } from "../core/nav/nav";
 import { pageOption, pagePlace } from "../core/nav/rulesPage";
+import { nodePlace } from "../core/nav/usualTab";
 import { dismiss, NO_OPERATION, queue, updateJob, type JobRow } from "../core/ops/queue";
 import { unitsByIds } from "../core/units/lists";
 import { unitQuery } from "../core/units/queries";
@@ -30,7 +31,8 @@ import { useStorageDelete } from "./useStorageDelete";
 import { DeleteLines, useGoneDetRules } from "./DeleteLines";
 import { dropGoneRules } from "../form/detectors/detRule";
 import { isFailover } from "../form/storage/failover";
-import { unmarkAll } from "./selection";
+import { listPlaceId } from "./detectors/listPlace";
+import { clearSelection } from "./selection";
 
 const deleteAll = createAction<ObjectsDeleteRequest, ObjectsDeleteResult>((body) => deleteObjects(body));
 
@@ -163,9 +165,12 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
       if (opened) {
         // Удалили открытый том — назад к списку томов хранилища, как в старой
         const volume = isOf(system, opened.kind, "vms.volume/1");
+        // Срез «Детекторы» — список, камеры в нём нет: возвращаемся туда же, куда ведёт «К списку детекторов»
+        const list = listPlaceId();
+        const toList = place.slice === "det" && !isOf(system, opened.kind, "vms.subdetector/1") && !removed.has(list);
         // Родителя нет — объект лежал прямо в домене
-        const home = opened.parentId ?? opened.domainId;
-        go({ app: "hw", ...(home !== null && { node: home }), ...(volume && { tab: "arch" }) });
+        const home = (toList ? list || null : opened.parentId) ?? opened.domainId ?? undefined;
+        go({ ...nodePlace(place, home), ...(volume && { tab: "arch" }) });
       }
       // Удалили открытый скрипт: его страница — в «Автоматизации»
       if (place.app === "rules" && gone.some((u) => place.option === pageOption({ type: "script", id: u.uid })))
@@ -312,7 +317,8 @@ export function DeleteDialog({ ids, words, onClose }: Props) {
       {...(words && { countText: words.count })}
       onClose={onClose}
       onConfirm={() => {
-        unmarkAll();
+        // Галочки больше не нужны: с ними щелчок по домену отметил бы весь домен
+        clearSelection();
         scheduleDelete(
           units.map((u) => u.uid),
           label,

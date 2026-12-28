@@ -30,7 +30,7 @@ export function usualTab(kind: string, tabs: readonly Tab[], usual = ""): string
     tabs[0]
   )?.id;
 }
-/** Открыть объект там же в дереве; вкладку выберет его карточка. */
-export function nodePlace({ slice, group }: Place, node: string): Place {
-  return { app: "hw", node, ...(slice && { slice }), ...(group && { group }) };
+/** Открыть объект там же в дереве; вкладку выберет его карточка. Объекта нет — первый домен. */
+export function nodePlace({ slice, group }: Place, node: string | undefined): Place {
+  return { app: "hw", ...(node !== undefined && { node }), ...(slice && { slice }), ...(group && { group }) };
 }
