@@ -10719,7 +10719,7 @@
   "server.ver.state": "Server state",
   "server.ver.title": "Versions and license",
   "server.volumes": "{n, plural, one {# volume} other {# volumes}}",
-  "server.works": "runs recording and services",
+  "server.works": "records video, runs services",
   "session.again": "Log in again",
   "session.closed": "Session closed",
   "session.how": "To continue, log in through another server of the domain.",

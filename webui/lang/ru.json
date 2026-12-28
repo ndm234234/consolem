@@ -10719,7 +10719,7 @@
   "server.ver.state": "Состояние сервера",
   "server.ver.title": "Версии и лицензия",
   "server.volumes": "{n, plural, one {# том} few {# тома} other {# томов}}",
-  "server.works": "ведёт запись и службы",
+  "server.works": "записывает видео, запускает службы",
   "session.again": "Войти снова",
   "session.closed": "Сессия закрыта",
   "session.how": "Чтобы продолжить, войти через другой сервер домена.",

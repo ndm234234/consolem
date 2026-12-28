@@ -224,6 +224,7 @@ for (const [where, slice] of [
   }) => {
     await openApp(`#node=${SERVER}&tab=gen${slice}`);
     const main = page.getByRole("main");
+    await expect(main.getByText("записывает видео, запускает службы")).toBeVisible();
     await expect(main.getByText("Устройства этого сервера — на вкладке Устройства.")).toBeVisible();
     await main
       .getByRole("paragraph")
