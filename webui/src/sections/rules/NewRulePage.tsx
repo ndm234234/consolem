@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { putSchedule } from "../../core/api/gen/contract";
 import type { Rule, RuleContent } from "../../core/api/gen/contract.schemas";
 import { ifMatch } from "../../core/api/request";
@@ -30,6 +30,7 @@ import { schedulesQuery } from "../../core/schedules";
 import { SCHEDULE_KEYS, useAct } from "./queries";
 import { writeOf } from "./schedule/math";
 import { Summary } from "./RulePage";
+import { RunNote } from "./RunNote";
 import { COPIES, edgeSeed, forUnit, MONDAY, seedInto, startWith, useTemplates, withSource } from "./templates";
 import { pageOption, pagePlace, parseSeed, type NewStart } from "../../core/nav/rulesPage";
 import { useRuleActions } from "./useRuleActions";
@@ -125,6 +126,7 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
     owner: edited.owner || me,
     serverId: edited.serverId ?? autoServer ?? null,
   };
+  const noteId = useId();
   const [tab, setTab] = useState<(typeof TABS)[number]>("cfg");
   const [plan, setPlan] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -188,6 +190,7 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
     if (nav.getState().place.option === option) drop();
     else dropDraft();
   };
+  const summary = <Summary text={words.summary(content)} full={words.summary(content, true)} />;
   return (
     <UndoContext value={steps}>
       <PageHead
@@ -196,12 +199,20 @@ export function NewRulePage({ start, template, copy, unit, seed }: Props) {
             <RuleIcon rule={rule} issues={problems} size={14} /> {content.name}
           </span>
         }
-        sub={<Summary text={words.summary(content)} full={words.summary(content, true)} />}
+        sub={
+          can("runRule") ? (
+            <RunNote id={noteId} text={t(problems.length ? "rules.runWhy.broken" : "rules.runWhy.dirty")}>
+              {summary}
+            </RunNote>
+          ) : (
+            summary
+          )
+        }
         actions={
           <NewActions
             name={content.name}
             operatorMenu={content.operatorMenu}
-            broken={problems.length > 0}
+            noteId={noteId}
             untestable={ownProblem !== ""}
             onTest={() => setTesting(true)}
             onDelete={dropLater}

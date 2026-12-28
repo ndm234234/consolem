@@ -14,15 +14,15 @@ const NEW = "rule:new";
 interface Props {
   name: string;
   operatorMenu: boolean;
-  /** В правиле ошибка */
-  broken: boolean;
+  /** Текст под кнопками: что сделать, чтобы запустить (`RunNote`) */
+  noteId: string;
   /** Ошибка самого правила: с ней не идёт и пробный запуск */
   untestable: boolean;
   onTest: () => void;
   onDelete: () => void;
 }
 /** Кнопки нового правила: те же, что у сохранённого. Запускать, приглушать и копировать ещё нечего. */
-export function NewActions({ name, operatorMenu, broken, untestable, onTest, onDelete }: Props) {
+export function NewActions({ name, operatorMenu, noteId, untestable, onTest, onDelete }: Props) {
   const t = useT();
   const { can, ruleField } = useSystem();
   const [asking, setAsking] = useState(false);
@@ -45,7 +45,7 @@ export function NewActions({ name, operatorMenu, broken, untestable, onTest, onD
         </Button>
       )}
       {can("runRule") && (
-        <Button small disabled title={t(broken ? "rules.why.run" : "rules.why.off")}>
+        <Button small disabled aria-describedby={noteId}>
           {t("rules.run")}
         </Button>
       )}

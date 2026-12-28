@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useState } from "react";
 import { putRule } from "../../core/api/gen/contract";
 import type { Rule, RuleContent, RuleVersion, RuleWrite } from "../../core/api/gen/contract.schemas";
 import { ifMatch } from "../../core/api/request";
@@ -36,6 +36,8 @@ import { useNow } from "../../core/now";
 import { useSave } from "./editor/useSave";
 import { askDraft, dropDraft, openDialog, usePage, useView, view } from "./view";
 import { useMayRun } from "./runRight";
+import { RunNote } from "./RunNote";
+import { runWhy } from "./runWhy";
 import { useRuleWords } from "./words";
 import { UndoContext } from "./Undo";
 import type { Moment } from "./history";
@@ -208,15 +210,10 @@ export function RulePage({ rule }: { rule: Rule }) {
   // Ручной запуск — только с «Выполнением» на правило (0.79.0): без него кнопки нет
   const mayRun = useMayRun(rule.id);
   const whyNoTest = pending ? t("rules.why.pending") : own ? t("rules.why.test") : null;
-  const whyNoRun = pending
-    ? t("rules.why.pending")
-    : broken
-      ? t("rules.why.run")
-      : !rule.enabled
-        ? t("rules.why.off")
-        : dirty
-          ? t("rules.why.dirty")
-          : null;
+  const whyNoRun = runWhy({ saved: rule.enabled, edited: content.enabled, pending: !!pending, broken, dirty });
+  const showsRun = can("runRule") && mayRun && !isScenario(rule);
+  const noteId = useId();
+  const summary = <Summary text={words.summary(content)} full={words.summary(content, true)} />;
   const whyNoLaunch = launchWhy(rule, { pending: !!pending, broken, dirty, now });
   return (
     <UndoContext value={editable ? steps : null}>
@@ -227,7 +224,15 @@ export function RulePage({ rule }: { rule: Rule }) {
             <RuleIcon rule={rule} issues={problems} size={14} /> {name}
           </span>
         }
-        sub={<Summary text={words.summary(content)} full={words.summary(content, true)} />}
+        sub={
+          showsRun ? (
+            <RunNote id={noteId} text={whyNoRun ? t(whyNoRun) : ""}>
+              {summary}
+            </RunNote>
+          ) : (
+            summary
+          )
+        }
         actions={
           <>
             {can("testRule") && (
@@ -240,10 +245,11 @@ export function RulePage({ rule }: { rule: Rule }) {
                 {t("rules.test")}
               </Button>
             )}
-            {can("runRule") && mayRun && !isScenario(rule) && (
+            {showsRun && (
               <Button
                 small
-                title={whyNoRun ?? t("rules.run.hint")}
+                title={whyNoRun ? undefined : t("rules.run.hint")}
+                aria-describedby={whyNoRun ? noteId : undefined}
                 disabled={whyNoRun !== null}
                 onClick={() => setDialog("run")}
               >
