@@ -53,7 +53,7 @@
   "rules.rest.tour": "“{name}”",
   "rules.rest.randomCamera": "one random camera",
   "rules.rest.alarmArchive": "recording to the alarm archive",
-  "rec.alarm.hint": "The server records the video of an alarm that the operator raised here. The server records the video of an alarm that a rule raised here if the “Raise an alarm” action has “Record to the alarm archive during the alarm” turned on.",
+  "rec.alarm.hint": "The server writes the video of an operator alarm to this archive. It writes the video of a rule alarm to this archive if the “Raise an alarm” action has “Record to the alarm archive during the alarm” turned on.",
   "rules.play.stopHint": "The “Stop the sound on a device” action stops the sound: in a different rule or as a subsequent step.",
   "rules.rest.mic": "microphone “{name}”",
   "rules.bad.disable": "“{name}”: set for how many minutes to turn it off.",

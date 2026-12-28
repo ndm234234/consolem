@@ -226,7 +226,7 @@ test("D16: тревога — одна случайная камера и зап
 
 test("D16: «Архив тревог» у камеры говорит и о тревоге, которую подняло правило", async ({ page, openApp }) => {
   await openApp(`#node=${DOOR}&tab=rec`);
-  await expect(page.getByText("Видео тревоги, которую подняло правило, он пишет сюда")).toBeVisible();
+  await expect(page.getByText("Видео тревоги, которую подняло правило, сервер пишет сюда")).toBeVisible();
 });
 
 test("D15: карта оператору — монитор и положение, у плана положения нет", async ({ page, openApp, stand }) => {
