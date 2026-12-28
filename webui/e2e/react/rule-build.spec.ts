@@ -478,3 +478,42 @@ async function boxOf(at: Locator) {
   if (!box) throw new Error("Элемента нет на экране");
   return box;
 }
+
+// И-66: из двух соседних шагов план всегда называл переехавшим верхний
+for (const [how, step, by, said] of [
+  ["вверх", 2, "Выше", /Действие 1.*перемещено с позиции 2 на 1/],
+  ["вниз", 1, "Ниже", /Действие 2.*перемещено с позиции 1 на 2/],
+] as const)
+  test(`шаг перенесли ${how}: план называет его, а не соседний`, async ({ page, openApp }) => {
+    await openApp(`#rule=${NIGHT}`);
+    await look(page, "Список").click();
+    await main(page)
+      .getByRole("button", { name: new RegExp(`^${by}.* ${String(step)}$`) })
+      .click();
+    await plan(page).click();
+    const rows = page.getByRole("dialog").getByRole("row").filter({ hasText: "перемещено" });
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toHaveText(said);
+    await expect(rows).toContainText(step === 2 ? "Реле" : "Записывать");
+  });
+
+test("шаг с веткой перенесли, потом исправили ветку: план называет его, а не соседний", async ({ page, openApp }) => {
+  await openApp(`#rule=${NIGHT}`);
+  await look(page, "Список").click();
+  await main(page).getByRole("button", { name: "Выше пункт 3", exact: true }).click();
+  await main(page).getByRole("button", { name: "Убрать пункт 2Б.1", exact: true }).click();
+  await plan(page).click();
+  const rows = page.getByRole("dialog").getByRole("row").filter({ hasText: "перемещено" });
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveText(/Шаг 2Ждать событие.*перемещено с позиции 3 на 2/);
+});
+
+test("шаг перенесли на схеме: план называет его, а не соседний", async ({ page, openApp }) => {
+  await openApp(`#rule=${NIGHT}`);
+  await more(page, "Действия с шагом 2").click();
+  await page.getByRole("menuitem", { name: "Перенести…" }).click();
+  await main(page).getByRole("button", { name: "Перенести сюда: место 1", exact: true }).click();
+  await plan(page).click();
+  const rows = page.getByRole("dialog").getByRole("row").filter({ hasText: "перемещено" });
+  await expect(rows).toHaveText(/Действие 1.*Реле.*перемещено с позиции 2 на 1/);
+});

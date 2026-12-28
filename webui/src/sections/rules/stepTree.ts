@@ -1,5 +1,6 @@
 import type { RuleStep } from "../../core/api/gen/contract.schemas";
 import { allSteps, branchesOf, isControl, type BranchKey } from "./model";
+import { keepMark } from "./moves";
 import { isJump, isLoop, isNotChosen, isTask, NOT_CHOSEN, OUTCOMES, withOutcome } from "./work/flow";
 
 /** Место между шагами: список по его пути («» или «2.no.») и номер шага, перед которым место. */
@@ -60,7 +61,7 @@ export function within(
   const step = steps[at];
   const branch = step && branchesOf(step).find(([k]) => k === key);
   if (!step || !branch) return [...steps];
-  return steps.with(at, withBranch(step, branch[0], within(branch[1], rest.join("."), change)));
+  return steps.with(at, keepMark(step, withBranch(step, branch[0], within(branch[1], rest.join("."), change))));
 }
 
 interface Change {
@@ -81,7 +82,9 @@ export function edited(steps: readonly RuleStep[], change: Change, list = ""): R
     out.push(
       branchesOf(step).reduce((s, [key, inner]) => {
         const next = edited(inner, change, `${path}.${key}.`);
-        return next.length === inner.length && next.every((x, k) => x === inner[k]) ? s : withBranch(s, key, next);
+        return next.length === inner.length && next.every((x, k) => x === inner[k])
+          ? s
+          : keepMark(s, withBranch(s, key, next));
       }, step),
     );
   });

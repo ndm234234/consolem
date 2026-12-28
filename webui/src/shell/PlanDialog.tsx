@@ -53,6 +53,7 @@ import { useQueueFree } from "../form/useQueueFree";
 import { cardFor, planCardFor } from "./cardFor";
 import { CARDS } from "./cards";
 import { PlanTable, type Cut } from "./PlanTable";
+import { useNamed, usePlanSubject } from "./planSubject";
 import { planOfStep, refreshSteps, UNTOUCHED } from "./sectionPlans";
 import { Refusals, type FieldRefusal, type Refusal } from "./Refusals";
 import { useClearPlan } from "./useClearPlan";
@@ -167,18 +168,19 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
   const total = count(units);
   const ready = count(sent);
   const unit = useQuery({ ...unitQuery(uid ?? ""), enabled: uid !== undefined }).data;
-  const name = unit?.name ?? "";
+  const others = usePlanSubject(uid);
+  const named = useNamed();
+  const [other] = others;
+  const name = (other ?? unit)?.name ?? "";
+  // План называет один объект или говорит, сколько их
+  const many = uid === undefined || others.length > 1;
   // Политика входа — не объект: она одна на систему
   const [shared] = steps.flatMap((s) => planOfStep(s) ?? []);
   const objects = new Set([...units.map((u) => u.unit.uid), ...steps.filter((s) => !planOfStep(s)).map((s) => s.owner)])
     .size;
 
   const about = section?.plan ?? (objects ? undefined : shared);
-  const jobTitle = about
-    ? t(about.name)
-    : uid === undefined
-      ? t("plan.objects", { n: objects })
-      : t("plan.named", { name });
+  const jobTitle = about ? t(about.name) : many ? t("plan.objects", { n: objects }) : t("plan.named", { name });
   /** was — черновик до отправки: строка помнит, что из него ушло, и возврат выполненного кладёт это обратно. */
   const rowsOf = (items: UnitPlan[], more: DraftStep[], was: ReturnType<typeof drafts.getState>): JobRow[] => {
     const editsOf = ({ unit: base, rows }: UnitPlan): Planned => {
@@ -188,7 +190,7 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
     };
     const drafted = new Set(Object.values(was.steps).flat());
     const stepOf = (of: string, n: number) =>
-      uid === undefined ? t("plan.step", { name: of, n }) : t("plan.step", { name, n: ready });
+      many ? t("plan.step", { name: of, n }) : t("plan.step", { name, n: ready });
     // Раздел правит много страниц сразу: отчёт называет каждую правку, а не их число
     const stepsOf = (u: UnitPlan): string[] =>
       section
@@ -403,7 +405,9 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
             ? shared
               ? t("opt.plan.all", { n: total })
               : t("plan.titleAll", { objects, n: total })
-            : t("plan.titleOf", { name, n: total })
+            : many
+              ? t("plan.titleMany", { objects, n: total })
+              : t("plan.titleOf", { name, n: total })
       }
       onClose={onClose}
       back={() => !leaving.current}
@@ -417,7 +421,11 @@ export function PlanDialog({ uid, section, onClose: close }: Props) {
                 section?.plan.forget();
                 clear(
                   section?.owners ?? uid,
-                  uid === undefined ? t("plan.cleared", { n: total }) : t("plan.clearedOf", { name, n: total }),
+                  others.length > 1
+                    ? t("plan.clearedNames", { names: named(others) })
+                    : uid === undefined
+                      ? t("plan.cleared", { n: total })
+                      : t("plan.clearedOf", { name, n: total }),
                 );
                 onClose();
               }}

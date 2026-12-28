@@ -151,6 +151,25 @@ test("план: удалили первый из трёх — одна стро�
   expect(ops("a|b|c", "a|c|b")).toMatchObject([{ kind: "move" }]);
   expect(ops("a|b", "a|x")).toEqual([{ kind: "edit", from: 1, to: 1 }]);
 });
+test("план: переехал тот, кого переносили, а не сосед", () => {
+  // Число у буквы — когда её переносили
+  const ops = (a: string, b: string) =>
+    listOps(
+      a.split("|"),
+      b.split("|"),
+      (x) => x.charAt(0),
+      (x) => Number(x.slice(1)),
+    ).filter((o) => o.kind !== "same");
+  expect(ops("a|b", "b1|a")).toEqual([{ kind: "move", from: 1, to: 0 }]);
+  expect(ops("a|b", "b|a1")).toEqual([{ kind: "move", from: 0, to: 1 }]);
+  // Двигали обоих — последний
+  expect(ops("a|b", "b1|a2")).toEqual([{ kind: "move", from: 0, to: 1 }]);
+  expect(ops("a|b", "b2|a1")).toEqual([{ kind: "move", from: 1, to: 0 }]);
+  // Переносили все, а с места ушёл один: лишних строк нет
+  expect(ops("a|b|c|d", "b1|c2|d3|a")).toEqual([{ kind: "move", from: 0, to: 3 }]);
+  // Вернули на место
+  expect(ops("a|b", "a2|b1")).toEqual([]);
+});
 
 const uids = (x: { target?: RuleContent["triggers"][number]["target"] }) => (x.target?.include ?? []).map((i) => i.uid);
 const plant: Plant = {

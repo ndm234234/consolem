@@ -1,6 +1,7 @@
 import type { RuleContent, RuleStep } from "../../core/api/gen/contract.schemas";
 import type { MessageKey } from "../../core/i18n/languages";
 import { allSteps, branchesOf, isControl, isScenario, type BranchKey } from "./model";
+import { movedAt } from "./moves";
 import { same, textOf } from "./rebase";
 
 export interface Change {
@@ -94,7 +95,7 @@ function stepChanges(
   path: string,
   show: Show & { stepOf: (s: RuleStep) => string; labelOf: (s: RuleStep) => MessageKey },
 ): Change[] {
-  return listOps(was, now, (s) => textOf(bare(s))).flatMap((op) => {
+  return listOps(was, now, (s) => textOf(bare(s)), movedAt).flatMap((op) => {
     const a = at(was, op.from);
     const b = at(now, op.to);
     const one = b ?? a;
@@ -143,23 +144,38 @@ interface Op {
   from?: number;
   to?: number;
 }
-/** Пары двух списков: удалили первый из трёх — одна строка, переставили — «перемещено». */
-export function listOps<T>(was: readonly T[], now: readonly T[], key: (x: T) => string): Op[] {
+/**
+ * Пары двух списков: удалили первый из трёх — одна строка, переставили — «перемещено». time — когда пункт переносили:
+ * на месте остаётся как можно больше пунктов, а при равном числе — те, которые не переносили.
+ */
+export function listOps<T>(
+  was: readonly T[],
+  now: readonly T[],
+  key: (x: T) => string,
+  time: (x: T) => number = () => 0,
+): Op[] {
   const a = was.map(key);
   const b = now.map(key);
-  // Длина общей подпоследовательности с мест i и j
+  const times = now.map(time);
+  const order = times.filter((x) => x > 0).sort((x, y) => x - y);
+  // Место 1, 2, 3… среди перенесённых. Целый пункт весит больше, чем все эти места вместе
+  const whole = order.length * (order.length + 1) + 1;
+  const weight = times.map((x) => whole - (order.indexOf(x) + 1));
+  const kept = (i: number, j: number) => len(i + 1, j + 1) + (weight[j] ?? 0);
+  // Вес общей подпоследовательности с мест i и j
   const common = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
   const len = (i: number, j: number) => common[i]?.[j] ?? 0;
   for (let i = a.length - 1; i >= 0; i--)
     for (let j = b.length - 1; j >= 0; j--) {
       const row = common[i];
-      if (row) row[j] = a[i] === b[j] ? len(i + 1, j + 1) + 1 : Math.max(len(i + 1, j), len(i, j + 1));
+      if (row) row[j] = Math.max(len(i + 1, j), len(i, j + 1), a[i] === b[j] ? kept(i, j) : 0);
     }
   const ops: Op[] = [];
   let gone: number[] = [];
   let added: number[] = [];
   for (let i = 0, j = 0; i < a.length || j < b.length;) {
-    if (i < a.length && j < b.length && a[i] === b[j]) ops.push({ kind: "same", from: i++, to: j++ });
+    if (i < a.length && j < b.length && a[i] === b[j] && len(i, j) === kept(i, j))
+      ops.push({ kind: "same", from: i++, to: j++ });
     else if (i < a.length && (j >= b.length || len(i + 1, j) >= len(i, j + 1))) gone.push(i++);
     else added.push(j++);
   }

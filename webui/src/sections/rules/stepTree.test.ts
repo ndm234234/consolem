@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { RuleRunWork, RuleStep } from "../../core/api/gen/contract.schemas";
+import { markMoved, movedAt } from "./moves";
 import { checksAbove, depthOf, edited, landed, listAt, slotOf, stepAt, whyNot, within } from "./stepTree";
 import { newLoop, NOT_CHOSEN } from "./work/flow";
 
@@ -43,6 +44,15 @@ describe("вставить, убрать, перенести", () => {
   test("нетронутый шаг остаётся тем же объектом", () => {
     const steps = [ask([wait(1)]), wait(2)];
     expect(edited(steps, { drop: "1" })[0]).toBe(steps[0]);
+  });
+  test("правка в ветке: перенесённый шаг помнит, что его переносили", () => {
+    const moved = ask([wait(1)]);
+    markMoved(moved);
+    const steps = [moved, wait(2)];
+    const inner = edited(steps, { put: { slot: { list: "0.yes.", index: 1 }, steps: [wait(3)] } });
+    expect(inner[0]).toEqual(ask([wait(1), wait(3)]));
+    expect(inner.map(movedAt)).toEqual([movedAt(moved), 0]);
+    expect(movedAt(within(steps, "0.yes.", () => [])[0] ?? {})).toBe(movedAt(moved));
   });
   // Все места переноса: шаг не теряется и не двоится, а landed называет, где он теперь
   test("перенос на любое место: шаг один и стоит там, где сказано", () => {

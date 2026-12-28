@@ -13,6 +13,7 @@ import type { StepOption } from "../editor/StepKind";
 import { useDropQuestion } from "../editor/useDropQuestion";
 import { useNewStep } from "../editor/useNewStep";
 import { isControl, isScenario, nestedCount } from "../model";
+import { keepMark, markMoved } from "../moves";
 import { same } from "../rebase";
 import {
   checksAbove,
@@ -137,6 +138,7 @@ function Editor(props: Props & Maker) {
     const to = landed(path, slot);
     // Вне повтора раундов нет: переходы внутри пункта уходят, как у «Из повтора»
     const moved = inLoop(path) && !inLoop(slot.list) ? withoutRounds(step) : step;
+    markMoved(moved);
     put(edited(steps, { drop: path, put: { slot, steps: [moved] } }));
     setSaid(t("rules.stepMoved", { n: number(to) }));
     show(to);
@@ -382,6 +384,7 @@ function Editor(props: Props & Maker) {
           canNest={depthOf(open.slot.list) < deepest}
           withSteps={withSteps}
           onSave={(next) => {
+            if (next[0]) keepMark(open.step, next[0]);
             open.from.onChange(withSteps(next));
             show(open.path);
           }}

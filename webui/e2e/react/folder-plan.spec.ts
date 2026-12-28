@@ -14,6 +14,7 @@ const WAREHOUSE = uid("40000032");
 const MAIN_WAREHOUSE = uid("40000033");
 const GATE = uid("30000121");
 const OFFICE = uid("40000001");
+const ROOMS = uid("40000004");
 const LOBBY = uid("40000003");
 const SHOP = uid("40000006");
 
@@ -463,4 +464,43 @@ test("удалили камеру без сервера: открывается 
   await page.getByRole("dialog").getByRole("button", { name: "Удалить" }).click();
   await countdownUntil(page, page.getByText("«Ворота №1» — удалено"));
   await expect(page.getByRole("heading", { level: 1, name: "Домен 2" })).toBeVisible();
+});
+
+// И-139: план, отчёт и уведомление называли открытую папку, а не ту, которую переносят
+test("открыта другая папка: план, отчёт и уведомление называют ту, которую переносят", async ({ page, openApp }) => {
+  await openApp(`#node=${ROOMS}&tab=gen`);
+  await move(page, row(page, "Помещения"), "Ночной обход");
+  await row(page, "Главное здание").click();
+  await expect(page.getByRole("treeitem", { selected: true })).toContainText("Главное здание");
+  await plan(page).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAccessibleName("План: «Помещения», 1 изменение");
+  await clickApply(dialog.getByRole("button", { name: /^Применить/ }));
+  await expect(page.locator(".ttu").filter({ hasText: "Применено" })).toContainText("Применено: «Помещения»");
+  await page.locator("#hdStatus .rs-btn").click();
+  const report = page.getByRole("dialog");
+  await expect(report).toContainText("«Помещения»");
+  await expect(report).not.toContainText("«Главное здание»");
+});
+
+test("открыта другая папка, переносят две: план говорит, сколько их; очистка и сброс называют обе", async ({
+  page,
+  openApp,
+}) => {
+  await openApp(`#node=${ROOMS}&tab=gen`);
+  await move(page, row(page, "Помещения"), "Ночной обход");
+  await move(page, row(page, "Входная группа"), "Ночной обход");
+  await row(page, "Главное здание").click();
+  await plan(page).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toHaveAccessibleName("План: 2 объекта, 2 изменения");
+  await expect(dialog).toContainText("Помещения");
+  await expect(dialog).toContainText("Входная группа");
+  const both = /«Помещения», «Входная группа»|«Входная группа», «Помещения»/;
+  await dialog.getByRole("button", { name: "Очистить" }).click();
+  const cleared = page.locator(".ttu").filter({ hasText: "План очищен" });
+  await expect(cleared).toContainText(both);
+  await cleared.getByRole("button", { name: "Вернуть" }).click();
+  await page.getByRole("button", { name: "Сбросить" }).click();
+  await expect(page.locator(".ttu").filter({ hasText: "сброшены" })).toContainText(both);
 });

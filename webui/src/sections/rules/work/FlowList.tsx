@@ -12,6 +12,7 @@ import { keepTarget, optionId } from "../editor/StepKind";
 import { useDropQuestion } from "../editor/useDropQuestion";
 import { useMoves } from "../editor/useMoves";
 import { DEPTH_MAX, hasBranches, isControl } from "../model";
+import { keepMark } from "../moves";
 import { yesNo } from "../waits";
 import { IconButton, NumberInput } from "../parts";
 import { useReference } from "../queries";
@@ -68,7 +69,7 @@ export function FlowList({ steps, prefix = "", onChange, onOut, ...ctx }: ListPr
   const put = (i: number, next: RuleStep) => {
     const step = steps[i];
     setOpened((was) => was.map((x) => (x === step ? next : x)));
-    onChange(steps.with(i, next));
+    onChange(steps.with(i, step ? keepMark(step, next) : next));
   };
   const add = (at: number, id: string) =>
     pick(id, (made) => {

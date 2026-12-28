@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import type { RuleStep } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { hasBranches, isControl, nestedCount } from "../model";
+import { keepMark } from "../moves";
 import { yesNo } from "../waits";
 import { IconButton } from "../parts";
 import { Row } from "../scheme/Row";
@@ -40,7 +41,7 @@ export function StepList({ steps, prefix = "", depth = 0, onChange, ...ctx }: Pr
       </div>
       {steps.map((step, i) => {
         const num = `${prefix}${i + 1}`;
-        const set = (next: RuleStep) => onChange(steps.with(i, next));
+        const set = (next: RuleStep) => onChange(steps.with(i, keepMark(step, next)));
         const checks = isControl(step) && step.control === "check" ? [...ctx.checks, step.what] : ctx.checks;
         return (
           <Fragment key={i}>

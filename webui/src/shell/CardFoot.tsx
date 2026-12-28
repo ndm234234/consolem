@@ -14,6 +14,7 @@ import { usePageInvalid } from "../subsystem/openPage";
 import { Button } from "../ui/Button";
 import { Others } from "./Others";
 import { PlanDialog } from "./PlanDialog";
+import { useNamed, usePlanSubject } from "./planSubject";
 import { useClearPlan } from "./useClearPlan";
 import { useOthers } from "./useOthers";
 import { usePlanSteps } from "./usePlanSteps";
@@ -47,6 +48,8 @@ export function CardFoot({ uid }: { uid: string }) {
   const own = cardUids(drafts, uid);
   const mine = pageSteps(steps, uid);
   const others = useOthers(own);
+  const moved = usePlanSubject(uid);
+  const named = useNamed();
   const more = usePlanSteps(Object.values(drafts).filter((d) => own.includes(d.base.uid)));
   const labels = [
     ...own.flatMap((id) => {
@@ -83,7 +86,8 @@ export function CardFoot({ uid }: { uid: string }) {
               const base = page ?? drafts[uid]?.base;
               // С именем: «Вернуть» другого объекта остаётся в своём уведомлении
               const what = t((base && planCardFor(system, base, CARDS)?.planDropped) || "card.dropped");
-              clear(uid, base ? t("card.droppedOf", { what, name: base.name }) : what);
+              const names = named(moved.length ? moved : base ? [base] : []);
+              clear(uid, names ? t("card.droppedOf", { what, names }) : what);
             }}
           >
             {t("common.reset")}
