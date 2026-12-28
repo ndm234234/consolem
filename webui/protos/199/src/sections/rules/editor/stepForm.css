@@ -70,6 +70,10 @@
   opacity: 0;
   cursor: pointer;
 }
+/* Пример без переменной повторяет сам текст, а исчезая, сдвигает поля ниже: клик по ним терялся */
+.rl-tplf:focus-within .rl-ex:not(.on) {
+  display: none;
+}
 .rl-vno {
   color: var(--one-warning-text);
 }
@@ -99,8 +103,13 @@
   width: fit-content;
   margin-top: 4px;
 }
+.st-check input[type="checkbox"],
+.st-long input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+}
 .st-check > .sub {
-  margin-inline-start: 24px;
+  margin-inline-start: 26px;
 }
 .st-form .st-check > .rl-flag {
   align-items: center;
@@ -123,11 +132,13 @@
   align-items: center;
   gap: 4px 8px;
 }
+.st-long > label {
+  margin: 0;
+}
 .st-long > input {
   width: 72px;
 }
 .st-long > .rl-flag {
-  margin: 0;
   margin-inline-start: 8px;
 }
 
@@ -148,4 +159,10 @@
 }
 .st-place > label:nth-of-type(3) > input {
   width: 64px;
+}
+
+/* Длинное имя архива не заходит на стрелку списка */
+.rl-params > .g select {
+  padding-inline-end: 32px;
+  text-overflow: ellipsis;
 }

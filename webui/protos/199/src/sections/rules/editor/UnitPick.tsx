@@ -17,11 +17,13 @@ interface Props {
   gone: boolean;
   /** О связи объекта уже сказано рядом */
   quiet?: boolean;
+  /** Назвать каждый объект вместе с устройством, на котором он стоит */
+  owners?: boolean;
   /** Сам объект приходит, если он уже прочитан */
   onChange: (uid: string | undefined, unit?: Unit) => void;
 }
 /** Объект в параметре действия: вид или профиль называет x-ref. */
-export function UnitPick({ id, label, schema, value, empty, gone, quiet = false, onChange }: Props) {
+export function UnitPick({ id, label, schema, value, empty, gone, quiet = false, owners = false, onChange }: Props) {
   const t = useT();
   const own = useId();
   const field = (
@@ -34,6 +36,7 @@ export function UnitPick({ id, label, schema, value, empty, gone, quiet = false,
       empty={empty}
       label={label}
       self={null}
+      {...(owners && { owners: "all" as const })}
       {...(gone && { gone: t("rules.goneShort") })}
       onChange={([uid], [unit]) => onChange(uid, unit)}
     />

@@ -10,6 +10,8 @@ export interface MapView {
 interface Options {
   box: HTMLElement;
   view: MapView;
+  /** Подписи кнопок «+» и «−» */
+  zoomTitles: { zoomInTitle: string; zoomOutTitle: string };
   onMove: (view: MapView) => void;
   /** Тайлы не пришли */
   onFail: () => void;
@@ -23,8 +25,9 @@ const NEAR = 17;
 const round = (v: number) => Math.round(v * 1e6) / 1e6;
 
 /** Карта, у которой важны центр и масштаб: их меняют, когда тянут карту. */
-export function drawView(L: Leaflet, { box, view, onMove, onFail }: Options): ViewMap {
-  const map = L.map(box, { center: [view.lat, view.lon], zoom: view.zoom, ...ZOOM });
+export function drawView(L: Leaflet, { box, view, zoomTitles, onMove, onFail }: Options): ViewMap {
+  const map = L.map(box, { center: [view.lat, view.lon], zoom: view.zoom, zoomControl: false, ...ZOOM });
+  L.control.zoom(zoomTitles).addTo(map);
   addTiles(L, map, onFail);
   // Окно ещё раскрывается: размер карты известен чуть позже. До этого карту двигает само окно, а не человек
   const timer = setTimeout(() => {

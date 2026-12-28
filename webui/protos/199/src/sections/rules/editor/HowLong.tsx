@@ -18,7 +18,7 @@ export function HowLong({ value, onChange }: Props) {
   return (
     <>
       <div className="st-long">
-        <label htmlFor={id}>{t("rules.disable.howLong")}</label>
+        <label htmlFor={id}>{t("rules.param.disable.minutes")}</label>
         <input
           id={id}
           type="number"

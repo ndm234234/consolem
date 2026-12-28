@@ -249,6 +249,7 @@ function StepInput({ field, row = false, step, values, lost, onLost, onChange, .
           value={str(value)}
           empty={empty}
           gone={gone}
+          owners={field.owners ?? false}
           quiet={id === "notifier" && (key === "ntf.email" || key === "ntf.sms")}
           onChange={id === "attachArchive" ? setArchive : setUnit}
         />

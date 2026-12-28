@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { dropHidden, extraParams } from "./stepTable";
+import { dropHidden, extraParams, withMicEnd } from "./stepTable";
 
 describe("dropHidden", () => {
   it("запись на минуты — без afterSec и endEvents", () => {
@@ -21,6 +21,24 @@ describe("dropHidden", () => {
     expect(kept("time")).toEqual(["file", "seconds", "until"]);
     expect(kept("endEvent")).toEqual(["file", "endEvents", "until"]);
     expect(kept("timeOrEvent")).toEqual(["file", "seconds", "endEvents", "until"]);
+  });
+  it("звук: файл — без микрофона, микрофон — без файла", () => {
+    const all = { file: "a.wav", micId: "m", until: "stop" };
+    expect(dropHidden("play", all)).toEqual({ file: "a.wav", until: "stop" });
+    expect(dropHidden("play", { ...all, source: "mic" })).toEqual({ source: "mic", micId: "m", until: "stop" });
+  });
+  it("карта: без карты нет и положения, у другой команды нет ни карты, ни монитора", () => {
+    const place = { lat: 1, lon: 2, zoom: 3 };
+    const all = { view: "map", mapId: "m", monitorNo: 1, ...place, roleId: "r" };
+    expect(dropHidden("client.view", all)).toEqual(all);
+    expect(dropHidden("client.view", { view: "map", ...place })).toEqual({ view: "map" });
+    expect(dropHidden("client.view", { ...all, view: "restore" })).toEqual({ view: "restore", roleId: "r" });
+  });
+  it("обход: остановить — без времени, на которое правило держит управление", () => {
+    expect(dropHidden("ptz.tour", { command: "stop", tour: "t1", holdSec: 5 })).toEqual({
+      command: "stop",
+      tour: "t1",
+    });
   });
   it("шаг без условий видимости не меняется", () => {
     expect(dropHidden("alarm", { priority: "high" })).toEqual({ priority: "high" });
@@ -44,4 +62,11 @@ test("параметры без своих слов: заполненные, в�
   ).toEqual([["videoSec", 20]]);
   // Действие, которого консоль не знает, называет всё
   expect(extraParams("ping", { count: 3 })).toEqual([["count", 3]]);
+});
+
+test("звук с микрофона сам не кончается: вместо «когда кончится файл» — минута", () => {
+  expect(withMicEnd({ source: "mic", until: "file" })).toEqual({ source: "mic", until: "time", seconds: 60 });
+  expect(withMicEnd({ source: "mic", seconds: 5 })).toEqual({ source: "mic", until: "time", seconds: 5 });
+  expect(withMicEnd({ source: "mic", until: "stop" })).toEqual({ source: "mic", until: "stop" });
+  expect(withMicEnd({ source: "file", until: "file" })).toEqual({ source: "file", until: "file" });
 });

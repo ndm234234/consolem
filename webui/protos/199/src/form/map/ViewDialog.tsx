@@ -32,6 +32,7 @@ export function ViewDialog({ title, hint, view, say, onClose, onDone }: Props) {
       map.current = drawView(lib, {
         box: box.current,
         view: view ?? MOSCOW,
+        zoomTitles: { zoomInTitle: t("kbd.act.zin"), zoomOutTitle: t("kbd.act.zout") },
         onMove: setNow,
         onFail: () => setOff(true),
       });

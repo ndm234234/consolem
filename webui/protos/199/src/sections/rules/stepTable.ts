@@ -42,6 +42,8 @@ export interface StepField {
   more?: true;
   /** Какие объекты выбирают, если система этого не назвала: до 0.110.0 у полей письма описания нет */
   ref?: NonNullable<FieldSchema["x-ref"]>;
+  /** Имена у таких объектов часто одинаковы («Микрофон»): список называет и устройство */
+  owners?: true;
 }
 interface StepDesc {
   group: StepGroup;
@@ -203,7 +205,7 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
     fields: [
       pick("source", optional),
       field("sound")("file", { on: (v) => !isFromMic(v) }),
-      unit("micId", MIC, { on: isFromMic }),
+      unit("micId", MIC, { on: isFromMic, owners: true }),
       pick("until", optional),
       text("seconds", { on: (v) => v["until"] === "time" || v["until"] === "timeOrEvent" }),
       field("endEvents")("endEvents", { on: (v) => endsOnEvent(v["until"]) }),
