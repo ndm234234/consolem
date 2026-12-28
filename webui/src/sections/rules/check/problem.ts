@@ -1,4 +1,5 @@
 import type { RuleContent, RuleStep, Schedule, DayGroup } from "../../../core/api/gen/contract.schemas";
+import { fitsInterval } from "../../../form/rules/interval";
 import { addDays, daySpans } from "../schedule/math";
 import { catalogProblem, first } from "./catalog";
 import { domainProblem } from "./domains";
@@ -18,7 +19,7 @@ const triggerProblem = (x: RuleContent["triggers"][number], tools: Tools): strin
   targetProblem(tools, tools.words.event({ ...x, match: {} }), x.target, tools.words.eventKinds(x)) ||
   tools.words.fields.problem(x);
 /** Что не так с самим запуском: его связка, окно, дни и время. События — отдельно. */
-function launchProblem(c: RuleContent, { t }: Tools): string {
+function launchProblem(c: RuleContent, { t, reference }: Tools): string {
   if (c.start === "event") {
     const n = c.triggers.length;
     if (!n) return t("rules.bad.noEvent");
@@ -27,7 +28,10 @@ function launchProblem(c: RuleContent, { t }: Tools): string {
   }
   if (c.start !== "schedule") return "";
   if (!c.runAt?.days.length || !/^\d\d:\d\d$/.test(c.runAt.time)) return t("rules.bad.runAt");
-  return c.runAt.everyMin && !within(c.runAt.everyMin, 1, 10_080) ? t("rules.bad.every") : "";
+  // Описание системы не прочитано — о секундах судить не о чем
+  const inSeconds = reference?.ruleFeatures?.includes("everySec") ?? !reference;
+  if (fitsInterval(c.runAt, inSeconds)) return "";
+  return t(inSeconds ? "rules.bad.interval" : "rules.bad.intervalMin");
 }
 const startProblem = (c: RuleContent, tools: Tools): string =>
   launchProblem(c, tools) || (c.start === "event" ? first(c.triggers, (x) => triggerProblem(x, tools)) : "");

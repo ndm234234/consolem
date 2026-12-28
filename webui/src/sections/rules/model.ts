@@ -18,6 +18,7 @@ import type {
   RuleWaitEvent,
 } from "../../core/api/gen/contract.schemas";
 import { isDetRule } from "../../form/detectors/detRule";
+import { stepEvents, yesNo, type BranchStep } from "./waits";
 
 export { contentOf, emptyRule } from "../../core/ruleContent";
 
@@ -34,22 +35,17 @@ export type ControlStep =
   | RuleRunWork
   | RuleLoop
   | RuleLoopJump;
-type BranchStep = RuleWaitEvent | RuleAsk | RuleCheck;
 
 export const isControl = (s: RuleStep): s is ControlStep => "control" in s;
 export const isUnitStep = (s: RuleStep): s is UnitStep => "type" in s && s.type === "unitAction";
 export const isSystemStep = (s: RuleStep): s is SystemStep => !isControl(s) && !isUnitStep(s);
-export const hasBranches = (s: RuleStep): s is BranchStep => isControl(s) && "yes" in s;
-
+/** Ветки «да» и «нет». У «Дождаться конца предыдущего шага» они бывают не всегда */
+export const hasBranches = (s: RuleStep): s is BranchStep => isControl(s) && ("yes" in s || "no" in s);
 /** Ветка шага: ответ, исход работы, тело цикла */
 export type BranchKey = "yes" | "no" | keyof RuleRunWorkOn | "steps" | "onExhausted";
 /** Ветки шага по порядку, со вложенными шагами. */
 export function branchesOf(s: RuleStep): [key: BranchKey, steps: RuleStep[]][] {
-  if (hasBranches(s))
-    return [
-      ["yes", s.yes],
-      ["no", s.no],
-    ];
+  if (hasBranches(s)) return yesNo(s);
   if (!isControl(s)) return [];
   if (s.control === "runWork") return Object.entries(s.on ?? {}) as [keyof RuleRunWorkOn, RuleStep[]][];
   if (s.control !== "loop") return [];
@@ -103,6 +99,16 @@ export function withMatch(match: RuleTrigger["match"], name: string, value: unkn
 export function allSteps(steps: readonly RuleStep[]): RuleStep[] {
   return steps.flatMap((s) => [s, ...branchesOf(s).flatMap(([, inner]) => allSteps(inner))]);
 }
+/** Сколько веток над шагом; шага в списке нет — null */
+export function depthOfStep(steps: readonly RuleStep[], step: RuleStep, depth = 0): number | null {
+  if (steps.includes(step)) return depth;
+  for (const s of steps)
+    for (const [, inner] of branchesOf(s)) {
+      const at = depthOfStep(inner, step, depth + 1);
+      if (at !== null) return at;
+    }
+  return null;
+}
 /** Сколько шагов пропадёт вместе с этим. */
 export const nestedCount = (s: RuleStep) => allSteps([s]).length - 1;
 
@@ -124,17 +130,12 @@ export function targetsOf(c: RuleContent): (RuleTarget | null | undefined)[] {
   return [
     ...c.triggers.map((t) => t.target),
     ...c.conditions.map((x) => x.target),
-    ...allSteps(c.steps).map((s) =>
-      isUnitStep(s)
-        ? s.target
-        : isControl(s)
-          ? "event" in s
-            ? s.event.target
-            : "target" in s
-              ? s.target
-              : null
-          : null,
-    ),
+    ...allSteps(c.steps).flatMap((s) => {
+      if (isUnitStep(s)) return [s.target];
+      if (!isControl(s)) return [];
+      if (s.control === "waitEvent") return stepEvents(s).map((x) => x.target);
+      return "target" in s ? [s.target] : [];
+    }),
   ];
 }
 /** Имена удалённых устройств, на которые ссылается правило. */
@@ -170,7 +171,7 @@ function fieldUnits(values: Readonly<Record<string, unknown>>): string[] {
   return [...named, ...ends].filter((v): v is string => typeof v === "string" && v !== "");
 }
 function controlUnits(s: ControlStep): string[] {
-  if (s.control === "waitEvent") return fieldUnits(s.event.match);
+  if (s.control === "waitEvent") return stepEvents(s).flatMap((x) => fieldUnits(x.match));
   if (s.control === "runWork") return s.kind ? [s.kind] : [];
   return s.control === "check" ? fieldUnits(s.params ?? {}) : [];
 }

@@ -587,13 +587,15 @@ function compare(shown: [string, Control][], saved: Leaf[], by: Map<string, stri
 }
 
 const ADD_END = "Добавить событие конца";
-const END_OBJECT = "Объект, чьё событие кончает запись";
+const END_OBJECT = /^Объект, чьё событие кончает (запись|звук)$/;
+/** У звука событие камеры без камеры — ошибка шага: он ждал бы событие самого динамика и не кончился */
+const SOUND_OBJECT = "Объект, чьё событие кончает звук";
 /** Список, который добавляет строку, а не хранит значение */
 const isAdder = (c: Control) => c.label.startsWith(ADD_END);
 /** События конца заполняет endEvent, а не общий круг */
 const isEnd = (c: Control) => isAdder(c) || /^Событие конца \d/.test(c.label);
 
-/** Событие конца: на круг — одно, через круг — со своим объектом. Список есть не при каждом «до какого момента» */
+/** Событие конца: на круг — одно, через круг — со своим объектом, у звука — всегда с ним. Список есть не при каждом «до какого момента» */
 async function endEvent(page: Page, trigger: Trigger, round: number): Promise<Leaf[]> {
   const step = stepOf(page);
   const add = step.getByRole("combobox", { name: ADD_END });
@@ -602,7 +604,7 @@ async function endEvent(page: Page, trigger: Trigger, round: number): Promise<Le
   while (await remove.count()) await remove.first().click();
   await add.selectOption(trigger.event);
   const event = { field: "endEvents.event", value: trigger.event };
-  if (round % 2 === 0) return [event];
+  if (round % 2 === 0 && !(await step.getByTitle(SOUND_OBJECT).count())) return [event];
   await pickUnit(page, step.getByTitle(END_OBJECT), trigger.unit);
   return [event, { field: "endEvents.deviceId", value: trigger.unit.uid }];
 }

@@ -243,7 +243,8 @@ function StepInput({ field, row = false, step, values, onChange, ...ctx }: Input
       return (
         <EndEvents
           value={value}
-          until={key === "play" || values["duration"] === "endEvent"}
+          until={values["duration"] === "endEvent"}
+          sound={key === "play" ? (values["until"] === "timeOrEvent" ? "sooner" : "event") : undefined}
           words={words}
           onChange={set}
         />

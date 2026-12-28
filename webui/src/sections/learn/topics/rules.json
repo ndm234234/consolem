@@ -606,9 +606,9 @@
         "do": "click"
       },
       {
-        "ru": "Шаблон «Нет записи: письмо» запускается по расписанию и повторяется с интервалом. Галочка «Повторять с интервалом» включает повтор.",
-        "en": "The template “No recording: email” runs by schedule and repeats at an interval. The check box “Repeat at an interval” turns the repetition on.",
-        "at": "css:#main > text Повторять"
+        "ru": "Шаблон «Нет записи: письмо» запускается по расписанию, через интервал. Сам интервал — в поле «Интервал»: часы, минуты, секунды.",
+        "en": "The template “No recording: email” runs by schedule, at intervals. Set the interval in the “Interval” field: hours, minutes, seconds.",
+        "at": "css:#main > radio Через интервал"
       },
       {
         "ru": "Шаг «Проверить и разветвить» читает состояние системы на момент шага и идёт по одной из двух веток.",
@@ -648,20 +648,19 @@
         "at": "css:#main > group Действие 1Б.2"
       },
       {
-        "ru": "Ветки могут быть вложенными. Добавляем ещё один шаг: в списке ветки «если нет» выбираем «Ждать событие».",
-        "en": "Branches can be nested. Add one more step: in the list of the “if no” branch, select “Wait for an event”.",
-        "at": "css:#main > group если нет > css:.rl-foot > select Добавить действие",
-        "do": "choose",
-        "text": "Ждать событие"
+        "ru": "У шага свои ветки. Действия ветки «если закончился» выполняются, когда письмо ушло вовремя.",
+        "en": "The step has its own branches. The actions of the “if it ended” branch run when the email was sent in time.",
+        "at": "css:#main > group если закончился"
       },
       {
         "ru": "Это второй уровень ветвления. Глубже двух уровней шаги с ветками не предлагаются.",
         "en": "This is the second branch level. Steps with branches are not offered below two levels.",
-        "at": "css:#main > group Действие 1Б.3"
+        "at": "css:#main > group если не закончился вовремя"
       },
       {
-        "ru": "Номер шага показывает путь: «1Б.3» значит шаг 1, вторая ветка, шаг 3.",
-        "en": "The step number shows the path: “1б.3” means step 1, second branch, step 3."
+        "ru": "Номер шага показывает путь: «1Б.2» значит шаг 1, вторая ветка, шаг 2.",
+        "en": "The step number shows the path: “1б.2” means step 1, second branch, step 2.",
+        "at": "css:#main > group Действие 1Б.2"
       }
     ]
   },

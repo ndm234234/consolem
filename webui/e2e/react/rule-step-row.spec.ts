@@ -66,7 +66,7 @@ for (const width of [1440, 1366])
     for (const n of [1, 2, 3]) {
       const step = stepOf(page, n);
       const kind = await step.getByLabel(`Вид пункта ${n}`).boundingBox();
-      const remove = await step.getByRole("button", { name: /^Убрать/ }).boundingBox();
+      const remove = await step.getByRole("button", { name: /^Убрать (пункт|шаг)/ }).boundingBox();
       if (!kind || !remove) throw new Error(`шаг ${n} не на экране`);
       expect(Math.abs(kind.y + kind.height / 2 - remove.y - remove.height / 2)).toBeLessThan(4);
       // Поля под кнопки не заходят
@@ -102,7 +102,7 @@ test("кнопки шага: у действия над областью — н�
   // Под кнопкой области — сколько в ней камер: строка шага выше обычной
   await expect(step.locator(".rl-live")).toBeVisible();
   const kind = await step.getByLabel("Вид пункта 1").boundingBox();
-  const remove = await step.getByRole("button", { name: /^Убрать/ }).boundingBox();
+  const remove = await step.getByRole("button", { name: /^Убрать (пункт|шаг)/ }).boundingBox();
   expect(Math.abs((kind?.y ?? 0) - (remove?.y ?? 99))).toBeLessThan(4);
 });
 

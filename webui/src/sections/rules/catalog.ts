@@ -278,6 +278,8 @@ export function newControl(
   trigger: RuleTrigger,
   checks: Reference["ruleChecks"],
   ask: Ask,
+  /** Система знает ветки «Дождаться конца предыдущего шага», и для них здесь есть место */
+  afterBranches = false,
 ): ControlStep | null {
   switch (control) {
     case "wait":
@@ -301,7 +303,7 @@ export function newControl(
       return { control, what: first.what, target: FROM_EVENT, ...(first.depth && { depthSec: 120 }), yes: [], no: [] };
     }
     case "after":
-      return { control, sec: 60 };
+      return { control, sec: 60, ...(afterBranches && { yes: [], no: [] }) };
     case "abort":
       return { control };
     default:

@@ -363,7 +363,7 @@ test("DX2: звук «через заданное время или после �
   await step.getByLabel("Добавить событие конца").selectOption({ label: "Детектор: огонь" });
   // Без объекта сервер ждёт событие самого динамика
   const camera = (await read<Unit>(`${stand.url}/units/${CAMERA}`)).name;
-  await step.getByTitle("Объект, чьё событие кончает запись").click();
+  await step.getByTitle("Объект, чьё событие кончает звук").click();
   const units = page.getByRole("dialog", { name: /^Выбрать/ });
   await units.getByRole("textbox").fill(camera);
   await units

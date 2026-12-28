@@ -20,10 +20,12 @@ interface Props {
   words: RuleWords;
   /** Действие кончается только на этих событиях */
   until: boolean;
+  /** Кончается звук, а не запись: на событии или раньше — по времени. Своих событий у динамика нет: объект нужен */
+  sound?: "event" | "sooner" | undefined;
   onChange: (value: EndEvent[] | undefined) => void;
 }
 /** События, на которых действие кончается. Объект не выбран — камера шага. */
-export function EndEvents({ value, words, until, onChange }: Props) {
+export function EndEvents({ value, words, until, sound, onChange }: Props) {
   const t = useT();
   const text = useText();
   const [picking, setPicking] = useState<number | null>(null);
@@ -41,7 +43,12 @@ export function EndEvents({ value, words, until, onChange }: Props) {
     if (e.deviceId) return names.get(e.deviceId)?.name ?? t("rules.goneShort");
     return t(needsObject(e) ? "rules.end.pick" : "rules.end.own");
   };
-  const needsObject = (e: EndEvent) => !e.deviceId && !words.eventKinds(e).some((k) => words.noun([k]) === "camera");
+  const needsObject = (e: EndEvent) =>
+    !e.deviceId && (!!sound || !words.eventKinds(e).some((k) => words.noun([k]) === "camera"));
+  const hint = () => {
+    if (sound) return t(sound === "event" ? "rules.end.hintSound" : "rules.end.hintSooner");
+    return t(until ? "rules.end.hint" : "rules.end.hintOr");
+  };
   return (
     <div className="rl-f rl-endev">
       <div className="rl-endh sub">{t("rules.end.title")}</div>
@@ -62,12 +69,12 @@ export function EndEvents({ value, words, until, onChange }: Props) {
                 ? "btn s rl-pick rl-end-obj bad"
                 : "btn s rl-pick rl-end-obj"
             }
-            title={t("rules.end.tip")}
+            title={t(sound ? "rules.end.tipSound" : "rules.end.tip")}
             onClick={() => setPicking(i)}
           >
             {objectLabel(e)}
           </button>
-          {e.deviceId && (
+          {e.deviceId && !sound && (
             <IconButton
               icon="rotate-ccw"
               label={t("rules.end.back")}
@@ -94,7 +101,7 @@ export function EndEvents({ value, words, until, onChange }: Props) {
           />
         )}
         <span className="sub">
-          {t(until ? "rules.end.hint" : "rules.end.hintOr")} {full && t("rules.end.max")}
+          {hint()} {full && t("rules.end.max")}
         </span>
       </div>
       {picked && picking !== null && (

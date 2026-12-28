@@ -23,8 +23,8 @@ export function usesOf(rule: Rule, kind: UnitKind, uid: string, places: Places):
   for (const s of flatSteps(rule.steps)) {
     if ("control" in s) {
       if (s.control !== "waitEvent") continue;
-      const { event } = s as RuleWaitEvent;
-      if (fires(event)) uses.push({ what: "wait", code: event.event, values: event.match });
+      const { event, moreEvents = [] } = s as RuleWaitEvent;
+      for (const x of [event, ...moreEvents]) if (fires(x)) uses.push({ what: "wait", code: x.event, values: x.match });
       continue;
     }
     if (!("type" in s) || !kind.actions?.some((a) => a.id === s.action)) continue;

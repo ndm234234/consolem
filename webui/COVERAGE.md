@@ -41,6 +41,7 @@
 | Автоматизация, «Обзор»                                                                       | `sections/rules/Overview.tsx`                                           | `e2e/react/rules.spec.ts`                           |
 | Правило: настройка, план, уход с несохранённым, порядок                                      | `sections/rules/RulePage.tsx`, `editor/`                                | `e2e/react/rules.spec.ts`                           |
 | Правило: письмо, push, SMS, экспорт, звук; переменные в текстах                              | `sections/rules/editor/StepParams.tsx`, `TemplateField.tsx`             | `e2e/react/rule-messages.spec.ts`                   |
+| Правило: запуск через интервал, ожидание, конец звука, «Выполнить не позже»                  | `sections/rules/editor/RunAtCard.tsx`, `WaitEvents.tsx`                 | `e2e/react/rule-timing.spec.ts`; `acceptance`, А-18 |
 | Автоматизация: скрипты сервера — список, карточка, создание, загрузка из файла, удаление     | `sections/rules/scripts/`, `ui/CodeEditor.tsx`                          | `e2e/react/scripts.spec.ts`                         |
 | Правило: «Запустить скрипт» и подсказка о нём у «Запустить программу на сервере»             | `sections/rules/scripts/ScriptField.tsx`, `ScriptInstead.tsx`           | `e2e/react/scripts.spec.ts`                         |
 | Скрипт в плане — изменённые строки текста                                                    | `cards/vms.script/textLines.ts`                                         | `textLines.test.ts`, `e2e/react/scripts.spec.ts`    |
@@ -292,6 +293,7 @@
 | ЦП-42, ЦП-43               | `script`              |
 | ЦП-44                      | `plugin-switch`       |
 | ЦП-45                      | `folder-remove`       |
+| ЦП-46, ЦП-47, ЦП-48, ЦП-49 | `rule-timing`         |
 | ЦП-22                      | `rename-enable`       |
 | ЦП-23                      | `create-delete`       |
 | ЦП-24                      | `fields`              |

@@ -4,13 +4,14 @@ import { useIntl } from "react-intl";
 import type { Rule, RuleContent } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { todayIso } from "../../../core/zone";
-import { isScenario, modeOf, modeSet, type RuleMode } from "../model";
+import { allSteps, isScenario, modeOf, modeSet, type RuleMode } from "../model";
 import { Card, NumberInput, Segment, SwitchLine } from "../parts";
 import { useReference } from "../queries";
 import { RowProblems, useRowProblems } from "../rowProblems";
 import { RuleLook } from "../scheme/Look";
 import { SchemeCard } from "../scheme/SchemeCard";
 import { useView } from "../view";
+import { isWaiting } from "../waits";
 import { FlowCard } from "../work/FlowCard";
 import type { RuleWords } from "../words";
 import { ConditionsCard } from "./ConditionsCard";
@@ -156,8 +157,11 @@ function MainCard({ content: c, rule, words, dirty, onChange }: Omit<TabProps, "
                 value={c.validForSec ?? 30}
                 onChange={(validForSec) => onChange({ ...c, validForSec })}
               />{" "}
-              {t("rules.valid.after")}
+              {t(byEvent ? "rules.valid.after" : "rules.valid.afterRun")}
             </div>
+            <p className="sub">
+              {t("rules.valid.late")} {allSteps(c.steps).some(isWaiting) && t("rules.valid.waits")}
+            </p>
           </div>
         )}
       </div>

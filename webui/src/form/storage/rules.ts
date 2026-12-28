@@ -8,7 +8,10 @@ export const reaches = (target: RuleTarget | null | undefined, uid: string, plac
 
 /** Все шаги правила. Шаг бывает внутри вопроса или проверки: ветки «да» и «нет». */
 export const flatSteps = (list: readonly RuleStep[]): RuleStep[] =>
-  list.flatMap((s) => ("yes" in s ? [s, ...flatSteps(s.yes as RuleStep[]), ...flatSteps(s.no as RuleStep[])] : [s]));
+  list.flatMap((s) => {
+    const { yes = [], no = [] } = s as { yes?: RuleStep[]; no?: RuleStep[] };
+    return [s, ...flatSteps(yes), ...flatSteps(no)];
+  });
 
 // «Устройство из события»: действие получает камера, если на неё и событие
 type Events = ReadonlySet<string>;

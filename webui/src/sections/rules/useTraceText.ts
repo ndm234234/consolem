@@ -140,8 +140,16 @@ export function useTraceText(
       text: values["text"] ?? "",
     });
   };
+  // Шаг ждёт одно из событий: «Движение» или «Вход замкнут»
+  const waited = ({ event, more, noLimit }: Params) => {
+    const all = [event, ...(Array.isArray(more) ? more : []).map((x: unknown) => (isRecord(x) ? x["event"] : null))];
+    const names = all.map((x) => t("rules.ctl.quoted", { name: eventWord(x) })).join(` ${t("rules.sum.or")} `);
+    return t(noLimit === true ? "rules.trace.waitNoLimit" : "rules.trace.waitFor", { names });
+  };
   const message = (m: RuleMessage | null): string => {
     if (!m) return "";
+    if (m.code === "ctl.waitEvent") return waited(m.params);
+    if (m.code === "ctl.after" && m.params["noLimit"] === true) return t("rules.ctl.afterNoLimit");
     if (m.code === "chain.invalid") return issueText(m.code);
     // «сейчас ср 08:28 — вне расписания»: день и время в поясе системы, как в старой консоли
     if (m.code === "cond.time" && typeof m.params["at"] === "string") {

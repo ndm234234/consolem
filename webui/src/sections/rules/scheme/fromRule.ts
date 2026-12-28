@@ -5,6 +5,7 @@ import { systemKey } from "../catalog";
 import { bare } from "../changes";
 import type { ItemProblems } from "../check/problem";
 import { allSteps, branchesOf, isControl, isScenario, isSystemStep, isUnitStep, type ControlStep } from "../model";
+import { stepEvents } from "../waits";
 import { textOf } from "../rebase";
 import { isEndless, isJump, isLoop, isNotChosen, isTask, OUTCOMES } from "../work/flow";
 import type { RuleWords } from "../words";
@@ -296,7 +297,8 @@ export function ruleScheme(c: RuleContent, tools: SchemeTools): Item[] {
       }),
       ...trouble(
         problem,
-        (s.control === "check" && broken(s.target)) || (s.control === "waitEvent" && broken(s.event.target)),
+        (s.control === "check" && broken(s.target)) ||
+          (s.control === "waitEvent" && stepEvents(s).some((x) => broken(x.target))),
       ),
     };
   };

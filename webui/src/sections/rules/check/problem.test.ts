@@ -5,6 +5,7 @@ import type {
   RuleContent,
   RuleStep,
   RuleTarget,
+  RuleWaitEvent,
   Schedule,
 } from "../../../core/api/gen/contract.schemas";
 import type { EventOption } from "../catalog";
@@ -24,7 +25,7 @@ const reference = {
   ruleFeatures: ["whenAny", "condAny", "every", "matchRange", "matchOutside"],
   ruleTargets: { areas: ["folder", "server", "domain"], fromEvent: true },
   ruleConditions: [{ kind: "time" }, { kind: "armed" }],
-  ruleControls: ["ask", "check", "waitEvent", "escalate"].map((control) => ({ control, branches: [] })),
+  ruleControls: ["ask", "check", "waitEvent", "escalate", "after"].map((control) => ({ control, branches: [] })),
   ruleChecks: [
     {
       what: "armed",
@@ -79,7 +80,7 @@ const tools: Tools = {
   words: {
     actionHead: (s) => s.action,
     actionKinds: () => ["camera"],
-    actions: ["arm", "record", "replicateFrom", "export"].map((id) => ({
+    actions: ["arm", "record", "replicateFrom", "export", "play"].map((id) => ({
       id,
       labels: [],
       kinds: ["camera"],
@@ -250,6 +251,77 @@ test("экспорт до расписания и до события: без н
   expect(step(output({ until: "endEvent", endEvents: [{ event: "door" }] }))).toBe("endObject door");
   expect(step(output({ until: "endEvent", endEvents: [{ event: "motion" }] }))).toBe("");
   expect(step(output({ archive: "gone" }))).toBe("fieldGone export archive");
+});
+
+test("звук до события: камеры шага у динамика нет, объект нужен и событию камеры", () => {
+  const play = (params: Record<string, unknown>): RuleStep => ({
+    type: "unitAction",
+    action: "play",
+    target: on("cam1"),
+    params: { file: "a.wav", seconds: 5, ...params },
+  });
+  for (const until of ["endEvent", "timeOrEvent"]) {
+    expect(step(play({ until }))).toBe("field play endEvents");
+    expect(step(play({ until, endEvents: [{ event: "motion" }] }))).toBe("endObject motion");
+    expect(step(play({ until, endEvents: [{ event: "motion", deviceId: "cam1" }] }))).toBe("");
+  }
+  // Звук кончает время: событий у него не ждут
+  expect(step(play({ until: "time", endEvents: [{ event: "motion" }] }))).toBe("");
+});
+
+describe("интервал запуска и признаки системы", () => {
+  const every = (more: object) => ({
+    start: "schedule" as const,
+    triggers: [],
+    runAt: { days: [1], time: "00:00", ...more },
+  });
+  const has = (...ruleFeatures: string[]) => ref({ ruleFeatures });
+  test("секунды и минуты", () => {
+    expect(problem(every({ everySec: 30 }), has("every", "everySec"))).toBe("");
+    expect(problem(every({ everySec: 0 }), has("every", "everySec"))).toBe("interval");
+    expect(problem(every({ everyMin: 5 }), has("every"))).toBe("");
+    // Секунд система не знает: ошибка говорит о минутах — и в списке, и у узла схемы
+    expect(problem(every({ everySec: 30 }), has("every"))).toBe("intervalMin");
+    expect(itemProblems(rule(every({ everySec: 30 })), "self", { ...tools, ...has("every") }).start).toBe(
+      "intervalMin",
+    );
+  });
+  test("интервала в системе нет — ошибка называет поле, которое стоит на экране", () => {
+    for (const more of [{ everyMin: 5 }, { everySec: 30 }, { randomShift: true }])
+      expect(problem(every(more), has())).toBe("absent rules.start.byInterval");
+    expect(problem(every({}), has())).toBe("");
+  });
+});
+
+describe("«Дождаться конца» и «Ждать событие»", () => {
+  const all = ref({ ruleFeatures: ["afterBranches", "waitAny", "waitNoLimit"] });
+  const after = { control: "after", sec: 60 } as const;
+  const wait: RuleWaitEvent = { control: "waitEvent", event: trigger(on("cam1")), sec: 30, yes: [], no: [] };
+  test("срок: 1…3600 или без ограничения", () => {
+    expect(step({ ...after, sec: 0 }, all)).toBe("waitSec rules.ctl.after");
+    expect(step({ ...after, sec: 3601 }, all)).toBe("waitSec rules.ctl.after");
+    expect(step({ ...after, noLimit: true }, all)).toBe("");
+    expect(step({ ...wait, sec: 0, noLimit: true }, all)).toBe("");
+  });
+  test("событие не выбрано, у второго события нет объекта", () => {
+    expect(step({ ...wait, event: { ...wait.event, event: "" } }, all)).toBe("waitNoEvent");
+    expect(step({ ...wait, moreEvents: [trigger(inside("empty"))] }, all)).toBe("area rules.ctl.waitEvent");
+    expect(step({ ...wait, moreEvents: [trigger(on("cam1"), "door")] }, all)).toBe("");
+  });
+  test("система не объявила признак", () => {
+    const none = ref({ ruleFeatures: [] });
+    expect(step({ ...after, noLimit: true }, none)).toBe("absent rules.ctl.after · rules.noLimit");
+    expect(step({ ...after, yes: [], no: [] }, none)).toBe("absent rules.ctl.after · rules.after.branches");
+    expect(step({ ...wait, moreEvents: [trigger(on("cam1"))] }, none)).toBe(
+      "absent rules.ctl.waitEvent · rules.wait.many",
+    );
+    expect(step(after, none)).toBe("");
+  });
+  test("ошибка в ветке «Дождаться конца» — у своего шага", () => {
+    const bad = arm(null);
+    const steps = [arm(), { ...after, yes: [], no: [bad] }];
+    expect(itemProblems(rule({ steps }), "self", { ...tools, ...all }).steps.get(bad)).toBe("unit arm");
+  });
 });
 
 test("неизвестная переменная; переменная проверки — только в её ветках", () => {
