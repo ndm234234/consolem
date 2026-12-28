@@ -242,6 +242,9 @@ test("D15: карта оператору — монитор и положени�
     zoom: 16,
   });
 
+  // Шаг словами называет и команду, и карту
+  await expect(page.getByRole("main")).toContainText("Экран · показать карту · «Парковка»");
+
   await list(step, "Карта").selectOption(PLAN);
   await expect(step).toContainText("Положение задают только у карты местности");
   await apply(page);
@@ -253,6 +256,21 @@ test("D15: карта оператору — монитор и положени�
 /** Правило, которое показывает оператору парковку */
 const parking = { source: "client", action: "view", roleId: ROLE, view: "map", mapId: PARKING };
 const placeDialog = (page: Page) => page.getByRole("dialog", { name: /^Положение на карте «Парковка»/ });
+
+test("действие находят по тому, что оно делает: карта, микрофон, маршрут", async ({ page, openApp, stand }) => {
+  await openApp();
+  await openWith(page, stand.url, "Поиск действия", []);
+  const found = {
+    карт: "Команда экрану оператора",
+    микрофон: "Воспроизвести звук на устройстве",
+    маршрут: "Обход поворотной камеры",
+  };
+  await page.getByRole("combobox", { name: "Добавить действие" }).last().click();
+  for (const [word, name] of Object.entries(found)) {
+    await page.getByPlaceholder("Поиск в списке…").fill(word);
+    await expect(page.locator(".cbx").getByRole("option", { name, exact: true })).toBeVisible();
+  }
+});
 
 test("D15: положение берут с самой карты — сдвинуть и приблизить", async ({ page, openApp, stand }) => {
   // Политика стенда запрещает чужие адреса. Место, где карта нужна, разрешает их

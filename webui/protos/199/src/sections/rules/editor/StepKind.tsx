@@ -4,6 +4,7 @@ import { useT } from "../../../core/i18n/I18n";
 import { useText } from "../../../core/i18n/useText";
 import { useWord } from "../../../core/i18n/useWord";
 import { useSystem } from "../../../core/kinds/SystemProvider";
+import { asFields } from "../../../form/schema";
 import {
   actionOptions,
   eventOptions,
@@ -52,13 +53,17 @@ type FindWord =
   | "sms"
   | "voice"
   | "output"
-  | "siren";
+  | "siren"
+  | "mic"
+  | "tour"
+  | "route";
 const FIND_WORDS: Readonly<Record<string, readonly FindWord[]>> = {
   email: ["mail", "eMail", "email"],
   push: ["notice", "phone", "axxonNet"],
   sms: ["sms", "phone"],
   // Голосовое оповещение Axxon One: файл на динамике или микрофон оператора
-  play: ["voice", "notice", "siren"],
+  play: ["voice", "notice", "siren", "mic"],
+  "ptz.tour": ["tour", "route"],
   voice: ["voice", "notice"],
   tg: ["telegram"],
   http: ["http", "webhook"],
@@ -127,12 +132,20 @@ export function useStepOptions(content: RuleContent, depth: number): StepOption[
     const system = (reference?.ruleActions ?? []).map((a): StepOption => {
       const key = systemKey(a);
       const known = STEPS[key];
+      // Что покажет экран оператора: «карта» находит «Команда экрану оператора»
+      const views = asFields(a.fields.find((f) => f.id === "view")?.schema ?? {}).enum ?? [];
       return {
         id: `s:${key}`,
         label: word(`rules.step.${key}`, word(`rules.do.${key}`, key)),
         group: known ? t(`rules.stepg.${known.group}`) : word(`rules.source.${a.source}`, a.source),
         make: () => newSystemStep(a),
-        alias: [alias(a.action), key === "journal.write" ? t("rules.journal.find") : ""].filter(Boolean).join("|"),
+        alias: [
+          alias(a.action),
+          key === "journal.write" ? t("rules.journal.find") : "",
+          ...views.map((v) => word(`rules.value.view.${String(v)}`, word(`rules.value.${String(v)}`, ""))),
+        ]
+          .filter(Boolean)
+          .join("|"),
       };
     });
     const units = actionOptions(kinds).map((o): StepOption => ({

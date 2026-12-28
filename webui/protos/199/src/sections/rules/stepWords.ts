@@ -189,6 +189,11 @@ export function useStepWords({ events, unit, role, rule, sound, properties, owne
         ];
       case "wall":
         return p["monitorId"] ? [valueOf(s, "monitorId", str(p["monitorId"]))] : [];
+      case "client.view":
+        return [
+          ...(p["view"] ? [valueOf(s, "view", str(p["view"]))] : []),
+          ...(p["mapId"] ? [`«${unit(str(p["mapId"]))}»`] : []),
+        ];
       case "client.layout":
         return p["roleId"] ? [t("rules.rest.role", { name: role(str(p["roleId"])) })] : [];
       case "ntf.email":

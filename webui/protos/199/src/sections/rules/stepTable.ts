@@ -274,6 +274,7 @@ const SAID: Readonly<Record<string, readonly string[]>> = {
   alarm: ["priority", "randomCamera", "recordToArchive"],
   wall: ["monitorId"],
   "client.layout": ["layoutId", "roleId"],
+  "client.view": ["view", "mapId"],
   "rule.runrule": ["ruleId"],
   "ntf.email": ["to", "subject", "attach"],
   "ntf.push": ["to", "subject", "attach"],

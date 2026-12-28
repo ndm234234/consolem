@@ -33,7 +33,7 @@ export function PlaceField({ values, schemaOf, onChange }: Props) {
   const { data: map } = useQuery({ ...unitQuery(mapId), enabled: mapId !== "" });
   const isSet = PLACE.some((x) => !isBlank(values[x]));
   const clear = (
-    <Button small onClick={() => onChange(without(values, ...PLACE))}>
+    <Button small disabled={!isSet} onClick={() => onChange(without(values, ...PLACE))}>
       {t("common.clear")}
     </Button>
   );
@@ -90,7 +90,8 @@ export function PlaceField({ values, schemaOf, onChange }: Props) {
         <Button small onClick={() => setOpen(true)}>
           {t("rules.place.pick")}
         </Button>
-        {isSet && clear}
+        {/* Стоит и без положения: появляясь, она сдвигала поля под собой */}
+        {clear}
       </div>
       {errors.map((e) => (
         <div className="sub rl-err" role="alert" key={e.x} id={`${id}${e.x}`}>
@@ -100,7 +101,7 @@ export function PlaceField({ values, schemaOf, onChange }: Props) {
       {open && (
         <ViewDialog
           title={t("rules.place.title", { name: map?.name ?? "—" })}
-          hint={t("rules.place.hint")}
+          hint={view ? t("rules.place.hint") : t("rules.place.hintNew")}
           view={view}
           say={say}
           onClose={() => setOpen(false)}
