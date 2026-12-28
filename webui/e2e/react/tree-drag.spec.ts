@@ -39,6 +39,12 @@ async function over(page: Page, what: Locator) {
   const { x, y } = await point(what);
   await page.mouse.move(x, y, { steps: 8 });
 }
+/** Навести на стрелку строки */
+async function arrow(page: Page, what: Locator) {
+  const box = await what.locator(".tw").boundingBox();
+  if (!box) throw new Error("стрелки нет на экране");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
+}
 async function dragTo(page: Page, what: Locator, to: Locator) {
   await grab(page, what);
   await over(page, to);
@@ -212,13 +218,15 @@ test("перенос мышью: галочка у папки отмечает �
   await expect(page.getByText("Перенос в «Прочие площадки» ждёт в плане: папка «Входные группы»")).toBeVisible();
   // Выбор держит отмеченные камеры, а план — у папки
   await page.keyboard.press("Escape");
-  await row(page, "Входные группы").click();
+  // Папка уже внутри «Прочих площадок»; такая же есть и в «Домене 2»
+  await row(page, "Входные группы", 3).click();
   await apply(page);
   expect((await server<{ parentId: string | null }>(stand.url, ENTRY)).parentId).toBe(OTHER_SITES);
   expect(await folders(stand.url, BACK)).toEqual(was);
 });
 
-test("перенос мышью: закрытая папка раскрывается по задержке, Esc ничего не меняет, щелчок остаётся щелчком", async ({
+// И-119: папка раскрывалась под именем, строки уходили вниз, и объект попадал не в ту папку
+test("перенос мышью: закрытую папку раскрывает её стрелка, над именем дерево не сдвигается; Esc ничего не меняет, щелчок остаётся щелчком", async ({
   page,
   openApp,
 }) => {
@@ -227,12 +235,14 @@ test("перенос мышью: закрытая папка раскрывае�
   await grab(page, row(page, "Главный вход", 3));
   // Ушли раньше — не раскрывается
   await over(page, row(page, "Ночной обход"));
-  await over(page, folder);
+  await arrow(page, folder);
   await page.waitForTimeout(200);
-  await over(page, row(page, "Входные группы"));
-  await page.waitForTimeout(900);
-  await expect(folder).toHaveAttribute("aria-expanded", "false");
+  // Над именем папка закрыта, сколько ни стой
   await over(page, folder);
+  await expect(chip(page)).toHaveText("Главный вход → «Прочие площадки»");
+  await page.waitForTimeout(1200);
+  await expect(folder).toHaveAttribute("aria-expanded", "false");
+  await arrow(page, folder);
   await expect(folder).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Escape");
   await expect(chip(page)).toHaveCount(0);
@@ -319,8 +329,7 @@ test("перенос мышью: папка под своим же курсор�
   await openApp();
   const folder = row(page, "Ночной обход");
   await grab(page, folder);
-  const { x, y } = await point(folder);
-  await page.mouse.move(x + 20, y, { steps: 4 });
+  await arrow(page, folder);
   await expect(chip(page)).toBeVisible();
   await page.waitForTimeout(1000);
   await expect(folder).toHaveAttribute("aria-expanded", "false");

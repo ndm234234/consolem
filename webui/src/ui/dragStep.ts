@@ -2,6 +2,9 @@ const FAR = 6;
 const EDGE = 48;
 const SPEED = 12;
 
+/** Под точкой экрана — элемент what (селектор) или то, что внутри него. */
+export const isOver = (what: string, x: number, y: number) => document.elementFromPoint(x, y)?.closest(what) != null;
+
 interface Drag {
   onStart: () => void;
   /** Мышь встала над этой точкой экрана; и тогда, когда страница прокрутилась под ней */

@@ -27,6 +27,19 @@
 :root:has(.drag-chip.no) .n {
   cursor: not-allowed;
 }
+/* Стрелка под мышью раскроет папку: во время переноса в неё легче попасть, и она отвечает цветом */
+:root:has(.drag-chip) #tree .n .tw {
+  position: relative;
+}
+:root:has(.drag-chip) #tree .n .tw::after {
+  content: "";
+  position: absolute;
+  inset-block: -6px;
+  inset-inline: -10px -4px;
+}
+:root:has(.drag-chip) #tree .n[aria-expanded="false"] .tw:hover {
+  color: var(--x-link);
+}
 #tree .n.drag-src {
   opacity: 0.5;
 }

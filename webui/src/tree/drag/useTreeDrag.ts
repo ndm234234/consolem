@@ -9,7 +9,7 @@ import { useDenialText } from "../../core/kinds/useDenialText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { busyOf, queue } from "../../core/ops/queue";
 import { unitsByIds } from "../../core/units/lists";
-import { dragStep } from "../../ui/dragStep";
+import { dragStep, isOver } from "../../ui/dragStep";
 import { toast } from "../../ui/toasts";
 import { useCutPaste } from "../cutPaste";
 import { useFolderDrop, useFolderMove, type FoldersEdit } from "../FolderDialog";
@@ -22,7 +22,7 @@ import type { useTreeView } from "../useTree";
 import { drag, endDrag, flashRows } from "./dragStore";
 import { nextFolders, pickMovable, placeRefusal, sourcesOf, targetRow } from "./place";
 
-/** Закрытая папка под мышью раскрывается */
+/** Мышь стоит на стрелке закрытой папки — папка раскрывается. Над именем — нет: строки ушли бы из-под мыши */
 const OPEN_MS = 700;
 /** Причина словами переноса: у «Вставить сюда» свои слова. */
 const dragWords = (key: MessageKey): MessageKey =>
@@ -185,9 +185,10 @@ export function useTreeDrag(props: Props) {
       over: now.row?.key ?? null,
       src: item.refusal ? new Set() : sources(item),
     });
-    // Закрытая папка и домен под мышью; переносимая папка под своим же курсором не раскрывается
+    // Стрелка закрытой папки или домена под мышью; переносимая папка под своим же курсором не раскрывается
     const closed =
       over?.type === "node" &&
+      isOver(".tw", x, y) &&
       !sources(item).has(over.key) &&
       over.expandable &&
       !over.open &&
