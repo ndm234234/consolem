@@ -24,18 +24,23 @@ export function ExportWatch() {
     const job = await getExport(m.entityId);
     upsertExport(client, job);
     if (printReady(job) && job.files[0]) void download(job, job.files[0], true);
-    if (m.type === "export.finished" && job.state === "done" && nav.getState().place.app !== "exp")
-      toast(
-        outcome(job) === "partly"
-          ? t("exp.readyPartly", failedCameras(job))
-          : t("exp.ready", { x: job.files.map((f) => f.name).join(", ") }),
-        {
-          label: t("exp.show"),
-          run: () => {
-            nav.getState().go({ app: "exp", job: job.id }, { link: true });
-          },
+    if (m.type !== "export.finished" || nav.getState().place.app === "exp") return;
+    // Отменил человек сам, говорить не о чем
+    const said =
+      job.state === "failed"
+        ? t("exp.failed", failedCameras(job))
+        : job.state !== "done"
+          ? null
+          : outcome(job) === "partly"
+            ? t("exp.readyPartly", failedCameras(job))
+            : t("exp.ready", { x: job.files.map((f) => f.name).join(", ") });
+    if (said !== null)
+      toast(said, {
+        label: t("exp.show"),
+        run: () => {
+          nav.getState().go({ app: "exp", job: job.id }, { link: true });
         },
-      );
+      });
   });
   useEffect(
     () =>

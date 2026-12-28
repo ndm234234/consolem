@@ -5330,6 +5330,7 @@
   "exp.estimate": "about {size}, {time}",
   "exp.eventTitles": "Event source titles",
   "exp.eventTitlesAdd": "Add event source titles",
+  "exp.failed": "The export failed. Failed cameras: {n} of {total}",
   "exp.failedCameras": "Failed cameras: {n} of {total}",
   "exp.failedShort": "failed: {n} of {total}",
   "exp.file": "File",

@@ -9,7 +9,10 @@ export interface Toast {
   action?: { label: string; run: () => void; secs?: number };
 }
 export const toasts = createStore<{ list: Toast[] }>(() => ({ list: [] }));
-const SHOW_MS = 2000;
+/** Прочесть один знак: около 16 знаков в секунду, как у субтитров */
+const READ_MS = 60;
+/** Сколько уведомление видно: секунда, чтобы его заметить, и время, чтобы прочесть. От 2 до 10 секунд. */
+export const showMs = (text: string) => Math.min(Math.max(1000 + text.length * READ_MS, 2000), 10_000);
 
 export function hideToast(id: string) {
   toasts.setState((s) => ({ list: s.list.filter((t) => t.id !== id) }));
@@ -22,7 +25,7 @@ export function toast(text: string, action?: Toast["action"]) {
     const count = (same?.count ?? 0) + 1;
     return { list: [...list.filter((t) => t !== same), { id, text, count, ...(action && { action }) }] };
   });
-  if (!action) setTimeout(() => hideToast(id), SHOW_MS);
+  if (!action) setTimeout(() => hideToast(id), showMs(text));
   return id;
 }
 /** Уведомление, которое держится, пока его не снимут (hideToast): состояние, а не событие. */

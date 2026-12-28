@@ -201,7 +201,7 @@ export async function clickAssistant(page: Page) {
   await page.getByRole("button", { name: "Ассистент" }).click();
 }
 
-/** Промотать отсчёт до уведомления. По секунде: уведомление живёт 2 с, а на медленной машине отсчёт кончается в начале
+/** Промотать отсчёт до уведомления. По секунде: короткое уведомление живёт 2 с, а на медленной машине отсчёт кончается в начале
  * промотки — за одну промотку skipCountdown оно успело бы и появиться, и погаснуть. */
 export async function countdownUntil(page: Page, said: Locator) {
   for (let s = 0; s < 15 && !(await said.isVisible()); s++) await page.clock.runFor(1000);

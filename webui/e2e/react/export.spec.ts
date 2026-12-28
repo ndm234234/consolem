@@ -413,3 +413,28 @@ test("второй человек и пароль по политике: в за
   expect(all).toHaveLength(2);
   expect(all.find((x) => x.retryOf === failed?.id)).toMatchObject({ supervisedBy: "boss" });
 });
+
+// И-91: о готовой выгрузке консоль говорила, а о той, где не вышла ни одна камера, молчала
+test("не вышла ни одна камера: в другом разделе об этом говорит уведомление", async ({ page, openApp, stand }) => {
+  await openApp();
+  await failing(page, stand.url, "Запасной вход");
+  await pick(page, ["Запасной вход"]);
+  await go(page).click();
+  await page.getByRole("tab", { name: "Журнал" }).click();
+  const said = page.locator(".ttu").filter({ hasText: "Экспорт не вышел" });
+  await expect(said).toBeVisible({ timeout: 20_000 });
+  expect(await jobs(stand.url)).toMatchObject([{ state: "failed" }]);
+  await said.getByRole("button", { name: "Показать" }).click();
+  await expect(page.getByRole("main").getByText("Не вышло", { exact: true })).toBeVisible();
+});
+
+test("выгрузку отменили сами: уведомления о неудаче нет", async ({ page, openApp, stand }) => {
+  await openApp();
+  await order(page, 1);
+  await go(page).click();
+  await page.getByRole("main").getByRole("button", { name: "Отменить", exact: true }).click();
+  await page.getByRole("tab", { name: "Журнал" }).click();
+  await expect.poll(async () => (await jobs(stand.url))[0]?.state).toBe("cancelled");
+  await page.waitForTimeout(500);
+  await expect(page.getByText("Экспорт не вышел")).toHaveCount(0);
+});

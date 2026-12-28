@@ -176,7 +176,12 @@ test("проверка пропустила, запись отклонена: щ
   await expect(field(page, "Тайм-аут")).toHaveAttribute("aria-invalid", "true");
 });
 
-test("окно закрыли, пока шла запись: отказ называет уведомление", async ({ page, openApp }) => {
+// И-95: отказ в три строки исчезал через 2 секунды, как «Скопировано»
+test("окно закрыли, пока шла запись: отказ называет уведомление и держится, пока его читают", async ({
+  page,
+  openApp,
+}) => {
+  await page.clock.install();
   let answer = () => {};
   const wait = new Promise<void>((done) => (answer = done));
   await refuseWrite(page, () => wait);
@@ -188,7 +193,12 @@ test("окно закрыли, пока шла запись: отказ назы
   await dialog(page).getByRole("button", { name: "Назад" }).click();
   await expect(dialog(page)).toHaveCount(0);
   answer();
-  await expect(page.locator("#tst .toast-i")).toContainText("Ворота №1");
+  const said = page.locator("#tst .toast-i");
+  await expect(said).toContainText("Ворота №1");
+  await page.clock.runFor(3000);
+  await expect(said).toBeVisible();
+  await page.clock.runFor(10_000);
+  await expect(said).toHaveCount(0);
 });
 
 test("план открыт из другого раздела: щелчок ведёт на вкладку карточки, где правили", async ({ page, openApp }) => {

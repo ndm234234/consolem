@@ -5330,6 +5330,7 @@
   "exp.estimate": "около {size}, {time}",
   "exp.eventTitles": "Титры источника событий",
   "exp.eventTitlesAdd": "Добавить титры источника событий",
+  "exp.failed": "Экспорт не вышел. Не вышло камер: {n} из {total}",
   "exp.failedCameras": "Не вышло камер: {n} из {total}",
   "exp.failedShort": "не вышло: {n} из {total}",
   "exp.file": "Файл",
