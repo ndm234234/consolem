@@ -335,7 +335,8 @@
 
 /* Движение: общий круг 3,2 с, начало — с кадра, который уже виден */
 @media (prefers-reduced-motion: reduce) {
-  .al-set > .btn.al-play {
+  /* Точнее, чем html[data-theme] .btn:has(> .ic-svg) из bridge.css: оно показывает кнопку */
+  .op-row .al-set > .btn.al-play {
     display: none;
   }
 }
