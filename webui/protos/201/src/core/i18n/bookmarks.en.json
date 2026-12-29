@@ -1,6 +1,6 @@
 {
   "kbd.act.mark": "Add a bookmark",
-  "marks.about": "The operator selects categories when they add a bookmark. One bookmark can have more than one category.",
+  "marks.about": "Each domain has its own categories. The operator selects categories when they add a bookmark. One bookmark can have more than one category.",
   "marks.add": "Add category",
   "marks.back": "Restore",
   "marks.badLength": "Enter a length greater than zero",
@@ -10,7 +10,7 @@
   "marks.comment": "Comment",
   "marks.domain": "Categories of domain",
   "marks.drop": "Remove category “{x}”",
-  "marks.empty": "There are no categories. Add a category, and the operator can select it for a bookmark.",
+  "marks.empty": "There are no categories. Add a category so that the operator can select it for a bookmark.",
   "marks.emptyRead": "There are no categories",
   "marks.err.blank": "Enter a category name",
   "marks.err.twin": "A category with this name already exists",

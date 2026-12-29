@@ -1,3 +1,6 @@
+.tl-ev .tl-go {
+  text-align: start;
+}
 .mk-new {
   display: grid;
   gap: 8px;

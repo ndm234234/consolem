@@ -21,8 +21,9 @@
 }
 .bm-new input,
 .bm-name {
-  flex: 0 1 400px;
+  flex: 1 1 160px;
   min-inline-size: 0;
+  max-inline-size: 400px;
 }
 .bm-row {
   min-block-size: 32px;
