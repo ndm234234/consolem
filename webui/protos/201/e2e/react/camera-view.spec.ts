@@ -199,12 +199,12 @@ test("камера, «Просмотр»: клавиша «?» открывае�
   await expect(frame.getByText("Архив ·")).toBeVisible();
 });
 
-test("камера, «Просмотр»: отметка, удержание, реле", async ({ page, openApp, stand }) => {
+test("камера, «Просмотр»: закладка, удержание, реле", async ({ page, openApp, stand }) => {
   await openApp(`#node=${CAMERA}&tab=view`);
-  await page.getByRole("button", { name: "Отметить" }).first().click();
+  await page.getByRole("button", { name: "Закладка", exact: true }).click();
   const panel = page.getByRole("region", { name: "События и действия" });
-  await panel.getByLabel("Заметка").fill("Курьер у входа");
-  await panel.getByRole("button", { name: "Отметить" }).click();
+  await panel.getByLabel("Комментарий").fill("Курьер у входа");
+  await panel.getByRole("button", { name: "Добавить", exact: true }).click();
   await expect(panel.getByRole("button", { name: "Курьер у входа" })).toBeVisible();
 
   await panel.getByRole("tab", { name: "Удержания" }).click();
