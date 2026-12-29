@@ -880,7 +880,7 @@ test.describe("заказ экспорта", () => {
       await page.goto(`${stand.url}/#node=${first.uid}&tab=live`);
       await page.reload();
       await main(page).getByRole("button", { name: "Сутки", exact: true }).click();
-      await tab(page, /^Отметки/).click();
+      await tab(page, /^Закладки/).click();
       await main(page)
         .getByRole("listitem")
         .filter({ hasText: mark.note })
