@@ -1,0 +1,10 @@
+{
+  "opt.card.indication": "Alarm indication",
+  "opt.engagement": "Alarm engagement level",
+  "opt.engagement.none": "None",
+  "opt.engagement.medium": "Medium",
+  "opt.engagement.max": "Maximum",
+  "opt.engagement.none.about": "Turns off peripheral alarm animations and layout indicators while keeping static red frames, bells, and markers",
+  "opt.engagement.medium.about": "Reduced video vignettes and map alarm waves (−30%) with calm static layout alarm indicators",
+  "opt.engagement.max.about": "Full-intensity pulsing video vignettes, map alarm waves, and synchronized pulsing layout navigation"
+}

@@ -59,6 +59,8 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
   const tip = shut && !closed ? t("opt.needs", { x: t(gate.label) }) : undefined;
   const Extra = EXTRAS[setting.id];
   const changed = setting.initial !== undefined && value !== undefined && !same(value, setting.initial);
+  // Ряд кнопок показывает все значения: вернуть умолчание — одно нажатие и без ссылки
+  const allShown = setting.control.type === "select" && setting.control.about !== undefined;
   // Пока правка ждёт в плане, строки под полем не появляются: сдвиг увёл бы соседнее поле из-под мыши
   const stored = first && valueOf(setting, first, saved);
   const initial = textOf(setting, setting.initial);
@@ -152,7 +154,7 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
           browse={browse(all, value)}
           onChange={set(all)}
         />
-        {changed && !closed && !shut && (
+        {changed && !closed && !shut && !allShown && (
           <button
             type="button"
             className="lk lk-act op-rst"

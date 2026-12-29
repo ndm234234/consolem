@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useState, type ReactNode, type Ref } from "react";
 import { useT } from "../../core/i18n/I18n";
 import { nav, useNav } from "../../core/nav/nav";
 import { Switch } from "../../form/Field";
@@ -7,6 +7,8 @@ import { Confirm } from "../../ui/Confirm";
 import { Icon, type IconName } from "../../ui/Icon";
 import { pageOption } from "../../core/nav/rulesPage";
 import { usePage } from "./view";
+
+export { Segment } from "../../ui/Segment";
 
 interface HeadProps {
   title: ReactNode;
@@ -100,54 +102,6 @@ export function Card({ title, error, actions, children }: CardProps) {
         {children}
       </div>
     </section>
-  );
-}
-
-interface SegmentProps<T extends string> {
-  label: string;
-  className?: string;
-  options: readonly { id: T; label: ReactNode; title?: string }[];
-  value: T;
-  disabled?: boolean;
-  onChange: (value: T) => void;
-}
-const STEPS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
-/** Переключатель: одно из нескольких; стрелки меняют выбор. */
-export function Segment<T extends string>(props: SegmentProps<T>) {
-  const { label, className, options, value, disabled = false, onChange } = props;
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = STEPS[e.key];
-    if (step === undefined) return;
-    e.preventDefault();
-    const at = options.findIndex((o) => o.id === value);
-    const next = (at + step + options.length) % options.length;
-    const button = e.currentTarget.children[next];
-    if (options[next]) onChange(options[next].id);
-    if (button instanceof HTMLElement) button.focus();
-  };
-  return (
-    <div
-      className={["rl-seg", className].filter(Boolean).join(" ")}
-      role="radiogroup"
-      aria-label={label}
-      onKeyDown={onKey}
-    >
-      {options.map((o) => (
-        <button
-          key={o.id}
-          type="button"
-          role="radio"
-          aria-checked={o.id === value}
-          tabIndex={o.id === value ? 0 : -1}
-          className={o.id === value ? "on" : undefined}
-          title={o.title}
-          disabled={disabled}
-          onClick={() => onChange(o.id)}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
   );
 }
 
