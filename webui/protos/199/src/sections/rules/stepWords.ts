@@ -23,9 +23,9 @@ interface Names {
   /** Название звука в списке динамика; пусто — названия нет */
   sound: (uid: string, path: string) => string;
   /** Прочитанные свойства объекта */
-  properties: (uid: string) => Values | undefined;
+  properties?: (uid: string) => Values | undefined;
   /** Имя устройства, под которым стоит объект; пусто — его нет или он не прочитан */
-  owner: (uid: string) => string;
+  owner?: (uid: string) => string;
 }
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
@@ -37,7 +37,15 @@ export const soundName = (path: string) => path.split(/[\\/]/).findLast(Boolean)
 export const stepKey = (s: Action) => (isUnitStep(s) ? s.action : systemKey(s));
 
 /** Действие словами: что делает и с какими значениями, без устройства. */
-export function useStepWords({ events, unit, role, rule, sound, properties, owner }: Names) {
+export function useStepWords({
+  events,
+  unit,
+  role,
+  rule,
+  sound,
+  properties = () => undefined,
+  owner = () => "",
+}: Names) {
   const t = useT();
   const text = useText();
   const word = useWord();

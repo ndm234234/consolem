@@ -178,7 +178,10 @@ const readControls = (step: Locator): Promise<Control[]> =>
                   .filter((o) => !o.disabled && o.value !== "" && !o.text.endsWith("…"))
                   .map((o) => o.value)
               : [],
-          empty: tag === "SELECT" && [...e.options].some((o) => !o.disabled && o.value === ""),
+          // «Выберите…» — не значение: поле обязательно
+          empty:
+            tag === "SELECT" &&
+            [...e.options].some((o) => !o.disabled && o.value === "" && !o.text.trim().endsWith("…")),
           min: limit("min"),
           max: limit("max"),
         } satisfies Control,

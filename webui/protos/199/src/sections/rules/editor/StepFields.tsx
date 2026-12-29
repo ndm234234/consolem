@@ -7,7 +7,7 @@ import { isAcsRelay } from "../../../core/units/acsRelay";
 import { asFields, type Entry } from "../../../form/schema";
 import { Button } from "../../../ui/Button";
 import { acsRelayNames, withCommand } from "../acsRelay";
-import { camerasOf, namedUnits, sharedArchives } from "../archives";
+import { camerasOf, namedUnits, sharedArchives, sharedTours } from "../archives";
 import { actionFields, systemKey } from "../catalog";
 import { paramsForCameras, sameTarget } from "../keepCamera";
 import { isControl, isUnitStep, sourceFits, type SystemStep, type UnitStep } from "../model";
@@ -81,6 +81,13 @@ function AcsRelayWarn(
   );
 }
 
+/** Что снял выбор другой камеры. Помнится вместе с действием и камерой: шаг на том же месте может стать другим. */
+function useLost(of: string) {
+  const [said, setSaid] = useState({ of: "", what: "" });
+  return [said.of === of ? said.what : "", (what: string, at = of) => setSaid({ of: at, what })] as const;
+}
+const lostOf = (...at: unknown[]) => JSON.stringify(at);
+
 interface UnitProps extends StepContext {
   step: UnitStep;
   onChange: (s: UnitStep) => void;
@@ -91,7 +98,7 @@ function UnitFields({ step, onChange, onSwap, ...ctx }: UnitProps) {
   const { kinds } = system;
   const t = useT();
   const { content, words } = ctx;
-  const [lost, setLost] = useState("");
+  const [lost, setLost] = useLost(lostOf(step.action, step.target));
   const cameras = useEventCameras(content, words);
   const cameraText = eventCameraText(t, cameras);
   const set = (params: Record<string, unknown>) => onChange({ ...step, params });
@@ -108,13 +115,17 @@ function UnitFields({ step, onChange, onSwap, ...ctx }: UnitProps) {
       return;
     }
     if (sameTarget(step.target, target)) return;
-    const cameras = camerasOf(
-      namedUnits(target, content),
-      (uid) => units.find((u) => u.uid === uid) ?? words.units.get(uid),
-      (kind) => isOf(system, kind, "vms.camera/1"),
-    );
+    const camerasAt = (x: RuleTarget | null) =>
+      camerasOf(
+        namedUnits(x, content),
+        (uid) => units.find((u) => u.uid === uid) ?? words.units.get(uid),
+        (kind) => isOf(system, kind, "vms.camera/1"),
+      );
+    const cameras = camerasAt(target);
     const next = paramsForCameras(step.action, step.params, cameras && sharedArchives(cameras));
-    setLost(next.lost);
+    // Код обхода человеку ничего не говорит: имя знает прежняя камера
+    const tour = sharedTours(camerasAt(step.target) ?? []).find((x) => x.id === next.lost)?.name;
+    setLost(tour ?? next.lost, lostOf(step.action, target));
     onChange({ ...step, target, params: next.values });
   };
   const acsRelays = acsRelayNames(step, words.units, kinds);
@@ -153,7 +164,14 @@ function UnitFields({ step, onChange, onSwap, ...ctx }: UnitProps) {
           <div className="sub rl-cond-sub">{cameraText ?? t("rules.target.eventCamerasHint")}</div>
         ))}
       {STEPS[step.action] ? (
-        <StepParams step={step} values={step.params} lost={lost} onLost={setLost} onChange={set} {...ctx} />
+        <StepParams
+          step={step}
+          values={step.params}
+          lost={lost}
+          onLost={(what) => setLost(what)}
+          onChange={set}
+          {...ctx}
+        />
       ) : (
         <ParamGrid
           fields={fields}
@@ -162,7 +180,7 @@ function UnitFields({ step, onChange, onSwap, ...ctx }: UnitProps) {
           action={step.action}
           target={step.target}
           lost={lost}
-          onLost={setLost}
+          onLost={(what) => setLost(what)}
           onChange={set}
           focused={swapped}
           {...ctx}
@@ -179,7 +197,8 @@ const SERVICE = new Set(["source", "action"]);
 function SystemFields({ step, onChange, ...ctx }: StepContext & { step: SystemStep; onChange: (s: RuleStep) => void }) {
   const t = useT();
   const canEventRef = useCanEventRef();
-  const [lost, setLost] = useState("");
+  const lostAt = (x: Readonly<Record<string, unknown>>) => lostOf(systemKey(step), x["attachCameraId"]);
+  const [lost, setLost] = useLost(lostAt({ ...step }));
   const declared = useReference()?.ruleActions.find((a) => systemKey(a) === systemKey(step));
   const values = Object.fromEntries(Object.entries(step).filter(([name]) => !SERVICE.has(name)));
   const set = (next: Record<string, unknown>) => onChange({ source: step.source, action: step.action, ...next });
@@ -197,7 +216,14 @@ function SystemFields({ step, onChange, ...ctx }: StepContext & { step: SystemSt
     );
   return (
     <>
-      <StepParams step={step} values={values} lost={lost} onLost={setLost} onChange={set} {...ctx} />
+      <StepParams
+        step={step}
+        values={values}
+        lost={lost}
+        onLost={(what, next = values) => setLost(what, lostAt(next))}
+        onChange={set}
+        {...ctx}
+      />
       {/* Проход: человек искал здесь камеру двери, а у команды экрану поля камеры нет (прототип 177) */}
       {canEventRef && systemKey(step) === "client.view" && values["view"] === "select" && hasUnitEvent(ctx.content) && (
         <div className="sub rl-cond-sub">{t("rules.unit.viewSelectHint")}</div>

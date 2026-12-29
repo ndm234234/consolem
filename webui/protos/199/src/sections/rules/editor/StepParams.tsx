@@ -55,7 +55,7 @@ interface Props extends StepContext {
   values: Values;
   /** Архив, который снял выбор других камер; пусто — не снимал */
   lost: string;
-  onLost: (uid: string) => void;
+  onLost: (uid: string, next?: Readonly<Record<string, unknown>>) => void;
   onChange: (values: Record<string, unknown>) => void;
 }
 const str = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
@@ -197,7 +197,7 @@ function StepInput({ field, row = false, step, values, lost, onLost, onChange, .
       true,
     );
     const kept = keepArchive(next, "attachArchive", cameras && sharedArchives(cameras));
-    onLost(kept.lost);
+    onLost(kept.lost, kept.values);
     onChange(tidy(key, kept.values));
   };
   const choice = (options: readonly Option[], pickFirst = !field.optional && !value) => (
@@ -219,7 +219,8 @@ function StepInput({ field, row = false, step, values, lost, onLost, onChange, .
   const target = isUnitStep(step) ? step.target : null;
   // «Только у того, кто запустил»: правило запускает не человек — программы не увидит никто
   const nobody =
-    content.start === "event"
+    // Событие запускает правило, только если его не держат для ручного запуска
+    content.start === "event" && content.runMode !== "manual"
       ? t("rules.initiator.event")
       : content.start === "schedule"
         ? t("rules.initiator.schedule")
@@ -278,24 +279,33 @@ function StepInput({ field, row = false, step, values, lost, onLost, onChange, .
       return (
         <CheckFlag
           label={name}
-          hint={id === "randomCamera" && !field.onTarget?.(target) ? t("rules.alarm.randomOne") : hint}
+          hint={
+            id === "randomCamera" && target?.include.length === 1 && !field.onTarget?.(target)
+              ? t("rules.alarm.randomOne")
+              : hint
+          }
           warn={id === "executeOnInitiator" && value === true ? nobody : ""}
           on={value === true}
           onChange={(on) => set(on || undefined)}
         />
       );
     case "howLong":
-      return <HowLong value={value} onChange={set} />;
-    case "tour":
+      return <HowLong value={value} schema={limits} onChange={set} />;
+    case "tour": {
+      // Система может требовать обход и для «остановить»
+      const required =
+        isUnitStep(step) && actionFields(kinds, step.action, words.targetKind(target), values).required.includes(id);
       return (
         <TourField
           label={name}
           cameras={namedUnits(target, content)}
-          stop={values["command"] === "stop"}
+          any={values["command"] === "stop" && !required}
           value={str(value)}
+          lost={lost}
           onChange={set}
         />
       );
+    }
     case "path":
       return <ProgramPath label={name} hint={hint} value={str(value)} onChange={set} />;
     case "place":

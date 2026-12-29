@@ -141,6 +141,11 @@
 .st-long > .rl-flag {
   margin-inline-start: 8px;
 }
+.st-long > .rl-err {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--one-danger-text);
+}
 
 /* Широта, долгота и масштаб — одно место на карте */
 .st-place {

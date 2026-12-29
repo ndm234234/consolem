@@ -234,10 +234,17 @@ export const newTrigger = (o: EventOption): RuleTrigger => ({
 /** Команда нового шага. Запись в правиле по событию — сразу над устройством события, остальным устройство выбирают. */
 export function newUnitStep(o: ActionOption, triggers: readonly RuleTrigger[], kinds: Kinds): UnitStep {
   const start = { type: "unitAction", action: o.id } as const;
-  if (o.id !== FIRST.action)
-    return { ...start, target: null, params: { ...(STEPS[o.id]?.start ?? defaults(kinds, o.id)) } };
+  if (o.id !== FIRST.action) return { ...start, target: null, params: startOf(kinds, o.id) ?? defaults(kinds, o.id) };
   const fits = triggers.some((t) => t.kinds?.some((k) => o.kinds.includes(k)));
   return { ...start, target: fits ? FROM_EVENT : null, params: recordParams(triggers, kinds) };
+}
+/** С чем начинает новый шаг таблица. Необязательное поле, которого система не объявила, не уходит: она его отклонит. */
+function startOf(kinds: Kinds, id: string): Record<string, unknown> | undefined {
+  const step = STEPS[id];
+  if (!step?.start) return undefined;
+  const declared = new Set(actionFields(kinds, id, undefined, step.start).fields.map(([name]) => name));
+  const spare = new Set(step.fields.filter((f) => f.optional && !declared.has(f.id)).map((f) => f.id));
+  return Object.fromEntries(Object.entries(step.start).filter(([name]) => !spare.has(name)));
 }
 /** Значения, с которыми команду объявила система. */
 const defaults = (kinds: Kinds, id: string) =>

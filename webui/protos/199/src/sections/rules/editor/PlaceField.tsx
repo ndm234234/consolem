@@ -32,6 +32,8 @@ export function PlaceField({ values, schemaOf, onChange }: Props) {
   const mapId = typeof values["mapId"] === "string" ? values["mapId"] : "";
   const { data: map } = useQuery({ ...unitQuery(mapId), enabled: mapId !== "" });
   const isSet = PLACE.some((x) => !isBlank(values[x]));
+  // Необъявленного числа в форме нет; уже заданное видно: его надо убрать
+  const shown = PLACE.filter((x) => schemaOf(x) || !isBlank(values[x]));
   const clear = (
     <Button small disabled={!isSet} onClick={() => onChange(without(values, ...PLACE))}>
       {t("common.clear")}
@@ -66,7 +68,7 @@ export function PlaceField({ values, schemaOf, onChange }: Props) {
   return (
     <>
       <div className="st-place">
-        {PLACE.map((x) => {
+        {shown.map((x) => {
           const schema = schemaOf(x);
           const bad = errors.some((e) => e.x === x);
           return (
@@ -87,9 +89,11 @@ export function PlaceField({ values, schemaOf, onChange }: Props) {
             </label>
           );
         })}
-        <Button small onClick={() => setOpen(true)}>
-          {t("rules.place.pick")}
-        </Button>
+        {schemaOf("lat") && schemaOf("lon") && (
+          <Button small onClick={() => setOpen(true)}>
+            {t("rules.place.pick")}
+          </Button>
+        )}
         {/* Стоит и без положения: появляясь, она сдвигала поля под собой */}
         {clear}
       </div>
@@ -107,7 +111,7 @@ export function PlaceField({ values, schemaOf, onChange }: Props) {
           onClose={() => setOpen(false)}
           onDone={(v) => {
             setOpen(false);
-            onChange({ ...values, ...v });
+            onChange({ ...values, ...Object.fromEntries(Object.entries(v).filter(([x]) => schemaOf(x))) });
           }}
         />
       )}

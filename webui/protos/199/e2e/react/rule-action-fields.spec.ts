@@ -100,6 +100,11 @@ test("D11: камеру выключают на минуты или без ср�
   await minutes.fill("");
   await expect(step).toContainText("укажите, на сколько минут выключить");
   await expect(forGood).not.toBeChecked();
+  // Неверное число видно вместе с ошибкой
+  await minutes.fill("-5");
+  await expect(minutes).toHaveValue("-5");
+  await expect(step.getByRole("alert").filter({ hasText: "Введите число не меньше 1." })).toBeVisible();
+  await minutes.fill("15");
 
   await forGood.check();
   await expect(minutes).toBeDisabled();
@@ -113,11 +118,12 @@ test("D11: камеру выключают на минуты или без ср�
   expect((await saved(stand.url, "Ремонт"))["params"]).toEqual({});
 });
 
-test("D11: карточка камеры называет правило, а «на время» не обещает", async ({ page, openApp }) => {
+test("D11: карточка камеры и дерево называют правило, а «на время» не обещают", async ({ page, openApp }) => {
   await openApp(`#node=${SPARE}`);
   const note = page.getByRole("main").getByText(/^Выключена правилом/);
   await expect(note).toContainText("Выключена правилом «Обслуживание — выключить камеры входа».");
   await expect(note).not.toContainText("на время");
+  await expect(page.getByRole("img", { name: "Отключено по правилу", exact: true }).first()).toBeVisible();
 });
 
 test("F276: обход выбирают из обходов камеры, у другой камеры он свой", async ({ page, openApp, stand }) => {
@@ -145,6 +151,7 @@ test("F276: обход выбирают из обходов камеры, у д�
 
   await list(step, "Обход").selectOption("Обход входа");
   await retarget(page, step, door, spare);
+  await expect(step).toContainText("Обход «Обход входа» снят: вы выбрали другую камеру.");
   await expect(step).toContainText("У камеры «Запасной вход» нет обходов");
   await expect(list(step, "Обход")).toHaveValue("");
   await step.getByRole("button", { name: "Открыть вкладку PTZ" }).click();
@@ -192,6 +199,29 @@ test("F277: архив — только тот, куда камера пишет
   await expect(archive).toHaveValue("");
   await apply(page);
   expect((await saved(stand.url, "Запись в хранилище"))["params"]).toEqual(record);
+});
+
+test("F277: слова о снятом архиве не переходят к шагу, который встал на это место", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp();
+  const [door, room] = await Promise.all([DOOR, ROOM].map((uid) => nameOf(stand.url, uid)));
+  if (!door || !room) throw new Error("в наборе demo нет камер");
+  const record = { duration: "min", minutes: 5 };
+  await openWith(page, stand.url, "Два шага записи", [
+    act("record", on(ROOM), { ...record, archive: NAS }),
+    act("record", on(SPARE), record),
+  ]);
+  await retarget(page, stepOf(page), room, door);
+  await expect(stepOf(page)).toContainText("снят: эта камера в него не пишет");
+  await stepOf(page)
+    .getByRole("button", { name: /^Убрать|^Удалить/ })
+    .click();
+  await expect(stepOf(page, 2)).toHaveCount(0);
+  await expect(stepOf(page)).toContainText("Запасной вход");
+  await expect(stepOf(page)).not.toContainText("снят");
 });
 
 test("D16: тревога — одна случайная камера и запись в архив тревог", async ({ page, openApp, stand }) => {
@@ -364,7 +394,7 @@ test("F280: программу выбирают среди файлов серв
 }) => {
   await openApp();
   await openWith(page, stand.url, "Запуск программы", [
-    { source: "client", action: "program", roleId: ROLE, path: "C:\\Tools\\siren.exe" },
+    { source: "client", action: "program", roleId: ROLE, path: "C:\\AxxonSoft\\POS\\siren.exe" },
   ]);
   const step = stepOf(page);
   await step.getByRole("textbox", { name: /^Параметры запуска/ }).fill("/on 5");
@@ -372,19 +402,28 @@ test("F280: программу выбирают среди файлов серв
   await mine.check();
   await expect(step).toContainText("Программа запустится, если у этого человека есть роль из поля «Роль»");
   // Блок схемы называет программу
-  await expect(page.getByRole("main")).toContainText("Программа · «C:\\Tools\\siren.exe»");
+  await expect(page.getByRole("main")).toContainText("Программа · «C:\\AxxonSoft\\POS\\siren.exe»");
   // Правило запускает событие: запустившего нет
   await expect(step).toContainText("программа не запустится ни у кого");
   await step.getByRole("button", { name: "Обзор…" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const files = page.getByRole("dialog");
+  await files.getByText("pos_kassa.prl", { exact: true }).click();
+  await files.getByRole("button", { name: "Выбрать файл" }).click();
+  await expect(files).toHaveCount(0);
   await apply(page);
   expect(await saved(stand.url, "Запуск программы")).toMatchObject({
-    path: "C:\\Tools\\siren.exe",
+    path: "C:\\AxxonSoft\\POS\\pos_kassa.prl",
     args: "/on 5",
     executeOnInitiator: true,
   });
+});
+
+test("F280: правило держат для ручного запуска — предупреждать не о чем", async ({ page, openApp, stand }) => {
+  await openApp();
+  const program = { source: "client", action: "program", roleId: ROLE, path: "C:\\Tools\\siren.exe" };
+  await openWith(page, stand.url, "Программа рукой", [{ ...program, executeOnInitiator: true }], { runMode: "manual" });
+  await expect(stepOf(page).getByRole("checkbox", { name: "Только у того, кто запустил правило" })).toBeChecked();
+  await expect(stepOf(page)).not.toContainText("программа не запустится ни у кого");
 });
 
 test("F283: звук с микрофона — микрофон с именем устройства и обязательный конец", async ({ page, openApp, stand }) => {
@@ -424,6 +463,8 @@ test("система не объявила полей — в форме их н�
       for (const { id, params } of kind.actions ?? []) {
         if (id === "alarm") for (const x of ["randomCamera", "recordToArchive"]) delete params?.properties?.[x];
         if (id === "play") for (const x of ["source", "micId"]) delete params?.properties?.[x];
+        if (id === "disable") delete params?.properties?.["minutes"];
+        if (id === "ptz.tour") delete params?.properties?.["tour"];
       }
     await route.fulfill({ response, json });
   });
@@ -441,6 +482,7 @@ test("система не объявила полей — в форме их н�
     act("play", on(SPEAKER), { file: "/a.wav" }),
     { source: "client", action: "view", roleId: ROLE, view: "map" },
     { source: "client", action: "program", roleId: ROLE, path: "C:\\siren.exe" },
+    act("ptz.tour", on(DOOR), { command: "start" }),
   ]);
   await expect(stepOf(page).getByRole("textbox", { name: /^Текст тревоги/ })).toBeVisible();
   await expect(stepOf(page).getByRole("checkbox")).toHaveCount(0);
@@ -449,4 +491,32 @@ test("система не объявила полей — в форме их н�
   await expect(list(stepOf(page, 3), "Карта")).toHaveCount(0);
   await expect(stepOf(page, 4).getByRole("textbox")).toHaveCount(1);
   await expect(stepOf(page, 4).getByRole("checkbox")).toHaveCount(0);
+  // Поля обхода нет — и просить его нельзя
+  await expect(list(stepOf(page, 5), "Обход")).toHaveCount(0);
+  await expect(stepOf(page, 5)).not.toContainText("выберите обход");
+  // Новый шаг не несёт поля, которого система не знает: она такое правило отклонит
+  await page.getByRole("combobox", { name: "Добавить действие" }).last().click();
+  await page.getByPlaceholder("Поиск в списке…").fill("Выключить камеру");
+  await page.locator(".cbx").getByRole("option", { name: "Выключить камеру, детектор или датчик" }).click();
+  await apply(page);
+  expect((await saved(stand.url, "Прежняя система", 5))["params"]).toEqual({});
+});
+
+test("F276: система требует обход и у «остановить» — форма просит его сразу", async ({ page, openApp, stand }) => {
+  await page.route(/\/kinds(\?|$)/, async (route) => {
+    const response = await route.fetch();
+    const json = (await response.json()) as { items: { actions?: { id: string; params?: object }[] }[] };
+    for (const kind of json.items)
+      for (const a of kind.actions ?? []) if (a.id === "ptz.tour") a.params = { ...a.params, required: ["tour"] };
+    await route.fulfill({ response, json });
+  });
+  await openApp();
+  await openWith(page, stand.url, "Остановить обход", [act("ptz.tour", on(DOOR), { command: "stop" })]);
+  const step = stepOf(page);
+  await expect(step).toContainText("«Обход»");
+  await expect(list(step, "Обход").locator("option").first()).toHaveText("Выберите…");
+  await list(step, "Обход").selectOption("Обход входа");
+  await expect(step.getByRole("alert")).toHaveCount(0);
+  await apply(page);
+  expect((await saved(stand.url, "Остановить обход"))["params"]).toEqual({ command: "stop", tour: "t1" });
 });

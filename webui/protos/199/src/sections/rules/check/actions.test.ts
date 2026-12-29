@@ -7,7 +7,9 @@ const units = new Map([
   ["geo", { properties: { mapType: "geo" } }],
 ]);
 const tools = { t: (key: string) => key, words: { units } } as unknown as Pick<Tools, "t" | "words">;
-const said = (key: string, values: Record<string, unknown>) => fieldsProblem(key, values, "Действие", tools);
+/** `undeclared` — поля, о которых система не знает */
+const said = (key: string, values: Record<string, unknown>, ...undeclared: string[]) =>
+  fieldsProblem(key, values, "Действие", tools, (id) => !undeclared.includes(id));
 
 describe("поля действия, которые заполняют вместе", () => {
   test("выключить: без поля — без срока, пустое поле — ошибка", () => {
@@ -15,6 +17,7 @@ describe("поля действия, которые заполняют вмес�
     expect(said("disable", { minutes: 0 })).toBe("");
     expect(said("disable", { minutes: 5 })).toBe("");
     expect(said("disable", { minutes: "" })).toBe("rules.bad.disable");
+    expect(said("disable", { minutes: -5 })).toBe("rules.bad.disable");
   });
   test("обход: начать — только названный, остановить — любой", () => {
     expect(said("ptz.tour", { command: "start" })).toBe("rules.bad.tour");
@@ -35,5 +38,12 @@ describe("поля действия, которые заполняют вмес�
     expect(said("client.view", { ...map, lat: 0, lon: 0 })).toBe("");
     expect(said("client.view", { ...map, mapId: "plan", lat: 1 })).toBe("");
     expect(said("client.view", { view: "select", lat: 1 })).toBe("");
+    // Карты нет — полей положения в форме тоже нет
+    expect(said("client.view", { view: "map", lat: 1 })).toBe("");
+  });
+  test("поля, которого система не объявила, не просят: в форме его нет", () => {
+    expect(said("ptz.tour", { command: "start" }, "tour")).toBe("");
+    expect(said("play", { source: "mic" }, "until")).toBe("");
+    expect(said("client.view", { view: "map", mapId: "geo", lat: 1 }, "lon")).toBe("");
   });
 });

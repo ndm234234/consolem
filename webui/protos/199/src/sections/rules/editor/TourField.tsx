@@ -9,17 +9,24 @@ interface Props {
   label: string;
   /** Камеры шага; пусто — заранее не известны */
   cameras: readonly string[];
-  /** Команда «остановить»: обход называть не обязательно */
-  stop: boolean;
+  /** Обход называть не обязательно: останавливают любой */
+  any: boolean;
   value: string;
+  /** Имя обхода, который снял выбор другой камеры */
+  lost: string;
   onChange: (id: string) => void;
 }
 /** Обход из списка обходов камеры (пункт F276). */
-export function TourField({ label, cameras, stop, value, onChange }: Props) {
+export function TourField({ label, cameras, any, value, lost, onChange }: Props) {
   const t = useT();
   const go = useNav((s) => s.go);
   const { list, reading } = useCameras(cameras);
   const names = useNames(cameras.length === 1 ? [...cameras] : []);
+  const note = !value && lost && (
+    <div className="sub st-warn" role="status">
+      {t("rules.tour.lost", { name: lost })}
+    </div>
+  );
   if (!list && !reading)
     return (
       <>
@@ -27,12 +34,13 @@ export function TourField({ label, cameras, stop, value, onChange }: Props) {
           <input
             type="text"
             aria-label={label}
-            placeholder={stop ? t("rules.tour.any") : ""}
+            placeholder={any ? t("rules.tour.any") : ""}
             value={value}
             onChange={(e) => onChange(e.target.value)}
           />
         </div>
-        <div className="sub">{t("rules.tour.code")}</div>
+        <div className="sub">{t(cameras.length ? "rules.tour.unread" : "rules.tour.code")}</div>
+        {note}
       </>
     );
   const tours = sharedTours(list ?? []);
@@ -45,12 +53,13 @@ export function TourField({ label, cameras, stop, value, onChange }: Props) {
         label={label}
         value={value}
         options={[
-          ["", stop ? t("rules.tour.any") : t("rules.pick")],
+          ["", any ? t("rules.tour.any") : t("rules.pick")],
           ...tours.map((x): Option => [x.id, x.name]),
           ...(alien ? [[value, value] as const] : []),
         ]}
         onChange={onChange}
       />
+      {note}
       {list && !tours.length && (cameras.length > 1 || name) && (
         <div className="sub">
           {cameras.length > 1 ? (

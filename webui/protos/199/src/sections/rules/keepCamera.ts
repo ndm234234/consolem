@@ -14,7 +14,8 @@ export function paramsForCameras(
   archives: readonly string[] | null,
 ): { values: Record<string, unknown>; lost: string } {
   // Код обхода у другой камеры называет другой обход
-  if (action === "ptz.tour") return { values: without(params, "tour"), lost: "" };
+  const { tour } = params;
+  if (action === "ptz.tour") return { values: without(params, "tour"), lost: typeof tour === "string" ? tour : "" };
   return WITH_ARCHIVE.has(action) ? keepArchive(params, "archive", archives) : { values: { ...params }, lost: "" };
 }
 /** Та же цель, что и была */

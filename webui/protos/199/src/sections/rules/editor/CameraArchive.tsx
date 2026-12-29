@@ -8,6 +8,7 @@ import { useCameras } from "./useCameras";
 
 interface Props {
   label: string;
+  id?: string | undefined;
   /** Подпись стоит перед списком, а не в нём */
   titled?: boolean | undefined;
   /** Камеры шага; пусто — заранее не известны */
@@ -31,13 +32,27 @@ interface Props {
 }
 /** Архив камеры: только те, куда она пишет; камер несколько — куда пишут все (пункт F277). */
 export function CameraArchive(props: Props) {
-  const { label, titled, cameras, strict, value, empty, gone, lost, watched, row = false, children, onChange } = props;
+  const {
+    label,
+    id,
+    titled,
+    cameras,
+    strict,
+    value,
+    empty,
+    gone,
+    lost,
+    watched,
+    row = false,
+    children,
+    onChange,
+  } = props;
   const t = useT();
   const { list, reading } = useCameras(cameras, strict);
   const own = list && sharedArchives(list);
   // Уже выбранный виден и после смены камеры
-  const ids = [...new Set([...(own ?? []), ...(value ? [value] : [])])];
-  const names = useNames([...new Set([...ids, ...(lost ? [lost] : [])])]);
+  const listed = [...new Set([...(own ?? []), ...(value ? [value] : [])])];
+  const names = useNames([...new Set([...listed, ...(lost ? [lost] : [])])]);
   const n = cameras.length;
   const note = () => {
     if (!value && lost) return t("rules.arch.lost", { n, name: names.get(lost) ?? "—" });
@@ -46,13 +61,14 @@ export function CameraArchive(props: Props) {
     return own.length ? "" : t("rules.arch.none", { n });
   };
   const said = note();
-  const options = ids.map((id): Option => [id, id === value && gone ? t("rules.goneShort") : (names.get(id) ?? id)]);
+  const options = listed.map((x): Option => [x, x === value && gone ? t("rules.goneShort") : (names.get(x) ?? x)]);
   return (
     <>
       {own || reading || !children ? (
         <>
           <Choice
             label={label}
+            id={id}
             value={value}
             bad={gone}
             titled={titled}

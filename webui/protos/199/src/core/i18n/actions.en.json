@@ -59,5 +59,10 @@
   "rules.bad.disable": "“{name}”: set for how many minutes to turn it off.",
   "rules.bad.tour": "“{name}”: select a tour.",
   "rules.bad.place": "“{name}”: set the latitude and the longitude.",
-  "rules.bad.micEnd": "“{name}”: select when to stop. The sound from a microphone does not end by itself."
+  "rules.bad.micEnd": "“{name}”: select when to stop. The sound from a microphone does not end by itself.",
+  "rules.tour.unread": "The list of camera tours was not read. Enter the tour code: in the camera API, this is the id field.",
+  "rules.tour.lost": "The tour “{name}” is removed: you selected a different camera.",
+  "tree.ruleOff": "Disabled by rule",
+  "tree.why.rule": "A rule turned off the camera.",
+  "tree.fix.rule": "If the rule has a time limit, the camera turns on by itself. If there is no limit, turn it on with another rule or manually. Rules are set up in the Automation section."
 }

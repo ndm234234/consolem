@@ -155,6 +155,7 @@ export function ParamGrid({
                 {action === "export" && name === "archive" ? (
                   <CameraArchive
                     {...picked}
+                    id={`${id}${name}`}
                     cameras={namedUnits(target, content)}
                     lost={lost}
                     row

@@ -3,7 +3,9 @@ import { type Api, expect, test, type Unit } from "./goal.ts";
 
 // Цели пользователя (прототип 199): «на время ремонта выключить камеру, сама она включиться не должна», «запустить обход
 // поворотной камеры», «передать голос дежурного с микрофона на динамик, пока его не остановят», «показать оператору
-// парковку на карте в нужном месте». Путь — весь на схеме. Итог — правило на сервере.
+// парковку на карте в нужном месте», «поднять тревогу на одной случайной камере из двух и писать её в архив тревог»,
+// «писать камеру не в основной архив», «открыть программу только у того, кто нажал кнопку». Путь — весь на схеме. Итог —
+// правило на сервере.
 test.use({ look: "asIs" });
 
 interface Step {
@@ -50,22 +52,25 @@ async function start(page: Page, api: Api, go: () => Promise<void>, word: string
   await page.getByRole("radio", { name: "Выключено" }).click();
   return name;
 }
-async function add(page: Page, option: string, unit?: Unit) {
+async function add(page: Page, option: string, ...units: Unit[]) {
   await page.locator("#main").getByRole("combobox", { name: "Добавить действие", exact: true }).selectOption(option);
-  if (!unit) return;
+  if (!units.length) return;
   await step(page)
     .getByRole("button", { name: /^Выб(рать|ерите)/ })
     .first()
     .click();
   const pick = page.getByRole("dialog", { name: /^Выбрать/ });
-  await pick.getByRole("textbox").fill(unit.name);
-  await pick
-    .getByRole("checkbox")
-    .filter({ has: page.getByText(unit.name, { exact: true }) })
-    .first()
-    .click();
+  for (const unit of units) {
+    await pick.getByRole("textbox").fill(unit.name);
+    await pick
+      .getByRole("checkbox")
+      .filter({ has: page.getByText(unit.name, { exact: true }) })
+      .first()
+      .click();
+  }
   await pick.getByRole("button", { name: "Готово" }).click();
-  await expect(step(page)).toContainText(unit.name);
+  const [only] = units;
+  await expect(step(page)).toContainText(units.length === 1 && only ? only.name : `${String(units.length)} камеры`);
 }
 /** Добавить шаг, применить правило и прочитать его шаг с сервера */
 async function save(page: Page, api: Api, name: string) {
@@ -161,5 +166,72 @@ test("оператор видит парковку на карте в нужно
     lat: 55.7601,
     lon: 37.6187,
     zoom: 17,
+  });
+});
+
+test("тревогу поднимает одна случайная камера из двух, её видео — в архиве тревог", async ({ page, api, go }) => {
+  const [first, second] = alone(await cameras(api));
+  api.absent(!first || !second || first.kind !== second.kind, "нет двух камер одного вида с неповторимыми именами");
+  const params = await paramsOf(api, first?.kind, "alarm");
+  api.absent(
+    !params?.["randomCamera"] || !params["recordToArchive"],
+    "тревога не умеет случайную камеру и архив тревог",
+  );
+  if (!first || !second) return;
+  const name = await start(page, api, go, "Тревога на одной из двух");
+  await add(page, "u:alarm", first, second);
+  await step(page).getByRole("checkbox", { name: "Одна случайная камера из выбранных" }).check();
+  await step(page)
+    .getByRole("checkbox", { name: /^Записывать в архив тревог/ })
+    .check();
+  expect(await save(page, api, name)).toMatchObject({
+    action: "alarm",
+    target: { include: [{ uid: first.uid }, { uid: second.uid }] },
+    params: { randomCamera: true, recordToArchive: true },
+  });
+});
+
+test("камера пять минут пишет не в основной архив", async ({ page, api, go }) => {
+  const extraOf = (u: Unit) => (u.properties["extraArchives"] as { archiveId: string }[] | undefined) ?? [];
+  const camera = alone(await cameras(api)).find((u) => extraOf(u).length);
+  const [extra] = camera ? extraOf(camera) : [];
+  api.absent(!camera || !extra, "нет камеры, которая пишет в два архива");
+  api.absent(!(await paramsOf(api, camera?.kind, "record"))?.["archive"], "запись по правилу не умеет выбирать архив");
+  if (!camera || !extra) return;
+  const name = await start(page, api, go, "Запись в другой архив");
+  await add(page, "u:record", camera);
+  await step(page)
+    .getByRole("spinbutton", { name: /^Минут/ })
+    .fill("5");
+  await step(page)
+    .getByRole("combobox", { name: /^Архив/ })
+    .selectOption(extra.archiveId);
+  expect(await save(page, api, name)).toMatchObject({
+    action: "record",
+    target: { include: [{ uid: camera.uid }] },
+    params: { minutes: 5, archive: extra.archiveId },
+  });
+});
+
+test("программа открывается только у того, кто нажал кнопку", async ({ page, api, go }) => {
+  const { ruleActions = [] } = await api.reference();
+  const program = ruleActions.find((a) => a.source === "client" && a.action === "program");
+  const can = (id: string) => program?.fields?.some((f) => f.id === id);
+  api.absent(!can("args") || !can("executeOnInitiator"), "правило не умеет открыть программу у одного человека");
+  const name = await start(page, api, go, "Программа пропусков");
+  await add(page, "s:client.program");
+  await step(page)
+    .getByRole("textbox", { name: /^Путь к программе/ })
+    .fill("C:\\Propusk\\propusk.exe");
+  await step(page)
+    .getByRole("textbox", { name: /^Параметры запуска/ })
+    .fill("/today");
+  await step(page).getByRole("combobox", { name: /^Роль/ }).selectOption({ index: 1 });
+  await step(page).getByRole("checkbox", { name: "Только у того, кто запустил правило" }).check();
+  expect(await save(page, api, name)).toMatchObject({
+    action: "program",
+    path: "C:\\Propusk\\propusk.exe",
+    args: "/today",
+    executeOnInitiator: true,
   });
 });

@@ -10,8 +10,9 @@ test("другая камера: чужой архив уходит у запи�
 test("другая камера: обход уходит всегда — тот же код называет у неё другой обход", () => {
   expect(paramsForCameras("ptz.tour", { command: "start", tour: "t1" }, null)).toEqual({
     values: { command: "start" },
-    lost: "",
+    lost: "t1",
   });
+  expect(paramsForCameras("ptz.tour", { command: "stop" }, null)).toEqual({ values: { command: "stop" }, lost: "" });
 });
 test("план вместо карты местности: положения у него нет", () => {
   const values = { mapId: "m", lat: 1, lon: 2, zoom: 3 };
