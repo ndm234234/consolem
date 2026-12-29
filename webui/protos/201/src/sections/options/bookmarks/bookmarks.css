@@ -1,0 +1,37 @@
+.bm-card .cb > .sub:first-child {
+  margin-block-start: 0;
+}
+.bm-dom {
+  margin-block-end: 12px;
+}
+.bm-dom select {
+  flex: 0 1 400px;
+  inline-size: auto;
+  min-inline-size: 0;
+}
+.bm-new,
+.bm-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.bm-new {
+  margin-block-end: 12px;
+}
+.bm-new input,
+.bm-name {
+  flex: 0 1 400px;
+  min-inline-size: 0;
+}
+.bm-row {
+  min-block-size: 32px;
+  padding-block: 4px;
+}
+.bm-row .tag {
+  flex: none;
+}
+.bm-gone .bm-name {
+  overflow-wrap: anywhere;
+  color: var(--mu);
+}

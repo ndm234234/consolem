@@ -61,6 +61,7 @@ export interface Setting {
 
 const days = { type: "number", unit: "opt.unit.days" } as const;
 const minutes = { type: "number", unit: "opt.unit.minutes" } as const;
+const hours = { type: "number", unit: "opt.unit.hours" } as const;
 const plain = { type: "number" } as const;
 // Пределы схемы главнее
 const zoom = { min: 0, max: 19 };
@@ -429,6 +430,15 @@ export const SETTINGS: readonly Setting[] = [
       control: { type: "watermark" },
       property: ["watermarkPreset"],
       initial: "medium",
+    },
+  ]),
+  ...at("marks", "marks.card.length", [
+    {
+      id: "marks.max",
+      label: "marks.maxHours",
+      help: "marks.maxHours.help",
+      control: hours,
+      property: ["bookmarks", "maxHours"],
     },
   ]),
   ...at("ntp", "opt.card.sync", [

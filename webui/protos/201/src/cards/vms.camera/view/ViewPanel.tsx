@@ -19,7 +19,7 @@ interface Props {
   tab: PanelTab;
   onTab: (tab: PanelTab) => void;
 }
-/** Под плеером: события, отметки, удержания, реле. */
+/** Под плеером: события, закладки, удержания, реле. */
 export function ViewPanel({ unit, player, timeline, relays, tab, onTab }: Props) {
   const t = useT();
   const { can } = useSystem();

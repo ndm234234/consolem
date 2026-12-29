@@ -9,6 +9,8 @@ import type { SectionPlan } from "../../core/kinds/section";
 import { isOf } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { keep } from "../../core/kept";
+import { isCategory } from "./bookmarks/model";
+import { useCategoryProblems } from "./bookmarks/useCategories";
 import { forgetTyped, hasBadEdit, mapEdits, mapsDraft, nameOf, orphans, providersOf, typed } from "./maps/draft";
 import { hasProviders } from "./maps/finds";
 import { isSecret, PROVIDERS, providerOf } from "./maps/model";
@@ -28,6 +30,7 @@ function spotOf([top, name = "", ...rest]: Path): Spot | null {
   if (top !== "properties") return null;
   if (name === "export") return { page: "export", option: "export" };
   if (name === "mapProviders" || isSecret(name)) return { page: "maps", option: "maps" };
+  if (isCategory(["properties", name, ...rest])) return { page: "marks", option: "marks" };
   const path = [name, ...rest];
   const own = SETTINGS.find((s) => s.property?.every((key, i) => key === (path[i] ?? key)));
   return own ? { page: own.page, option: own.id } : null;
@@ -51,6 +54,7 @@ export function useOptionEdits() {
   const state = useDrafts((s) => s);
   const domains = useDomainList();
   const problems = useMapsProblems();
+  const badMarks = useCategoryProblems();
   const spots = useDomainDrafts().flatMap(({ base, edits }) =>
     edits.flatMap((e) => {
       const spot = spotOf(e.path);
@@ -67,7 +71,8 @@ export function useOptionEdits() {
       spots.some((s) => s.page === page && (uid === undefined || s.uid === uid)) ||
       (uid === undefined && policy.includes(page)),
     /** Есть ли на странице ошибка */
-    bad: (page: PageId) => refused.includes(page) || (page === "maps" && problems.length > 0),
+    bad: (page: PageId) =>
+      refused.includes(page) || (page === "maps" && problems.length > 0) || (page === "marks" && badMarks.length > 0),
   };
 }
 
@@ -115,8 +120,13 @@ export const optionsPlan: SectionPlan = {
   },
   useProblem: () => {
     const t = useT();
-    const list = useMapsProblems();
-    return list.length ? t("maps.broken", { list: list.join(", ") }) : null;
+    const maps = useMapsProblems();
+    const marks = useCategoryProblems();
+    const all = [
+      maps.length && t("maps.broken", { list: maps.join(", ") }),
+      marks.length && t("marks.problem", { list: marks.join(", ") }),
+    ].filter(Boolean);
+    return all.length ? all.join(" ") : null;
   },
   name: "rail.options",
   title: "opt.plan.title",
@@ -131,6 +141,7 @@ export const optionsPlan: SectionPlan = {
     if (!spot) return null;
     // На этих страницах домен выбирают на месте
     if (spot.page === "export") keep("tpl.domain", uid);
+    if (isCategory(path)) keep("marks.domain", uid);
     if (spot.page === "maps") {
       keep("maps.domain", uid);
       const name = path[1] ?? "";
