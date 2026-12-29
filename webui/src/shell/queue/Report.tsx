@@ -155,7 +155,7 @@ export function Report({ job, onClose }: { job: Job; onClose: () => void }) {
           {fail > 0 && canRetry && (
             <Button
               busy={isBusy}
-              data-tip={isBusy ? t("queue.back.busy") : undefined}
+              title={isBusy ? t("queue.back.busy") : undefined}
               onClick={() => void (job.repeat ? job.repeat() : retry(job))}
             >
               {t("queue.retry", { n: fail })}

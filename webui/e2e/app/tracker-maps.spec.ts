@@ -32,8 +32,8 @@ test("трекер: карты с галочками, источники с со
   await expect(row(/Лица VA/)).toContainText("Детектор не выбран");
   await expect(row(/Склад офиса/)).toContainText("Нет детекторов с распознаванием");
   await expect(row(/Трекер объектов/)).toContainText("У детектора выключено распознавание");
-  await expect(row(/Лица TV/).locator("[data-tip]")).toHaveAttribute(
-    "data-tip",
+  await expect(row(/Лица TV/).locator("[title]")).toHaveAttribute(
+    "title",
     "Откалибровать камеру на карте в клиенте мониторинга. Без калибровки трекер не кладёт трек на карту.",
   );
 

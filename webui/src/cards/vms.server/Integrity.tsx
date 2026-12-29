@@ -112,9 +112,7 @@ export function Integrity({ unit }: { unit: Unit }) {
           <div className="pg-rows">
             {pages.rows.map((f) => (
               <div key={f.path} className="int-file">
-                <span className="int-path" data-tip={f.path}>
-                  {f.path}
-                </span>
+                <span className="int-path">{f.path}</span>
                 <b className="int-why">{reason(f.error)}</b>
               </div>
             ))}

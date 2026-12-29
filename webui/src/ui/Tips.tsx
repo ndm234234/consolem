@@ -2,10 +2,13 @@ import { useEffect } from "react";
 
 const PAUSE = 400;
 
-/** Обрезанная ячейка таблицы: подсказка — её полный текст. */
-function cutCell(from: Element | null): Element | null {
-  const cell = from?.closest("table:is(.lan-tbl-cams, .fl-tbl) :is(td, th)");
-  return cell && cell.scrollWidth > cell.clientWidth + 1 ? cell : null;
+/** Где длинный текст обрезан многоточием */
+const CUT = "table:is(.lan-tbl-cams, .fl-tbl, .acs-tbl) :is(td, th), .ldap-dn > span, .int-path, .acs-multi-sum";
+
+/** Обрезанный текст: подсказка — он же целиком. Текст виден весь — подсказки нет. */
+function cutText(from: Element | null): Element | null {
+  const el = from?.closest(CUT);
+  return el && el.scrollWidth > el.clientWidth + 1 ? el : null;
 }
 
 /** Подсказка своего вида вместо системной: показывает title элемента под курсором или в фокусе. */
@@ -18,7 +21,7 @@ export function Tips() {
     document.body.append(tip);
     const off = new AbortController();
     let timer = 0;
-    /** Чей title снят, чтобы браузер не показал свою подсказку поверх */
+    /** Чей title пуст, чтобы браузер не показал свою подсказку поверх. Пустой, а не снятый: снял его React — видно */
     let owner: { el: Element; title: string; describedBy: string | null; isCut: boolean } | null = null;
 
     const hide = () => {
@@ -27,8 +30,8 @@ export function Tips() {
       if (!owner) return;
       const { el, title, describedBy, isCut } = owner;
       owner = null;
-      // React мог поставить новую подсказку
-      if (!isCut && !el.hasAttribute("title")) el.setAttribute("title", title);
+      // React мог поставить новую подсказку или снять прежнюю: причины больше нет
+      if (!isCut && el.getAttribute("title") === "") el.setAttribute("title", title);
       if (describedBy === null) el.removeAttribute("aria-describedby");
       else el.setAttribute("aria-describedby", describedBy);
     };
@@ -37,11 +40,15 @@ export function Tips() {
         hide();
         return;
       }
-      const { el } = owner;
+      const { el, isCut } = owner;
       const title = el.getAttribute("title");
-      if (title !== null) {
+      if (title === null && !isCut) {
+        hide();
+        return;
+      }
+      if (title) {
         owner.title = title;
-        el.removeAttribute("title");
+        el.setAttribute("title", "");
       }
       tip.textContent = owner.title;
       tip.setAttribute("data-open", "");
@@ -58,12 +65,12 @@ export function Tips() {
       if (owner && from && owner.el.contains(from) && !closer(from, owner.el)) return;
       hide();
       const titled = from?.closest("[title]:not([title=''])");
-      const el = titled ?? cutCell(from);
+      const el = titled ?? cutText(from);
       if (!el || el.tagName === "IFRAME") return;
       const title = titled ? (el.getAttribute("title") ?? "") : el.textContent.replace(/\s+/g, " ").trim();
       if (!title) return;
       owner = { el, title, isCut: !titled, describedBy: el.getAttribute("aria-describedby") };
-      el.removeAttribute("title");
+      if (titled) el.setAttribute("title", "");
       if (wait) timer = window.setTimeout(show, wait);
       else show();
     };

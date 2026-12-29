@@ -361,7 +361,7 @@ function SyncRole({ role }: { role: AccessRole }) {
   if (!sync.can) return null;
   return (
     <>
-      <Button small disabled={!!sync.off} data-tip={sync.off} onClick={sync.start}>
+      <Button small disabled={!!sync.off} title={sync.off} onClick={sync.start}>
         {sync.label}
       </Button>
       {sync.window}

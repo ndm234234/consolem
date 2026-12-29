@@ -138,9 +138,10 @@ test("F250: вкладка «Устройства» домена — перек�
   const find = page.getByPlaceholder(/Название, адрес/);
   await find.fill("Дверь серверной");
   await expect(table.getByRole("row", { name: /Дверь серверной/ })).toContainText("Коридор 1 +1");
-  await expect(
-    table.getByRole("row", { name: /Дверь серверной/ }).locator("td[data-tip*='Коридор 2']"),
-  ).toHaveAttribute("data-tip", "Коридор 1, Коридор 2");
+  await expect(table.getByRole("row", { name: /Дверь серверной/ }).locator("td[title*='Коридор 2']")).toHaveAttribute(
+    "title",
+    "Коридор 1, Коридор 2",
+  );
   await find.fill("");
   // Воронка в поле поиска: «Камеры — нет» оставляет объекты без камер
   await page.getByRole("button", { name: /Фильтр/ }).click();

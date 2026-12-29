@@ -138,7 +138,7 @@ test("разные значения: у каждого домена свой р�
   await expect(chosen("Домен 3")).toHaveText("Отсутствует");
   await expect(chosen("Домен 3")).toBeFocused();
   await expect(same).toBeDisabled();
-  await expect(same).toHaveAttribute("data-tip", "Значения у доменов уже одинаковые");
+  await expect(same).toHaveAttribute("title", "Другое значение осталось только у доменов, где его нельзя изменить");
   expect(await topOf(page, "Время на реакцию"), "соседняя карточка стоит на месте").toBe(top);
   await page.keyboard.press("ArrowLeft");
   await expect(chosen("Домен 3")).toHaveText("Максимальная");

@@ -104,7 +104,7 @@ export function Dialog(props: Props) {
                   <Base.Close
                     className="btn-icon"
                     aria-label={t("common.close")}
-                    data-tip={t("common.close")}
+                    title={t("common.close")}
                     render={<button type="button" />}
                   >
                     <Icon name="x" size={16} />

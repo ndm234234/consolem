@@ -56,6 +56,8 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
   const split = differs || (rows && about !== undefined && online.length > 1 && online.some(isEdited));
   if (split !== rows) setRows(split);
   const equal = !open.some((d) => !same(read(d), read(open[0] ?? d)));
+  // Другое значение осталось там, где его не изменить: домен без связи, закрытое поле, выключенная опция
+  const isApart = equal && domains.some((d) => !same(read(d), read(open[0] ?? d)));
   const byDomain = split || (open.length > 0 && open.length < online.length);
   // Политика одна на систему: домен без связи ей не мешает
   const closed = setting.policy
@@ -143,7 +145,7 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
             type="button"
             className="lk lk-act op-rst"
             disabled={equal}
-            data-tip={equal ? t("opt.alignSame") : undefined}
+            title={equal ? t(isApart ? "opt.alignShut" : "opt.alignSame") : undefined}
             onClick={() => {
               set(open)(open[0] && read(open[0]));
             }}

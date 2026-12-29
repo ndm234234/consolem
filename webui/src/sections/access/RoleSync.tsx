@@ -284,7 +284,7 @@ function Sections({ plan, role, added, dropped, onDrop, refresh, onRefresh, remo
                 </td>
                 <td>{e.login}</td>
                 <td>{e.name}</td>
-                <td className="sub ldap-dn" data-tip={e.dn}>
+                <td className="sub ldap-dn">
                   <span>{e.dn}</span>
                 </td>
               </tr>

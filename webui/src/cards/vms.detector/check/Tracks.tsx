@@ -19,6 +19,7 @@ interface Props {
   settings: Settings;
   edits: number;
 }
+const ENDS = { prev: "cmp.noPrev", next: "cmp.noNext" } as const;
 /** Две дорожки на одной шкале, под ними — кадр выбранной сработки и вопрос о ней. */
 export function Tracks({ pair, check, review, settings, edits }: Props) {
   const t = useT();
@@ -73,6 +74,7 @@ export function Tracks({ pair, check, review, settings, edits }: Props) {
             all={later ? Infinity : 1}
             link={review.link}
             shapes={shapes}
+            {...(changes.length > 0 && { ends: ENDS })}
             onStep={step}
           />
           <p className="sub">{words(current.hit).join(" · ")}</p>

@@ -66,11 +66,11 @@ export function ObjectRow({ role, row, locked, picked, along, onPick, onLevel, o
         <small className="acc-cmt">{name}</small>
         {!locked && (
           <div className="obj-act">
-            <button type="button" className="lk lk-act" data-tip={t("access.obj.likeHint")} onClick={onLike}>
+            <button type="button" className="lk lk-act" title={t("access.obj.likeHint")} onClick={onLike}>
               {t("access.obj.like")}
             </button>
             {own && (
-              <button type="button" className="lk lk-act" data-tip={t("access.dropExceptionHint")} onClick={onDrop}>
+              <button type="button" className="lk lk-act" title={t("access.dropExceptionHint")} onClick={onDrop}>
                 {t("access.drop")}
               </button>
             )}

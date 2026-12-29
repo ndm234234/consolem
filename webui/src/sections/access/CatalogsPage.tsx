@@ -100,7 +100,7 @@ function SyncAll() {
       small
       busy={sync.busy}
       disabled={!!sync.stopOff}
-      data-tip={sync.stopOff}
+      title={sync.stopOff}
       onClick={() => void sync.stop(running)}
     >
       {t("ldap.stopAll")}
@@ -110,7 +110,7 @@ function SyncAll() {
       small
       busy={sync.busy}
       disabled={running.length > 0 || !!sync.off}
-      data-tip={sync.off}
+      title={sync.off ?? (running.length > 0 ? t("access.syncBusy") : undefined)}
       onClick={() => void sync.start(server.catalogs.map((c) => c.id))}
     >
       {t("ldap.syncAll")}

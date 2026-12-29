@@ -56,7 +56,7 @@ export function UserTwoFactor({ user }: { user: User }) {
                 id={id}
                 value={user.twoFactorRule ?? ""}
                 disabled={!can("applyAccess") || me || adminOnly}
-                data-tip={me ? t("tfaRule.user.self") : adminOnly ? t("twoFactor.adminOnly") : undefined}
+                title={me ? t("tfaRule.user.self") : adminOnly ? t("twoFactor.adminOnly") : undefined}
                 onChange={(e) => set((e.target.value || undefined) as TwoFactorRule | undefined)}
               >
                 <option value="">{t(byRoles ? "tfaRule.user.rolesYes" : "tfaRule.user.rolesNo")}</option>
@@ -73,7 +73,7 @@ export function UserTwoFactor({ user }: { user: User }) {
           <div className="tfr-state" role="group" aria-label={t("twoFactor.label")}>
             <TwoFactorMark user={user} />
             {menu.map((x) => (
-              <Button key={x.id} small disabled={x.disabled} data-tip={x.title} onClick={x.onPick}>
+              <Button key={x.id} small disabled={x.disabled} title={x.title} onClick={x.onPick}>
                 {x.label}
               </Button>
             ))}

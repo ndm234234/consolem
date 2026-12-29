@@ -61,7 +61,7 @@ export function ObjectGroup({ group, depth = 0, ...rest }: GroupProps & { group:
           {icon && <Ici name={icon} />} <span className="eff-node-n">{name}</span>{" "}
           <span className="acc-tabcnt">{found.length}</span>
           {server?.offline && (
-            <span className="obj-off" tabIndex={0} data-tip={t("access.obj.offlineHint")}>
+            <span className="obj-off" tabIndex={0} title={t("access.obj.offlineHint")}>
               {t("access.obj.offline")}
             </span>
           )}

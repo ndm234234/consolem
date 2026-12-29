@@ -214,9 +214,9 @@ function MapsAndSources({ unit }: { unit: Unit }) {
                     {dash(r.detector)}
                   </span>
                 </td>
-                <td>
+                <td title={tip}>
                   <span className={`st-dot ${ST_DOT[r.state]}`} />
-                  <span data-tip={tip}>{t(`trk.st.${r.state}`)}</span>
+                  <span>{t(`trk.st.${r.state}`)}</span>
                 </td>
               </tr>
             );

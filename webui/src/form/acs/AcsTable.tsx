@@ -155,7 +155,7 @@ export function AcsTable({ rows, owner, lead, actions, failed = false }: Props) 
               <Button
                 small
                 disabled={!can("patchUnit")}
-                {...(!can("patchUnit") && { "data-tip": t("acs.tbl.noRight") })}
+                {...(!can("patchUnit") && { title: t("acs.tbl.noRight") })}
                 onClick={() => setDialog("link")}
               >
                 {t("acs.tbl.link")}
@@ -176,7 +176,7 @@ export function AcsTable({ rows, owner, lead, actions, failed = false }: Props) 
                     className="ts-chk"
                     checked={full}
                     disabled={!pageIds.length}
-                    data-tip={t("tree.allOnPage")}
+                    title={t("tree.allOnPage")}
                     aria-label={t("tree.markPage")}
                     onChange={() => mark(pageIds, !full)}
                   />
@@ -214,7 +214,7 @@ export function AcsTable({ rows, owner, lead, actions, failed = false }: Props) 
                     />
                   </td>
                   {visible.map((c) => (
-                    <td key={c} data-tip={tip(row, c, names, (n) => t("acs.tbl.cameraMore", { n }))}>
+                    <td key={c} title={c === "cameras" ? allCameras(row, names) : undefined}>
                       <Marked text={cell(row, c, names, (n) => t("acs.tbl.cameraMore", { n }))} q={q} />
                     </td>
                   ))}
@@ -247,11 +247,9 @@ function cell(row: AcsRow, column: Column, names: ReadonlyMap<string, string>, m
   return `${names.get(main) ?? "…"}${rest > 0 ? ` ${more(rest)}` : ""}`;
 }
 
-/** Подсказка ячейки: полный текст; у камер — все названия. */
-function tip(row: AcsRow, column: Column, names: ReadonlyMap<string, string>, more: (n: number) => string): string {
-  return column === "cameras" && row.cameras.length > 1
-    ? row.cameras.map((uid) => names.get(uid) ?? "…").join(", ")
-    : cell(row, column, names, more);
+/** Все камеры — в подсказку, когда в ячейке видна только первая. */
+function allCameras({ cameras }: AcsRow, names: ReadonlyMap<string, string>): string | undefined {
+  return cameras.length > 1 ? cameras.map((uid) => names.get(uid) ?? "…").join(", ") : undefined;
 }
 
 function order(a: AcsRow, b: AcsRow, by: Column): number {

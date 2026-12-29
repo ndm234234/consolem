@@ -98,15 +98,22 @@ export function SyncButton({ catalogId, groupId, status }: { catalogId: string; 
   const t = useT();
   const sync = useSync(catalogId, groupId);
   if (!sync.can) return null;
-  if (status === "run" && sync.canStop)
+  const running = status === "run";
+  if (running && sync.canStop)
     return (
-      <Button small busy={sync.busy} disabled={!!sync.stopOff} data-tip={sync.stopOff} onClick={sync.stop}>
+      <Button small busy={sync.busy} disabled={!!sync.stopOff} title={sync.stopOff} onClick={sync.stop}>
         {t("ldap.stop")}
       </Button>
     );
   return (
-    <Button small busy={sync.busy} disabled={status === "run" || !!sync.off} data-tip={sync.off} onClick={sync.run}>
-      {t(groupId && status === "run" ? "access.syncBusy" : "access.syncNow")}
+    <Button
+      small
+      busy={sync.busy}
+      disabled={running || !!sync.off}
+      title={sync.off ?? (running && !groupId ? t("access.syncBusy") : undefined)}
+      onClick={sync.run}
+    >
+      {t(groupId && running ? "access.syncBusy" : "access.syncNow")}
     </Button>
   );
 }

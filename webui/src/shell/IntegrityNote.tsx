@@ -90,7 +90,7 @@ export function IntegrityNote({ broken, hide }: NonNullable<ReturnType<typeof us
         type="button"
         className="int-note-x"
         aria-label={t("integrity.note.hide")}
-        data-tip={t("integrity.note.hide")}
+        title={t("integrity.note.hide")}
         onClick={hide}
       >
         <Icon name="x" size={14} />

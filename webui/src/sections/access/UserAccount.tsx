@@ -208,7 +208,7 @@ function LdapLink({ user }: { user: User }) {
           </Button>
         )}
         {items.map((x) => (
-          <Button key={x.id} small disabled={x.disabled} data-tip={x.title} onClick={x.onPick}>
+          <Button key={x.id} small disabled={x.disabled} title={x.title} onClick={x.onPick}>
             {x.label}
           </Button>
         ))}

@@ -48,7 +48,7 @@ function Applied({ job, revertible, busy, canRetry }: Props) {
   if (unread)
     return (
       <Sum text={[t("queue.sum.unread")]}>
-        <Button small busy={busy} data-tip={busy ? t("queue.back.busy") : undefined} onClick={() => void giveBack(job)}>
+        <Button small busy={busy} title={busy ? t("queue.back.busy") : undefined} onClick={() => void giveBack(job)}>
           {t("queue.back.check")}
         </Button>
       </Sum>
@@ -76,7 +76,7 @@ function Applied({ job, revertible, busy, canRetry }: Props) {
   return (
     <Sum text={said}>
       {canBack && (
-        <Button small busy={busy} data-tip={busy ? t("queue.back.busy") : undefined} onClick={() => void giveBack(job)}>
+        <Button small busy={busy} title={busy ? t("queue.back.busy") : undefined} onClick={() => void giveBack(job)}>
           {t("queue.return", { n })}
         </Button>
       )}
@@ -125,7 +125,7 @@ function Ended({ job, busy }: Pick<Props, "job" | "busy">) {
         <Button
           small
           busy={busy}
-          data-tip={busy ? t("queue.back.busy") : undefined}
+          title={busy ? t("queue.back.busy") : undefined}
           onClick={() => void giveBack(from, job)}
         >
           {unread ? t("queue.back.check") : t("queue.back.goOn", { n })}

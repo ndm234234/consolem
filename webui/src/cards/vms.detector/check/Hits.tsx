@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ArchivePassFrameLink, ArchivePassHit } from "../../../core/api/gen/contract.schemas";
+import type { MessageKey } from "../../../core/i18n/languages";
 import { useT } from "../../../core/i18n/I18n";
 import type { Shape } from "../../../form/detectors/useFrame";
 import { useTime } from "../../../form/frame/time";
@@ -164,7 +165,7 @@ function Marks({
           aria-pressed={own === id}
           aria-busy={review.saving === hit.id}
           onClick={() => !review.saving && onMark(id)}
-          {...(!keys && id === "skip" && { "aria-label": t("check.skip"), "data-tip": t("check.skip") })}
+          {...(!keys && id === "skip" && { "aria-label": t("check.skip"), title: t("check.skip") })}
         >
           <Icon name={icon} />
           {(keys || id !== "skip") && t(`check.${id}`)}
@@ -193,7 +194,7 @@ function Tile({ hit, review, shapes, onMark, onOpen }: TileProps) {
         type="button"
         className="ck-open"
         aria-label={`${t("check.openHit")}: ${time.full(Date.parse(hit.at))}`}
-        data-tip={t("check.openHit")}
+        title={t("check.openHit")}
         onClick={onOpen}
       >
         <HitFrame hit={hit} link={review.frames?.get(hit.id)} shapes={shapes} />
@@ -215,10 +216,13 @@ interface StageProps {
   all: number;
   link: ArchivePassFrameLink | undefined;
   shapes: readonly Shape[];
+  /** Почему дальше не пойти */
+  ends?: Record<"prev" | "next", MessageKey>;
   onStep: (by: number) => void;
 }
+const ENDS = { prev: "check.noPrev", next: "check.noNext" } as const;
 /** Открытая сработка крупно. */
-export function Stage({ title, hit, n, all, link, shapes, onStep }: StageProps) {
+export function Stage({ title, hit, n, all, link, shapes, ends = ENDS, onStep }: StageProps) {
   const t = useT();
   const time = useTime();
   const nav = (side: "prev" | "next", off: boolean, by: number) => (
@@ -226,7 +230,7 @@ export function Stage({ title, hit, n, all, link, shapes, onStep }: StageProps) 
       type="button"
       className={`ck-nav ${side}`}
       aria-label={t(`check.${side}`)}
-      data-tip={t(`check.${side}`)}
+      title={t(off ? ends[side] : `check.${side}`)}
       disabled={off}
       onClick={() => onStep(by)}
     >

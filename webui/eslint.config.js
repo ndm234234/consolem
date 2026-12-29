@@ -42,6 +42,10 @@ const banned = [
     selector: "MemberExpression[property.name='randomUUID']",
     message: "По HTTP в браузере нет crypto.randomUUID: бери uuid() из core/uuid.ts.",
   },
+  {
+    selector: ":matches(JSXAttribute[name.name='data-tip'], Property[key.value='data-tip'])",
+    message: "Подсказку показывает ui/Tips.tsx, и читает он только title: с data-tip её не будет.",
+  },
 ];
 
 export default tseslint.config(

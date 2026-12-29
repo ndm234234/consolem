@@ -92,7 +92,7 @@ export function WatermarkWindow({ onClose }: { onClose: () => void }) {
       foot={
         <>
           <Button onClick={onClose}>{t("common.cancel")}</Button>
-          <Button primary disabled={!!off} onClick={choose} {...(off && { "data-tip": off })}>
+          <Button primary disabled={!!off} onClick={choose} {...(off && { title: off })}>
             {t("wm.pick")}
           </Button>
         </>

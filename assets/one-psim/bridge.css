@@ -261,7 +261,8 @@ html[data-theme] {
   .cr .cr-link { color: var(--x-link); font-weight: 500; }
   .cr .cr-link:hover { color: var(--x-link-hover); text-decoration: underline; text-underline-offset: 2px; }
   .lk { color: var(--x-link); text-decoration: underline; text-decoration-color: var(--x-link-ul); text-underline-offset: 2px; text-decoration-thickness: 1px; }
-  .lk:hover { color: var(--x-link-hover); text-decoration-color: currentColor; }
+  /* Недоступная ссылка-кнопка под мышью остаётся бледной: подсказка называет причину */
+  .lk:where(:not(:disabled)):hover { color: var(--x-link-hover); text-decoration-color: currentColor; }
 
   /* ---- Бейджи статусов — тройки MessageBar ------------------------------------------------------ */
   .bd { background: var(--one-success-bg); color: var(--one-success-text); }
@@ -397,7 +398,7 @@ html[data-theme] {
   td .lk.lk-act { white-space: normal; }
   /* Заголовок экрана не переносится по словам: при нехватке места переносится ряд действий. */
   .hd-act > h1 { flex: 0 1 auto !important; white-space: nowrap; min-width: 0; }
-  :is(.lk.lk-act, .lk-add, .filt-more):hover { color: var(--x-link-hover); text-decoration: underline; text-decoration-color: currentColor; text-underline-offset: 2px; }
+  :is(.lk.lk-act, .lk-add, .filt-more):where(:not(:disabled)):hover { color: var(--x-link-hover); text-decoration: underline; text-decoration-color: currentColor; text-underline-offset: 2px; }
 
   /* Иконка в покое — один тон (D-051), и у лупы в поле поиска тоже. */
   .ici-search { color: var(--one-fg-muted); }
@@ -556,7 +557,7 @@ html[data-theme] {
 
   /* Подсказка .tip (D-054): popup + border, радиус control, shadow-one, роль caption, поля 4/8, до 260,
      слой 60 — выше диалога. Поведение — в макете рядом с lu(). */
-  .tip { position: fixed; z-index: 1100; max-width: 260px; padding: 4px 8px; border: 1px solid var(--one-border); border-radius: var(--one-radius-control); background: var(--one-popup); color: var(--one-fg); font: var(--one-type-caption); letter-spacing: var(--one-type-caption-tracking); box-shadow: var(--one-shadow); pointer-events: none; opacity: 0; transition: opacity 150ms cubic-bezier(.2, 0, 0, 1); white-space: pre-line; }
+  .tip { position: fixed; z-index: 1100; max-width: 260px; padding: 4px 8px; border: 1px solid var(--one-border); border-radius: var(--one-radius-control); background: var(--one-popup); color: var(--one-fg); font: var(--one-type-caption); letter-spacing: var(--one-type-caption-tracking); box-shadow: var(--one-shadow); pointer-events: none; opacity: 0; transition: opacity 150ms cubic-bezier(.2, 0, 0, 1); white-space: pre-line; overflow-wrap: anywhere; }
   .tip[data-open] { opacity: 1; }
   @media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
 

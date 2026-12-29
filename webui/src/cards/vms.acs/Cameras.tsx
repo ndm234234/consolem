@@ -62,7 +62,7 @@ export function Cameras({ unit }: { unit: Unit }) {
                 <Button
                   small
                   disabled={locked}
-                  {...(why && { "data-tip": why })}
+                  {...(why && { title: why })}
                   onClick={() => put([uid, ...list.filter((x) => x !== uid)])}
                 >
                   {t("acs.cam.makeMain")}
@@ -73,7 +73,7 @@ export function Cameras({ unit }: { unit: Unit }) {
                 className="btn-icon"
                 disabled={locked}
                 aria-label={t("acs.cam.remove", { name: names.get(uid) ?? uid })}
-                data-tip={why || t("acs.cam.remove", { name: names.get(uid) ?? uid })}
+                title={why || t("acs.cam.remove", { name: names.get(uid) ?? uid })}
                 onClick={() => put(list.filter((x) => x !== uid))}
               >
                 <Icon name="x" />
@@ -87,7 +87,7 @@ export function Cameras({ unit }: { unit: Unit }) {
           small
           disabled={locked || list.length >= max}
           {...((locked || list.length >= max) && {
-            "data-tip": reason(t("acs.cam.full", { max })),
+            title: reason(t("acs.cam.full", { max })),
           })}
           onClick={() => setAdding(true)}
         >
