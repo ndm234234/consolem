@@ -26,7 +26,7 @@ export function CategoryPick({ options, value, onChange }: Props) {
               key={o.id}
               type="button"
               className="pf-chip on"
-              data-tip={drop}
+              title={drop}
               aria-label={drop}
               onClick={() => onChange(value.filter((id) => id !== o.id))}
             >

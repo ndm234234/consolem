@@ -57,7 +57,7 @@ export function Marks({ unit, player, timeline }: { unit: Unit; player: Player; 
                   {m.note} <span className="sub">{m.by}</span>
                 </button>{" "}
                 {m.confidential && (
-                  <span className="mk-lock" role="img" aria-label={t("marks.secret")} data-tip={t("marks.secret")}>
+                  <span className="mk-lock" role="img" aria-label={t("marks.secret")} title={t("marks.secret")}>
                     <Icon name="lock" size={14} />
                   </span>
                 )}{" "}

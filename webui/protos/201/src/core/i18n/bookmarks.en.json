@@ -21,6 +21,7 @@
   "marks.maxHours": "Maximum length",
   "marks.maxHours.help": "A longer bookmark cannot be added. Bookmarks that already exist do not change.",
   "marks.name": "Name of category “{x}”",
+  "marks.needName": "Enter the name of the new category first",
   "marks.new": "Name of the new category",
   "marks.noun": "{n, plural, one {category} other {categories}}",
   "marks.pick": "Select a category…",

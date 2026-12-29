@@ -109,11 +109,15 @@ export function NewMark({ unit, player }: { unit: Unit; player: Player }) {
             </select>
           </span>
         )}
-        <span data-tip={!problem && isEmpty ? t("view.mark.needNote") : undefined}>
-          <Button small disabled={!isReady} busy={busy} onClick={() => void add()}>
-            {t("view.mark.add")}
-          </Button>
-        </span>
+        <Button
+          small
+          disabled={!isReady}
+          busy={busy}
+          title={!problem && isEmpty ? t("view.mark.needNote") : undefined}
+          onClick={() => void add()}
+        >
+          {t("view.mark.add")}
+        </Button>
       </div>
       {problem && (
         <p className="mk-bad" role="alert">
@@ -127,7 +131,7 @@ export function NewMark({ unit, player }: { unit: Unit; player: Player }) {
         </div>
       )}
       {feature("bookmarkConfidential") && allows("CONFIDENTIAL_BOOKMARKS") && (
-        <label className="mk-secret" data-tip={t("marks.secret.help")}>
+        <label className="mk-secret" title={t("marks.secret.help")}>
           <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} />
           {t("marks.secret")}
         </label>

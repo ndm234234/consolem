@@ -136,7 +136,7 @@ function NewCategory({ max, isTaken, onAdd }: NewProps) {
           if (e.key === "Enter") submit();
         }}
       />
-      <Button disabled={!isReady} onClick={submit}>
+      <Button disabled={!isReady} title={text.trim() === "" ? t("marks.needName") : undefined} onClick={submit}>
         <Icon name="plus" size={14} />
         {t("marks.add")}
       </Button>
@@ -204,7 +204,7 @@ function CategoryRow({ domain, category, problem, max, readOnly, onName, onRemov
       )}
       {saved === undefined ? <span className="tag">{t("marks.mark.new")}</span> : saved !== name && <ChangedMark />}
       {!readOnly && (
-        <Button small className="btn-icon" data-tip={remove} aria-label={remove} onClick={onRemove}>
+        <Button small className="btn-icon" title={remove} aria-label={remove} onClick={onRemove}>
           <Icon name="trash" size={14} />
         </Button>
       )}

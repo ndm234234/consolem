@@ -46,6 +46,8 @@ const wrong = (page: Page) => page.locator(".bm-card").getByRole("alert");
 const chip = (page: Page, name: string) => page.getByRole("group", { name: "Категории" }).getByRole("button", { name });
 const add = (page: Page) => main(page).getByRole("button", { name: "Добавить", exact: true });
 const row = (page: Page, text: string) => main(page).getByRole("listitem").filter({ hasText: text });
+/** Подсказка под курсором. */
+const tip = (page: Page) => page.locator("#kit-tip[data-open]");
 /** Форма новой закладки у камеры. */
 async function openForm(page: Page) {
   await main(page).getByRole("button", { name: "Закладка", exact: true }).click();
@@ -99,6 +101,8 @@ test("негодное название: повтор и пустое поле �
   await openApp("#opt=marks");
   const button = main(page).getByRole("button", { name: "Добавить категорию" });
   await expect(button).toBeDisabled();
+  await button.hover({ force: true });
+  await expect(tip(page)).toHaveText("Сначала ввести название новой категории");
   await newName(page).fill(" кража ");
   await expect(wrong(page)).toHaveText("Категория с таким названием уже есть");
   await expect(button).toBeDisabled();
@@ -161,6 +165,10 @@ test("закладка без комментария: хватит катего�
   const had = new Set((await marksOf(stand.url)).map((m) => m.id));
   await openForm(page);
   await expect(add(page)).toBeDisabled();
+  await add(page).hover({ force: true });
+  await expect(tip(page)).toHaveText("Ввести комментарий или выбрать категорию");
+  await page.getByText("Конфиденциальная закладка", { exact: true }).hover();
+  await expect(tip(page)).toContainText("Такую закладку видят только люди, у роли которых есть функция");
   await chip(page, "Для полиции").click();
   await chip(page, "Проход без пропуска").click();
   await page.getByRole("checkbox", { name: "Конфиденциальная закладка" }).check();
