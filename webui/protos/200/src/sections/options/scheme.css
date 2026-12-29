@@ -1,71 +1,132 @@
-/* Уровни тревоги рядом: схемы — во всю ширину карточки, домены — под ними */
+/* Уровни тревоги рядом: схемы — во всю ширину карточки. Значение у доменов одно — выбирают самой схемой (.rl-opt);
+   разные — схемы поясняют кнопки доменов под ними, столбец под столбцом */
 .op-row:has(.al-set) {
   position: relative;
   grid-template-columns: minmax(0, 1fr);
 }
-/* Место под «Показать анимацию» в конце строки подписи */
+/* Место под кнопку анимации в конце строки подписи */
 .op-row:has(.al-set) > .op-l {
-  padding-inline-end: 176px;
-}
-.op-row:has(.al-set) .op-dom-off > .sub {
-  margin: 0;
+  padding-inline-end: 40px;
 }
 .al-set {
   flex-basis: 100%;
-  margin-block: 4px 8px;
+  min-width: 0;
+  margin-block: 4px;
 }
 .al-play {
   position: absolute;
-  inset-block-start: 2px;
+  inset-block-start: -6px;
   inset-inline-end: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
 }
 .al-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+}
+.al-list .al {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.al-list .rl-opt {
+  padding: 8px;
+}
+.al-list .rl-opt:has(input:disabled) {
+  cursor: default;
+}
+.al-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.al-text input {
+  flex: none;
+  margin: 1px 0 0;
 }
 .al-name {
-  margin-block: 8px 2px;
+  display: block;
   font-size: 12px;
   line-height: 16px;
   font-weight: 600;
+  color: var(--one-fg);
+}
+.al-text small {
+  display: block;
+  margin-block-start: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--mu);
+}
+.al-list .on small {
+  color: var(--one-fg);
+}
+
+/* Домены под схемами: имя слева, кнопки — ровно под схемами. Место под «изменено» есть всегда */
+.al-legend {
+  padding-inline-start: 118px;
+}
+.op-row:has(.al-legend) .op-dom {
+  grid-template: 1fr 1fr / 110px minmax(0, 1fr);
+  gap: 0 8px;
+  min-height: 36px;
+}
+.op-row:has(.al-legend) .op-dc {
+  display: contents;
+}
+.op-row:has(.al-legend) :is(.op-dn, .op-dom-off > .sub) {
+  grid-row: 1 / -1;
+  margin: 0;
+}
+.op-row:has(.al-legend) .op-dom:has(.blk-chg) .op-dn {
+  grid-row: 1;
+}
+.op-row:has(.al-legend) .blk-chg {
+  grid-area: 2 / 1;
+  justify-self: start;
+  margin: 0;
+}
+.op-row:has(.al-legend) .rl-seg {
+  grid-area: 1 / 2 / -1 / 3;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 @container (max-width: 560px) {
-  .op-row:has(.al-set) > .op-l {
-    padding-inline-end: 0;
-  }
-  .al-play {
-    position: static;
-    margin-block-end: 8px;
-  }
   .al-list {
     grid-template-columns: minmax(0, 1fr);
   }
-  .al {
-    display: grid;
-    grid-template-columns: 208px minmax(0, 1fr);
-    align-items: start;
-    gap: 16px;
+  .al-list .al {
+    flex-direction: row;
   }
-  .al-name {
-    margin-block-start: 0;
+  .al-list .als {
+    flex: 0 0 208px;
+  }
+  .al-legend {
+    padding-inline-start: 0;
   }
 }
 @container (max-width: 440px) {
-  .al {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+  .al-list .al {
+    flex-direction: column;
   }
-  .op-row:has(.al-set) .op-dom {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
+  .al-list .als {
+    flex: none;
+  }
+  .op-row:has(.al-legend) .op-dom {
+    grid-template: 20px auto / auto minmax(0, 1fr);
+    gap: 4px 8px;
+  }
+  .op-row:has(.al-legend) :is(.op-dn, .op-dom:has(.blk-chg) .op-dn) {
+    grid-area: 1 / 1;
+  }
+  .op-row:has(.al-legend) .blk-chg {
+    grid-area: 1 / 2;
+  }
+  .op-row:has(.al-legend) :is(.rl-seg, .op-dom-off > .sub) {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .op-row:has(.al-legend) .rl-seg button {
+    padding: 0 4px;
   }
 }
 
@@ -97,6 +158,7 @@
 
 /* Схема: то, что видно на каждом уровне */
 .als {
+  display: block;
   border: 1px solid var(--one-border);
   border-radius: var(--one-radius-container);
   overflow: hidden;
@@ -125,8 +187,9 @@
 .als-tab {
   width: 40px;
 }
+/* Не синяя: синим на карточке отмечен только выбор */
 .als-tab-on {
-  background: var(--one-accent-soft);
+  background: var(--one-selected-neutral);
   color: var(--one-fg);
 }
 .als-btn {
@@ -219,7 +282,7 @@
   fill: var(--al-red);
 }
 
-/* То, чем уровни отличаются. Без движения стоит кадр, где тревога видна сильнее всего */
+/* То, чем уровни отличаются. Анимация остановлена — стоит кадр, где тревога видна сильнее всего */
 .al-none :is(.als-edge, .als-dot, .als-wave) {
   display: none;
 }
@@ -277,7 +340,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :is(.al-run .al, .al:has(.als:hover)):is(.al-medium, .al-max) {
+  .al-run :is(.al-medium, .al-max) {
     .als-edge {
       animation: al-edge 3.2s cubic-bezier(0.37, 0, 0.63, 1) -0.45s infinite;
     }
@@ -298,7 +361,7 @@
       animation: al-beacon 3.2s cubic-bezier(0.37, 0, 0.63, 1) -0.45s infinite;
     }
   }
-  :is(.al-run .al, .al:has(.als:hover)).al-max {
+  .al-run .al-max {
     .als-more::after {
       animation: al-beacon 3.2s cubic-bezier(0.37, 0, 0.63, 1) -0.45s infinite;
     }

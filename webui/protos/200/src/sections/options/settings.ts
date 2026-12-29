@@ -13,7 +13,7 @@ export type Control =
   | { type: "point" }
   /** Виды событий */
   | { type: "events" }
-  /** about — что означает каждое значение: выбор тогда — ряд кнопок, а над доменами стоят схемы уровней (AlarmLevels) */
+  /** about — что означает каждое значение: выбирают тогда схемой уровня (AlarmLevels), а у доменов с разными значениями — рядом кнопок */
   | {
       type: "select";
       options: readonly (readonly [value: string, label: MessageKey])[];

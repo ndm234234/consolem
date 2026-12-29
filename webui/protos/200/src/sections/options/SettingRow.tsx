@@ -151,14 +151,21 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
   else
     control = (
       <>
-        <Control
-          setting={settingAt(setting, all)}
-          value={value}
-          readOnly={closed || shut}
-          tip={tip}
-          browse={browse(all, value)}
-          onChange={set(all)}
-        />
+        {levels.length > 0 ? (
+          <AlarmLevels
+            levels={levels}
+            choice={{ label: t(setting.label), value, disabled: closed || shut, onChange: set(all) }}
+          />
+        ) : (
+          <Control
+            setting={settingAt(setting, all)}
+            value={value}
+            readOnly={closed || shut}
+            tip={tip}
+            browse={browse(all, value)}
+            onChange={set(all)}
+          />
+        )}
         {changed && !closed && !shut && !about && (
           <button
             type="button"
@@ -181,7 +188,7 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
       differs={differs}
       flash={flash}
     >
-      {levels.length > 0 && <AlarmLevels levels={levels} />}
+      {byDomain && levels.length > 0 && <AlarmLevels levels={levels} />}
       {control}
       {Extra && <Extra />}
       {notes.map((n) => (
