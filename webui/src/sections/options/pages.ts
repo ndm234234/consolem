@@ -11,6 +11,7 @@ export type PageId =
   | "audio"
   | "keep"
   | "alarm"
+  | "marks"
   | "ptz"
   | "sec"
   | "ntp"
@@ -45,6 +46,13 @@ const PAGES: readonly Page[] = [
   { id: "audio", group: "place", icon: "mic", words: "opt.words.audio" },
   { id: "keep", group: "domain", icon: "database", needs: ["vms.domain.storage/1"] },
   { id: "alarm", group: "domain", icon: "siren", needs: ["vms.camera/1", "vms.domain.alarms/1"] },
+  {
+    id: "marks",
+    group: "domain",
+    icon: "bookmark",
+    words: "opt.words.marks",
+    needs: ["vms.timeline/1", "vms.domain.bookmarks/1"],
+  },
   { id: "ptz", group: "domain", icon: "move", needs: ["vms.ptz/1", "vms.domain.ptz/1"] },
   {
     id: "sec",

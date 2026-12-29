@@ -2,6 +2,8 @@ import type { PlanRow } from "../../core/draft/draft";
 import { samePath, withValue } from "../../core/draft/draft";
 import type { PlanLine, ProfileCard } from "../../core/kinds/card";
 import { asFields } from "../../form/schema";
+import { categoryLine } from "./bookmarks/planLines";
+import { isCategory } from "./bookmarks/model";
 import { isSecret } from "./maps/model";
 import { mapLines } from "./maps/planLines";
 import { pageLabel } from "./pages";
@@ -48,7 +50,9 @@ export const optionPlanLines: NonNullable<ProfileCard["planLines"]> = (unit, row
           ? templateLine(row, say, schema)
           : name === "mapProviders" || isSecret(name)
             ? mapLines(unit, row, say, schema)
-            : settingLines(unit, row, say);
+            : isCategory(row.path)
+              ? [categoryLine(row, t)]
+              : settingLines(unit, row, say);
       return lines.length ? [[row.path.slice(1).join("/"), lines]] : [];
     }),
   );

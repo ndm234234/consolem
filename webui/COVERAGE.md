@@ -27,7 +27,8 @@
 | Камера, «Периферия»                                                                          | `cards/vms.camera/IoTab.tsx`                                            | `e2e/react/camera-video.spec.ts`                    |
 | Камера, «Доступ»                                                                             | `cards/vms.camera/access/`                                              | `e2e/react/camera-video.spec.ts`                    |
 | Камера, «Просмотр»: живое, архив, шкала, календарь, клавиши, размер                          | `core/video/`, `cards/vms.camera/view/`                                 | `e2e/react/camera-view.spec.ts`                     |
-| Камера, «Просмотр»: события, отметки, удержания, реле, разговор                              | `cards/vms.camera/view/`                                                | `e2e/react/camera-view.spec.ts` (кроме разговора)   |
+| Камера, «Просмотр»: события, закладки, удержания, реле, разговор                             | `cards/vms.camera/view/`                                                | `e2e/react/camera-view.spec.ts` (кроме разговора)   |
+| Камера, «Просмотр»: категории закладки, предел длины, конфиденциальная закладка              | `cards/vms.camera/view/NewMark.tsx`, `CategoryPick.tsx`                 | `e2e/react/bookmarks.spec.ts`                       |
 | Камера, «Просмотр»: «Экспорт…», «Кадр», «Область»                                            | `cards/vms.camera/view/useExport.tsx`                                   | `e2e/react/camera-links.spec.ts`                    |
 | Камера, «Просмотр»: поворот камеры на кадре                                                  | `cards/vms.camera/ptz/PtzOverlay.tsx`                                   | `e2e/react/{camera-ptz,camera-links}.spec.ts`       |
 | Камера, «Архив»: хранилища, режимы, встроенное хранилище, правила, обход, скан               | `cards/vms.camera/rec/`                                                 | `e2e/react/camera-rec.spec.ts`                      |
@@ -135,6 +136,7 @@
 | Журнал: переход к самому пользователю                                                        | `sections/journal/EventPanel.tsx`                                       | `e2e/react/journal.spec.ts`                         |
 | Опции: политика входа, опции доменов, разные значения, «Отменить», `#opt=…`                  | `sections/options/`                                                     | `e2e/react/options.spec.ts`                         |
 | Опции: вовлечённость оператора в тревогу — схемы уровней, строка на домен                    | `sections/options/AlarmLevels.tsx`, `SettingRow.tsx`                    | `e2e/react/alarm-engagement.spec.ts`                |
+| Опции: закладки домена — наибольшая длина и категории                                        | `sections/options/bookmarks/`                                           | `e2e/react/bookmarks.spec.ts`                       |
 | Опции: поставщики карт домена                                                                | `sections/options/maps/`                                                | `e2e/react/maps.spec.ts`                            |
 | Опции: подключение домена к облаку (AxxonNet), письма через облако                           | `sections/options/cloud/`, `form/cloud/`                                | `e2e/react/cloud.spec.ts`                           |
 | Опции: шаблон PDF экспорта                                                                   | `sections/options/template/`                                            | `e2e/react/options.spec.ts`                         |
@@ -298,6 +300,7 @@
 | ЦП-46, ЦП-47, ЦП-48, ЦП-49                      | `rule-timing`         |
 | ЦП-50, ЦП-51, ЦП-52, ЦП-53, ЦП-54, ЦП-55, ЦП-56 | `rule-action-fields`  |
 | ЦП-57, ЦП-58                                    | `alarm-engagement`    |
+| ЦП-59                                           | `bookmarks`           |
 | ЦП-22                                           | `rename-enable`       |
 | ЦП-23                                           | `create-delete`       |
 | ЦП-24                                           | `fields`              |

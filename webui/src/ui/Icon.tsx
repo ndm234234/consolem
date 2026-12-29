@@ -94,6 +94,7 @@ const SHAPES = {
       <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
     </>
   ),
+  bookmark: <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />,
   "book-open": (
     <>
       <path d="M12 7v14" />

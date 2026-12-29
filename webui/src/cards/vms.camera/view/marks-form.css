@@ -1,0 +1,51 @@
+.tl-ev .tl-go {
+  text-align: start;
+}
+.mk-new {
+  display: grid;
+  gap: 8px;
+  margin-block-start: 8px;
+}
+.mk-note {
+  flex: 0 1 320px;
+  min-inline-size: 160px;
+}
+.mk-length {
+  display: inline-flex;
+  gap: 4px;
+}
+.mk-length input {
+  inline-size: 72px;
+}
+.mk-bad {
+  margin: 0;
+  font-size: 12px;
+  color: var(--one-danger-text);
+}
+.mk-cats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.mk-cats > .sub {
+  margin: 0;
+}
+.mk-cats .pf-chips {
+  align-items: center;
+  margin-block-end: 0;
+}
+.mk-secret {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  margin: 0;
+}
+.mk-lock {
+  color: var(--mu);
+}
+.mk-lock svg {
+  display: inline-block;
+  vertical-align: -2px;
+}
