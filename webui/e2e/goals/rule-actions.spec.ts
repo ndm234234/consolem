@@ -114,6 +114,8 @@ interface Control {
   label: string;
   value: string;
   options: string[];
+  /** У списка есть пустой пункт: «Камера события», «—» */
+  empty: boolean;
   min: number | null;
   max: number | null;
 }
@@ -177,6 +179,10 @@ const readControls = (step: Locator): Promise<Control[]> =>
                   .filter((o) => !o.disabled && o.value !== "" && !o.text.endsWith("…"))
                   .map((o) => o.value)
               : [],
+          // «Выберите…» — не значение: поле обязательно
+          empty:
+            tag === "SELECT" &&
+            [...e.options].some((o) => !o.disabled && o.value === "" && !o.text.trim().endsWith("…")),
           min: limit("min"),
           max: limit("max"),
         } satisfies Control,
@@ -307,7 +313,7 @@ class Filler {
       case "select":
       case "toggle": {
         const back = this.forced.get(key);
-        if (back !== undefined && this.choices(c).includes(back)) return back;
+        if (back !== undefined && (this.choices(c).includes(back) || (back === "" && c.empty))) return back;
         const open = this.open(this.id(key, c));
         // Осталось только то, что уже на экране: уйти с него и вернуться в следующем круге
         return (
@@ -355,12 +361,14 @@ interface Found extends Unit {
   under?: string;
 }
 /** Окно выбора объекта: поиск по имени, отметка, «Готово» */
-async function pickUnit(page: Page, button: Locator, { name, under }: Found) {
+async function pickUnit(page: Page, button: Locator, ...units: Found[]) {
   await button.first().click();
   const box = page.getByRole("dialog");
-  await box.getByRole("textbox", { name: "Поиск областей и устройств" }).fill(name);
-  const row = box.getByRole("checkbox").filter({ has: page.getByText(name, { exact: true }) });
-  await (under ? row.filter({ hasText: under }) : row).click();
+  for (const { name, under } of units) {
+    await box.getByRole("textbox", { name: "Поиск областей и устройств" }).fill(name);
+    const row = box.getByRole("checkbox").filter({ has: page.getByText(name, { exact: true }) });
+    await (under ? row.filter({ hasText: under }) : row).click();
+  }
   await box.getByRole("button", { name: "Готово" }).click();
   await expect(box).toHaveCount(0);
 }
@@ -433,7 +441,8 @@ function unitsOf(api: Api, kind: string) {
 /** Объекты вида, которые человек найдёт в окне выбора: сначала те, на которых видно больше (команды, пресеты). Окно
  * показывает и объекты других видов (among): тёзку отличают по родителю, он назван в пути.
  * Объект со своими командами (operations, «единица» СКУД) — для действия «Команда…» (unit), для остальных — последним:
- * реле двери сервер в «Управлять реле» не принимает, и окно выбора не даёт его отметить (e2e/react/acs-relay-rule.spec.ts) */
+ * реле двери сервер в «Управлять реле» не принимает, и окно выбора не даёт его отметить (e2e/react/acs-relay-rule.spec.ts).
+ * Для «Обхода» — сначала камеры с обходами */
 async function targetsOf(api: Api, kind: string, among: string[], action = ""): Promise<Found[]> {
   const all = await unitsOf(api, kind);
   const near = (await Promise.all([...new Set([kind, ...among])].map((k) => unitsOf(api, k)))).flat();
@@ -441,6 +450,7 @@ async function targetsOf(api: Api, kind: string, among: string[], action = ""): 
   const rich = ({ properties: p }: Unit) =>
     (size(p["commands"]) * 10 + size(p["operations"])) * (action === "unit" ? 1 : -1) +
     size(p["presets"]) * 10 +
+    (action === "ptz.tour" ? size(p["tours"]) * 100 : 0) +
     (p["ptz"] === true ? 5 : 0);
   const twins = (u: Unit) => near.filter((x) => x.uid !== u.uid && x.name === u.name);
   const parents = [...new Set(all.flatMap((u) => [u, ...twins(u)]).flatMap((u) => u.parentId ?? []))];
@@ -546,6 +556,7 @@ function fieldsBy(a: Action, target: Unit | undefined): Map<string, string[]> {
     add(system, field);
     if (!own || !system) add(RU[`rules.param.${field}`] ?? field, field);
   }
+  if (a.id === "disable") add(FOR_GOOD, "minutes");
   if ("scheduleId" in a.fields) add(RU["rules.cond.time"], "scheduleId");
   for (const p of commandParams(target)) add(p.label, p.field);
   return out;
@@ -559,9 +570,11 @@ const bare = (label: string) =>
 
 /** Реле: один список «импульс, включить, выключить» пишет поле state */
 const RELAY = "pulse,on,off";
+/** «Без срока»: минут на сервере нет, своего поля у галочки тоже */
+const FOR_GOOD = RU["rules.disable.forGood"];
 /** Как значение с экрана лежит на сервере */
 function savedAs(c: Control): string | null {
-  if (c.what === "radio") return null;
+  if (c.what === "radio" || c.label === FOR_GOOD) return null;
   if (c.what === "toggle") return c.value === "true" ? "true" : null;
   if (c.what === "select" && c.options.join() === RELAY) return String(c.value !== "off");
   return c.value === "" ? null : c.value;
@@ -603,6 +616,9 @@ async function endEvent(page: Page, trigger: Trigger, round: number): Promise<Le
   const remove = step.getByRole("button", { name: /^Убрать событие конца/ });
   while (await remove.count()) await remove.first().click();
   await add.selectOption(trigger.event);
+  // Под курсором подпись кнопки уходит во всплывающую подсказку, и по ней кнопку не найти
+  await page.mouse.move(0, 0);
+  await expect(step.getByTitle(END_OBJECT)).toBeVisible();
   const event = { field: "endEvents.event", value: trigger.event };
   if (round % 2 === 0 && !(await step.getByTitle(SOUND_OBJECT).count())) return [event];
   await pickUnit(page, step.getByTitle(END_OBJECT), trigger.unit);
@@ -729,7 +745,7 @@ async function replicaForm(page: Page, api: Api, target: Unit): Promise<Form> {
 }
 
 /** Правило с нуля: событие, действие, цель. Возвращает уже названное, но не сохранённое правило */
-async function create(page: Page, a: Action, name: string, trigger: Trigger, target: Found | undefined) {
+async function create(page: Page, a: Action, name: string, trigger: Trigger, targets: Found[]) {
   await openRules(page);
   await page.getByRole("button", { name: "Правило", exact: true }).click();
   await page.getByRole("radio", { name: /По событию/ }).click();
@@ -741,7 +757,7 @@ async function create(page: Page, a: Action, name: string, trigger: Trigger, tar
   await pickUnit(page, pickIn(page.getByRole("region", { name: "Если", exact: true })), trigger.unit);
   await page.getByLabel("Добавить действие", { exact: true }).selectOption(a.option);
   await expect(stepOf(page)).toBeVisible();
-  if (target && a.id !== "replicateFrom") await pickUnit(page, pickIn(stepOf(page)), target);
+  if (targets.length && a.id !== "replicateFrom") await pickUnit(page, pickIn(stepOf(page)), ...targets);
 }
 
 /** Серверы, в папке UserScripts которых есть файлы: у других «Запустить скрипт» выбирать не из чего */
@@ -780,6 +796,9 @@ async function lifeOf(a: Action, page: Page, api: Api, url: string): Promise<str
         ? `объекты вида ${a.kind} в окне выбора не различить: имена и родители одинаковы`
         : `нет объекта вида ${a.kind}`,
     );
+  // Из одной камеры случайную не выбирают: поле видно, когда камер несколько
+  const second = "randomCamera" in a.fields && targets.find((u) => u !== target && u.domainId === target?.domainId);
+  const chosen = [...(target ? [target] : []), ...(second ? [second] : [])];
   const domainId = target ? target.domainId : home?.domainId;
   const trigger = await triggerFor(api, domainId);
   const name = api.mark("Действие");
@@ -790,7 +809,7 @@ async function lifeOf(a: Action, page: Page, api: Api, url: string): Promise<str
   });
   watch(page);
   await openConsole(page, url, "", true);
-  await create(page, a, name, trigger, target);
+  await create(page, a, name, trigger, chosen);
   if (home && domainId !== home.domainId) {
     // Объект — в другом домене: правило переходит в него само
     if (!servers.some((x) => x.domainId === domainId)) throw new Missing("в домене объекта нет сервера для правила");
@@ -818,7 +837,8 @@ async function lifeOf(a: Action, page: Page, api: Api, url: string): Promise<str
     const id = step.source ? `${step.source}.${step.action ?? ""}` : step.action;
     if (id !== (a.kind ? a.id : a.name)) throw new Error(`на сервере действие «${id ?? ""}»`);
     const to = uidsOf(step.target);
-    if (target && to !== target.uid) throw new Error(`цель на сервере — ${to || "никто"}, а выбрали ${target.uid}`);
+    const want = chosen.map((u) => u.uid).join();
+    if (to !== want) throw new Error(`цель на сервере — ${to || "никто"}, а выбрали ${want}`);
     const [on] = rule.triggers;
     if (rule.triggers.length !== 1 || on?.event !== trigger.event || uidsOf(on.target) !== trigger.unit.uid)
       throw new Error(`событие на сервере: ${JSON.stringify(rule.triggers)}`);
@@ -845,7 +865,7 @@ async function lifeOf(a: Action, page: Page, api: Api, url: string): Promise<str
         `после перезагрузки на кнопке — ${what} «${unit.name}»`,
       ).toBeVisible();
     await named(page.getByRole("region", { name: "Если", exact: true }), trigger.unit, "источник события");
-    if (target && a.id !== "replicateFrom") await named(stepOf(page), target, "цель действия");
+    if (target && !second && a.id !== "replicateFrom") await named(stepOf(page), target, "цель действия");
     if (paramsOf(a, step).some((l) => l.field === "endEvents.deviceId"))
       await expect(
         stepOf(page).getByTitle(END_OBJECT),

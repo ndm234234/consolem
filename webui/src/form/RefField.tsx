@@ -32,10 +32,11 @@ interface Props {
   gone?: string;
   /** Пустым поле не бывает */
   required?: boolean;
-  /** Канал назвать вместе с его устройством: «Канал 1 · Dahua NVR» */
-  owners?: boolean;
+  /** Канал назвать вместе с его устройством: «Канал 1 · Dahua NVR»; `all` — так назвать каждый объект списка */
+  owners?: boolean | "all";
   self: { uid: string; domainId: string | null } | null;
-  onChange: (value: string[]) => void;
+  /** Выбранные uid и те из объектов, что уже прочитаны списком */
+  onChange: (value: string[], units: readonly Unit[]) => void;
 }
 
 /** Объектов больше — вместо списка поле с поиском по серверу */
@@ -55,7 +56,7 @@ export function RefField({
   label,
   gone,
   self,
-  onChange,
+  onChange: onPick,
 }: Props) {
   const t = useT();
   const system = useSystem();
@@ -80,11 +81,12 @@ export function RefField({
         signal,
       ),
   });
+  const onChange = (next: string[]) => onPick(next, found.data?.filter((u) => next.includes(u.uid)) ?? []);
   const names = useNames(value);
   const chosen: Choice[] = value.map((uid) => ({ uid, name: names.get(uid) ?? gone ?? uid }));
-  const channels = owners ? (found.data ?? []).filter((u) => u.kind === "channel") : [];
-  const ownerNames = useNames([...new Set(channels.flatMap((u) => u.parentId ?? []))]);
-  const ownerOf = (u: Unit) => (channels.includes(u) ? ownerNames.get(u.parentId ?? "") : undefined);
+  const owned = owners ? (found.data ?? []).filter((u) => owners === "all" || u.kind === "channel") : [];
+  const ownerNames = useNames([...new Set(owned.flatMap((u) => u.parentId ?? []))]);
+  const ownerOf = (u: Unit) => (owned.includes(u) ? ownerNames.get(u.parentId ?? "") : undefined);
   const isOwn = (u: { domainId?: string | null }) => !!self && u.domainId === self.domainId;
   // Нераспределённый сервер ещё не в домене
   const list = (found.data?.slice(0, SHORT) ?? [])

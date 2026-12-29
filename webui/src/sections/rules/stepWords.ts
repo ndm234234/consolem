@@ -8,9 +8,10 @@ import { asFields } from "../../form/schema";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { actionFields, eventName, eventOf, stepCode, systemKey, type EventOption } from "./catalog";
 import { useUnitParamNames } from "./editor/useUnitParamNames";
+import { sharedTours, namedUnits } from "./archives";
 import { isUnitStep, type SystemStep, type UnitStep } from "./model";
 import { useReference } from "./queries";
-import { isUntil, relayState, STEPS } from "./stepTable";
+import { isFromMic, isUntil, relayState, STEPS } from "./stepTable";
 
 type Values = Readonly<Record<string, unknown>>;
 export type Action = UnitStep | SystemStep;
@@ -21,6 +22,10 @@ interface Names {
   rule: (id: string) => string;
   /** Название звука в списке динамика; пусто — названия нет */
   sound: (uid: string, path: string) => string;
+  /** Прочитанные свойства объекта */
+  properties?: (uid: string) => Values | undefined;
+  /** Имя устройства, под которым стоит объект; пусто — его нет или он не прочитан */
+  owner?: (uid: string) => string;
 }
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
@@ -32,7 +37,15 @@ export const soundName = (path: string) => path.split(/[\\/]/).findLast(Boolean)
 export const stepKey = (s: Action) => (isUnitStep(s) ? s.action : systemKey(s));
 
 /** Действие словами: что делает и с какими значениями, без устройства. */
-export function useStepWords({ events, unit, role, rule, sound }: Names) {
+export function useStepWords({
+  events,
+  unit,
+  role,
+  rule,
+  sound,
+  properties = () => undefined,
+  owner = () => "",
+}: Names) {
   const t = useT();
   const text = useText();
   const word = useWord();
@@ -128,6 +141,12 @@ export function useStepWords({ events, unit, role, rule, sound }: Names) {
     ];
   };
   const minutes = (p: Values) => (isFilled(p["minutes"]) ? [t("rules.rest.min", { n: num(p["minutes"]) })] : []);
+  const tour = (s: UnitStep, c: RuleContent | undefined): string[] => {
+    const id = str(s.params["tour"]);
+    const uids = c ? namedUnits(s.target, c) : (s.target?.include ?? []).map((i) => i.uid);
+    const named = sharedTours(uids.map((uid) => properties(uid) ?? {})).find((x) => x.id === id)?.name;
+    return id ? [t("rules.rest.tour", { name: named ?? id })] : [];
+  };
   const quoted = (v: unknown, fill: (s: string) => string) => (v ? [`«${fill(str(v))}»`] : []);
   const said = (v: unknown) => (v ? [str(v)] : []);
   // Получатель push: роль — «роль «…»», пользователь — логин
@@ -146,7 +165,10 @@ export function useStepWords({ events, unit, role, rule, sound }: Names) {
       case "record":
         return record(p, c);
       case "disable":
-        return minutes(p);
+        // Нет поля или ноль — без срока; число стёрли — сказать нечего
+        return p["minutes"] === "" || num(p["minutes"]) ? minutes(p) : [t("rules.rest.forGood")];
+      case "ptz.tour":
+        return isUnitStep(s) ? [...said(p["command"] && valueOf(s, "command", str(p["command"]))), ...tour(s, c)] : [];
       case "detect":
         return [...detector(), ...minutes(p)];
       case "scan":
@@ -168,9 +190,20 @@ export function useStepWords({ events, unit, role, rule, sound }: Names) {
       case "preset":
         return isFilled(p["preset"]) ? [t("rules.rest.preset", { n: num(p["preset"]) })] : [];
       case "alarm":
-        return p["priority"] === "high" ? [t("rules.rest.high")] : [];
+        return [
+          ...(p["priority"] === "high" ? [t("rules.rest.high")] : []),
+          ...(p["randomCamera"] === true ? [t("rules.rest.randomCamera")] : []),
+          ...(p["recordToArchive"] === true ? [t("rules.rest.alarmArchive")] : []),
+        ];
       case "wall":
         return p["monitorId"] ? [valueOf(s, "monitorId", str(p["monitorId"]))] : [];
+      case "client.view":
+        return [
+          ...(p["view"] ? [valueOf(s, "view", str(p["view"]))] : []),
+          ...(p["mapId"] ? [`«${unit(str(p["mapId"]))}»`] : []),
+        ];
+      case "client.program":
+        return p["path"] ? [`«${str(p["path"])}»`] : [];
       case "client.layout":
         return p["roleId"] ? [t("rules.rest.role", { name: role(str(p["roleId"])) })] : [];
       case "ntf.email":
@@ -184,6 +217,11 @@ export function useStepWords({ events, unit, role, rule, sound }: Names) {
       case "ntf.sms":
         return [...said(p["to"]), ...quoted(p["text"], fill)];
       case "play": {
+        if (isFromMic(p)) {
+          const mic = str(p["micId"]);
+          // Микрофоны разных камер зовутся одинаково
+          return mic ? [t("rules.rest.mic", { name: [unit(mic), owner(mic)].filter(Boolean).join(" · ") })] : [];
+        }
         const path = str(p["file"]);
         const named = isUnitStep(s) ? s.target?.include.map((i) => sound(i.uid, path)).find(Boolean) : "";
         return path ? [`«${named || soundName(path)}»`] : [];

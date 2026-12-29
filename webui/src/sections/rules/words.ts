@@ -130,12 +130,12 @@ export function useUnitsRead(ids: readonly string[]): UnitsRead {
           }
         }
       };
-      // Папку называют с путём: папки выше читаем тоже. Чьё реле, говорит объект, под которым оно стоит (acsRelay.ts)
+      // Папку называют с путём: папки выше читаем тоже. Чьё реле и чей микрофон, говорит объект, под которым они стоят
       let want = ids;
       while (want.length) {
         await read(want);
         const above = [...found.values()].flatMap((u) =>
-          (u.kind === "folder" || u.kind === "relay") && u.parentId ? [u.parentId] : [],
+          ["folder", "relay", "mic"].includes(u.kind) && u.parentId ? [u.parentId] : [],
         );
         want = [...new Set(above)].filter((id) => !found.has(id) && !want.includes(id));
       }
@@ -200,7 +200,18 @@ export function useRuleWords(
     const name = (Array.isArray(files) ? files : []).filter(isRecord).find((f) => f["path"] === path)?.["name"];
     return typeof name === "string" ? name : "";
   };
-  const steps = useStepWords({ events, unit, role, rule, sound });
+  const steps = useStepWords({
+    events,
+    unit,
+    role,
+    rule,
+    sound,
+    properties: (uid) => units.get(uid)?.properties,
+    owner: (uid) => {
+      const above = units.get(uid)?.parentId ?? "";
+      return units.has(above) ? targets.unit(above) : "";
+    },
+  });
   const { extras, hidden } = useStepExtras({
     unit,
     role,

@@ -1,22 +1,30 @@
+import { useState } from "react";
 import { compareText } from "../../../core/i18n/compare";
 import type { RuleCheck } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useText } from "../../../core/i18n/useText";
 import { useWord } from "../../../core/i18n/useWord";
+import { isOf } from "../../../core/kinds/abilities";
+import { useSystem } from "../../../core/kinds/SystemProvider";
 import { asFields, type FieldSchema } from "../../../form/schema";
+import { camerasOf, keepArchive, namedUnits, sharedArchives } from "../archives";
 import { sourceFits, without } from "../model";
 import { IconButton, NumberInput } from "../parts";
 import { useReference } from "../queries";
 import { useUnitsOf } from "../useUnitsOf";
+import { CameraArchive } from "./CameraArchive";
 import type { StepContext } from "./context";
 import { TargetButton } from "./TargetButton";
 
 const DEPTH = 120;
+const isArchive = (schema: FieldSchema) => schema["x-ref"]?.implements?.includes("vms.archive/1") === true;
 type Props = StepContext & { step: RuleCheck; onChange: (step: RuleCheck) => void };
 
 /** «Проверить и разветвить»: что, у кого и с какими параметрами. */
 export function CheckFields({ step, onChange, content, words }: Props) {
   const t = useT();
+  const system = useSystem();
+  const [lost, setLost] = useState("");
   const text = useText();
   const word = useWord();
   const checks = useReference()?.ruleChecks ?? [];
@@ -60,21 +68,55 @@ export function CheckFields({ step, onChange, content, words }: Props) {
         words={words}
         use="then"
         fromEvent={sourceFits(content, words.checkKinds(step.what), words.eventKinds)}
-        onChange={(target) => onChange({ ...step, target })}
+        onChange={(target, units) => {
+          const cameras = camerasOf(
+            namedUnits(target, content),
+            (uid) => units.find((u) => u.uid === uid) ?? words.units.get(uid),
+            (kind) => isOf(system, kind, "vms.camera/1"),
+          );
+          const field = fields.find((f) => isArchive(asFields(f.schema)))?.id;
+          const kept = field && step.params && keepArchive(step.params, field, cameras && sharedArchives(cameras));
+          setLost(kept ? kept.lost : "");
+          onChange({ ...step, target, ...(kept && { params: kept.values }) });
+        }}
       />
       {fields.map((f) => {
         const schema = asFields(f.schema);
         const name = text(schema["x-label"]) || f.id;
+        const value = step.params?.[f.id];
+        const field = (
+          <ParamField
+            label={name}
+            schema={schema}
+            optional={f.optional ?? false}
+            value={value}
+            onChange={(v) => setParam(f.id, v)}
+          />
+        );
+        if (isArchive(schema) && f.optional)
+          return (
+            <CameraArchive
+              key={f.id}
+              label={name}
+              titled
+              cameras={namedUnits(step.target, content)}
+              value={str(value)}
+              empty={t("rules.check.anyArchive")}
+              gone={words.gone(str(value))}
+              lost={lost}
+              onChange={(v) => {
+                setLost("");
+                setParam(f.id, v);
+              }}
+            >
+              <div className="rl-f rl-dflt">
+                {name} {field}
+              </div>
+            </CameraArchive>
+          );
         return (
           <div className="rl-f rl-dflt" key={f.id}>
-            {name}{" "}
-            <ParamField
-              label={name}
-              schema={schema}
-              optional={f.optional ?? false}
-              value={step.params?.[f.id]}
-              onChange={(v) => setParam(f.id, v)}
-            />
+            {name} {field}
           </div>
         );
       })}
@@ -129,7 +171,7 @@ function ParamField({ label, schema, optional, value, onChange }: ParamProps) {
         }}
       />
     );
-  const empty = ref?.implements?.includes("vms.archive/1") ? t("rules.check.anyArchive") : t("rules.check.unset");
+  const empty = isArchive(schema) ? t("rules.check.anyArchive") : t("rules.check.unset");
   const options = ref
     ? units.map((u) => [u.uid, u.name] as const).sort((a, b) => compareText(a[1], b[1]))
     : (schema.enum ?? []).map((v) => [String(v), text(schema["x-enum-labels"]?.[String(v)]) || String(v)] as const);

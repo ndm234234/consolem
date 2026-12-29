@@ -12,6 +12,8 @@ import { ScheduleSelect } from "../schedule/ScheduleSelect";
 import type { RuleTarget } from "../../../core/api/gen/contract.schemas";
 import { ScriptField } from "../scripts/ScriptField";
 import { targetServers } from "../scripts/targetServers";
+import { namedUnits } from "../archives";
+import { CameraArchive } from "./CameraArchive";
 import type { StepContext } from "./context";
 import { EndEvents } from "./EndEvents";
 import { TemplateField } from "./TemplateField";
@@ -25,6 +27,9 @@ interface GridProps extends Omit<StepContext, "selfId"> {
   values: Readonly<Record<string, unknown>>;
   /** Цель действия: «Обзор…» и список скриптов берут сервер из неё */
   target?: RuleTarget | null;
+  /** Архив, который снял выбор других камер */
+  lost?: string;
+  onLost?: (uid: string) => void;
   onChange: (values: Record<string, unknown>) => void;
   /** Действие только что заменили подсказкой: фокус — в поле скрипта */
   focused?: boolean;
@@ -45,11 +50,13 @@ export function ParamGrid({
   values,
   action,
   target = null,
+  lost = "",
+  onLost,
   onChange,
   focused = false,
   ...ctx
 }: GridProps) {
-  const { words } = ctx;
+  const { words, content } = ctx;
   const id = useId();
   const word = useWord();
   const label = useText();
@@ -124,21 +131,48 @@ export function ParamGrid({
             );
           // Объект: что будет без выбора и что выбранного больше нет — словами
           const empty = word(`rules.paramEmpty.${action}.${name}`, "");
-          if (schema["x-ref"] && empty)
+          if (schema["x-ref"] && empty) {
+            const picked = {
+              label: label(schema["x-label"]),
+              value: text(values[name]),
+              empty,
+              gone: words.gone(text(values[name])),
+            };
+            const pick = (
+              <UnitPick
+                {...picked}
+                id={`${id}${name}`}
+                schema={schema}
+                onChange={(v) => {
+                  if (name === "archive") onLost?.("");
+                  set(name, v);
+                }}
+              />
+            );
             return (
               <div key={name}>
-                <label htmlFor={`${id}${name}`}>{label(schema["x-label"])}</label>
-                <UnitPick
-                  id={`${id}${name}`}
-                  label={label(schema["x-label"])}
-                  schema={schema}
-                  value={text(values[name])}
-                  empty={empty}
-                  gone={words.gone(text(values[name]))}
-                  onChange={(v) => set(name, v)}
-                />
+                <label htmlFor={`${id}${name}`}>{picked.label}</label>
+                {action === "export" && name === "archive" ? (
+                  <CameraArchive
+                    {...picked}
+                    id={`${id}${name}`}
+                    cameras={namedUnits(target, content)}
+                    lost={lost}
+                    row
+                    watched
+                    onChange={(v) => {
+                      onLost?.("");
+                      set(name, v);
+                    }}
+                  >
+                    {pick}
+                  </CameraArchive>
+                ) : (
+                  pick
+                )}
               </div>
             );
+          }
           const code = limitError(schema, values[name]);
           const limits = limitValues(schema);
           return (

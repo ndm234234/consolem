@@ -42,6 +42,7 @@
 | Правило: настройка, план, уход с несохранённым, порядок                                      | `sections/rules/RulePage.tsx`, `editor/`                                | `e2e/react/rules.spec.ts`                           |
 | Правило: письмо, push, SMS, экспорт, звук; переменные в текстах                              | `sections/rules/editor/StepParams.tsx`, `TemplateField.tsx`             | `e2e/react/rule-messages.spec.ts`                   |
 | Правило: запуск через интервал, ожидание, конец звука, «Выполнить не позже»                  | `sections/rules/editor/RunAtCard.tsx`, `WaitEvents.tsx`                 | `e2e/react/rule-timing.spec.ts`; `acceptance`, А-18 |
+| Правило: поля действий — без срока, обход, архив камеры, карта, программа, микрофон          | `sections/rules/editor/StepParams.tsx`, `check/actions.ts`              | `e2e/react/rule-action-fields.spec.ts`              |
 | Автоматизация: скрипты сервера — список, карточка, создание, загрузка из файла, удаление     | `sections/rules/scripts/`, `ui/CodeEditor.tsx`                          | `e2e/react/scripts.spec.ts`                         |
 | Правило: «Запустить скрипт» и подсказка о нём у «Запустить программу на сервере»             | `sections/rules/scripts/ScriptField.tsx`, `ScriptInstead.tsx`           | `e2e/react/scripts.spec.ts`                         |
 | Скрипт в плане — изменённые строки текста                                                    | `cards/vms.script/textLines.ts`                                         | `textLines.test.ts`, `e2e/react/scripts.spec.ts`    |
@@ -269,41 +270,42 @@
 
 Цель пользователя из `api/ACCEPTANCE.md`, «Цели пользователя» → сценарий `e2e/goals/*.spec.ts` (без суффикса). Новый сценарий цели — новая строка здесь и пункт там же; следит `tests/goals.test.ts`.
 
-| Цель                       | Сценарий              |
-| -------------------------- | --------------------- |
-| ЦП-01                      | `camera-motion`       |
-| ЦП-02                      | `camera-by-rule`      |
-| ЦП-03                      | `camera-storages`     |
-| ЦП-04, ЦП-05, ЦП-06        | `storage-care`        |
-| ЦП-07                      | `volume-file`         |
-| ЦП-08, ЦП-09               | `detector-list`       |
-| ЦП-10, ЦП-11               | `place-analytics`     |
-| ЦП-12                      | `stopped-object`      |
-| ЦП-13, ЦП-14               | `detector-load`       |
-| ЦП-15, ЦП-16               | `rule-scheme`         |
-| ЦП-17, ЦП-18               | `acs-relay`           |
-| ЦП-19                      | `folder-nested`       |
-| ЦП-20                      | `user-copy`           |
-| ЦП-21                      | `journal-server-file` |
-| ЦП-32, ЦП-33               | `cloud-bind`          |
-| ЦП-34                      | `server-certificate`  |
-| ЦП-35, ЦП-36, ЦП-37, ЦП-38 | `rule-messages`       |
-| ЦП-39, ЦП-40               | `tree-drag`           |
-| ЦП-41                      | `give-back`           |
-| ЦП-42, ЦП-43               | `script`              |
-| ЦП-44                      | `plugin-switch`       |
-| ЦП-45                      | `folder-remove`       |
-| ЦП-46, ЦП-47, ЦП-48, ЦП-49 | `rule-timing`         |
-| ЦП-22                      | `rename-enable`       |
-| ЦП-23                      | `create-delete`       |
-| ЦП-24                      | `fields`              |
-| ЦП-25                      | `camera-params`       |
-| ЦП-26                      | `detector-fields`     |
-| ЦП-27                      | `rule-actions`        |
-| ЦП-28                      | `options`             |
-| ЦП-29                      | `map-providers`       |
-| ЦП-30                      | `export-order`        |
-| ЦП-31                      | `export-template`     |
+| Цель                                            | Сценарий              |
+| ----------------------------------------------- | --------------------- |
+| ЦП-01                                           | `camera-motion`       |
+| ЦП-02                                           | `camera-by-rule`      |
+| ЦП-03                                           | `camera-storages`     |
+| ЦП-04, ЦП-05, ЦП-06                             | `storage-care`        |
+| ЦП-07                                           | `volume-file`         |
+| ЦП-08, ЦП-09                                    | `detector-list`       |
+| ЦП-10, ЦП-11                                    | `place-analytics`     |
+| ЦП-12                                           | `stopped-object`      |
+| ЦП-13, ЦП-14                                    | `detector-load`       |
+| ЦП-15, ЦП-16                                    | `rule-scheme`         |
+| ЦП-17, ЦП-18                                    | `acs-relay`           |
+| ЦП-19                                           | `folder-nested`       |
+| ЦП-20                                           | `user-copy`           |
+| ЦП-21                                           | `journal-server-file` |
+| ЦП-32, ЦП-33                                    | `cloud-bind`          |
+| ЦП-34                                           | `server-certificate`  |
+| ЦП-35, ЦП-36, ЦП-37, ЦП-38                      | `rule-messages`       |
+| ЦП-39, ЦП-40                                    | `tree-drag`           |
+| ЦП-41                                           | `give-back`           |
+| ЦП-42, ЦП-43                                    | `script`              |
+| ЦП-44                                           | `plugin-switch`       |
+| ЦП-45                                           | `folder-remove`       |
+| ЦП-46, ЦП-47, ЦП-48, ЦП-49                      | `rule-timing`         |
+| ЦП-50, ЦП-51, ЦП-52, ЦП-53, ЦП-54, ЦП-55, ЦП-56 | `rule-action-fields`  |
+| ЦП-22                                           | `rename-enable`       |
+| ЦП-23                                           | `create-delete`       |
+| ЦП-24                                           | `fields`              |
+| ЦП-25                                           | `camera-params`       |
+| ЦП-26                                           | `detector-fields`     |
+| ЦП-27                                           | `rule-actions`        |
+| ЦП-28                                           | `options`             |
+| ЦП-29                                           | `map-providers`       |
+| ЦП-30                                           | `export-order`        |
+| ЦП-31                                           | `export-template`     |
 
 # Сквозные проверки
 

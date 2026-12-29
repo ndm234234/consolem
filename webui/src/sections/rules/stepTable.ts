@@ -1,3 +1,4 @@
+import type { RuleTarget } from "../../core/api/gen/contract.schemas";
 import type { FieldSchema } from "../../form/schema";
 
 /** Чем задаётся поле шага. */
@@ -16,20 +17,33 @@ type FieldType =
   | "recipient"
   | "unit"
   | "flag"
-  | "sound";
+  | "check"
+  | "sound"
+  | "howLong"
+  | "tour"
+  | "place"
+  | "path";
 type Values = Readonly<Record<string, unknown>>;
 export interface StepField {
   id: string;
   type: FieldType;
   /** Значения списка, когда их не называет сама система */
   options?: readonly string[];
+  /** Значения списка, если система о них молчит */
+  fallback?: readonly string[];
   optional?: boolean;
   /** Поле видно не всегда */
   on?: (values: Values) => boolean;
+  /** Поле зависит от цели шага. Уже заданное видно при любой */
+  onTarget?: (target: RuleTarget | null) => boolean;
+  /** Поля, которые человек задаёт вместе с этим: широта, долгота и масштаб — одно место на карте */
+  with?: readonly string[];
   /** Редкое поле: стоит под «Ещё параметры» */
   more?: true;
   /** Какие объекты выбирают, если система этого не назвала: до 0.110.0 у полей письма описания нет */
   ref?: NonNullable<FieldSchema["x-ref"]>;
+  /** Имена у таких объектов часто одинаковы («Микрофон»): список называет и устройство */
+  owners?: true;
 }
 interface StepDesc {
   group: StepGroup;
@@ -58,9 +72,16 @@ const CAMERA = { implements: ["vms.camera/1"] };
 const ARCHIVE = { implements: ["vms.archive/1"] };
 const AGENT = { kinds: ["export"] };
 const SPEAKER = { implements: ["vms.talk/1"] };
+const MIC = { kinds: ["mic"] };
+const MAP = { kinds: ["monitor.map"] };
 const optional = { optional: true };
 const event = { optional: true, on: (v: Values) => v["period"] === "event" };
 const list = (...options: string[]): More => ({ optional: true, options });
+const check = field("check");
+const onMap = (v: Values) => v["view"] === "map";
+/** Камер в цели может быть несколько: из одной случайную не выбирают */
+const isMany = (x: RuleTarget | null) =>
+  x !== null && (x.include.length > 1 || x.include.some((i) => i.area !== undefined));
 
 const hasAttach = (v: Values) => v["attach"] === "snapshot" || v["attach"] === "video";
 const hasVideo = (v: Values) => v["attach"] === "video";
@@ -80,6 +101,16 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
   arm: { group: "camera", fields: [] },
   disarm: { group: "camera", fields: [] },
   preset: { group: "camera", fields: [field("preset")("preset"), text("speed", optional), text("holdSec", optional)] },
+  "ptz.tour": {
+    group: "camera",
+    rows: true,
+    start: { command: "start" },
+    fields: [
+      pick("command"),
+      field("tour")("tour", optional),
+      text("holdSec", { optional: true, on: (v) => v["command"] !== "stop" }),
+    ],
+  },
   record: {
     group: "camera",
     fields: [
@@ -92,7 +123,13 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
       field("archive")("archive", optional),
     ],
   },
-  disable: { group: "camera", anyKind: true, fields: [text("minutes")] },
+  // Нет минут — без срока (пункт D11)
+  disable: {
+    group: "camera",
+    anyKind: true,
+    start: { minutes: 10 },
+    fields: [field("howLong")("minutes", optional)],
+  },
   replicate: {
     group: "camera",
     start: { period: "offline" },
@@ -127,6 +164,8 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
       pick("mode", list("always", "armed", "noactive")),
       pick("comment", list("none", "required")),
       template("text", optional),
+      check("randomCamera", { optional: true, onTarget: isMany }),
+      check("recordToArchive", optional),
     ],
   },
   alarmclose: { group: "alarm", fields: [pick("resolution", list("none", "false", "suspicious", "confirmed"))] },
@@ -159,12 +198,14 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
       ...ATTACH,
     ],
   },
-  // Звук через динамик под камерой или сервером: файл — из списка этого динамика
+  // Звук через динамик под камерой или сервером: файл — из списка этого динамика — или звук с микрофона (пункт F283)
   play: {
     group: "notify",
     rows: true,
     fields: [
-      field("sound")("file"),
+      pick("source", optional),
+      field("sound")("file", { on: (v) => !isFromMic(v) }),
+      unit("micId", MIC, { on: isFromMic, owners: true }),
       pick("until", optional),
       text("seconds", { on: (v) => v["until"] === "time" || v["until"] === "timeOrEvent" }),
       field("endEvents")("endEvents", { on: (v) => endsOnEvent(v["until"]) }),
@@ -177,10 +218,21 @@ export const STEPS: Readonly<Record<string, StepDesc>> = {
   "client.voice": { group: "notify", rows: true, fields: [role, unit("speakerId", SPEAKER, optional)] },
   "client.view": {
     group: "operator",
+    rows: true,
     start: { view: "select" },
-    fields: [pick("view", { options: ["select", "map", "archive", "mark", "slideshow", "restore"] }), role],
+    fields: [
+      pick("view", { fallback: ["select", "map", "archive", "mark", "slideshow", "restore"] }),
+      unit("mapId", MAP, { optional: true, on: onMap }),
+      text("monitorNo", { optional: true, on: onMap }),
+      field("place")("lat", { optional: true, on: (v) => onMap(v) && !!v["mapId"], with: ["lon", "zoom"] }),
+      role,
+    ],
   },
-  "client.program": { group: "other", fields: [text("path"), role] },
+  "client.program": {
+    group: "other",
+    rows: true,
+    fields: [field("path")("path"), text("args", optional), role, check("executeOnInitiator", optional)],
+  },
   "ntf.tg": { group: "notify", fields: [text("chat"), template("text")] },
   "client.sound.stop": { group: "notify", fields: [role] },
   // Запись в журнал: текст с подстановками и важность из схемы (прототип 177)
@@ -218,15 +270,18 @@ const SAID: Readonly<Record<string, readonly string[]>> = {
   scan: ["detectorKind", "beforeSec", "afterSec"],
   output: ["state", "pulseMs", "port"],
   preset: ["preset"],
-  alarm: ["priority"],
+  "ptz.tour": ["command", "tour"],
+  alarm: ["priority", "randomCamera", "recordToArchive"],
   wall: ["monitorId"],
   "client.layout": ["layoutId", "roleId"],
+  "client.program": ["path"],
+  "client.view": ["view", "mapId"],
   "rule.runrule": ["ruleId"],
   "ntf.email": ["to", "subject", "attach"],
   "ntf.push": ["to", "subject", "attach"],
   "ntf.sms": ["to", "text"],
   "ntf.tg": ["chat", "text"],
-  play: ["file"],
+  play: ["source", "file", "micId"],
   export: ["fileName"],
   unit: ["operation", "parameters"],
   "journal.write": ["text", "level"],
@@ -250,7 +305,9 @@ export const extraParams = (key: string, values: Values): [id: string, value: un
 
 /** Значения без полей, которые сейчас не видны. */
 export function dropHidden(key: string, values: Values): Record<string, unknown> {
-  const hidden = new Set((STEPS[key]?.fields ?? []).filter((f) => f.on && !f.on(values)).map((f) => f.id));
+  const hidden = new Set(
+    (STEPS[key]?.fields ?? []).filter((f) => f.on && !f.on(values)).flatMap((f) => [f.id, ...(f.with ?? [])]),
+  );
   return Object.fromEntries(Object.entries(values).filter(([id]) => !hidden.has(id)));
 }
 /** Видимые поля шага, где выбирают объект: оповещатель, агент экспорта, камера или архив вложения, динамик */
@@ -258,6 +315,13 @@ export const unitFields = (key: string, values: Values): string[] =>
   key === "export"
     ? ["exportAgent", "archive"]
     : (STEPS[key]?.fields ?? []).filter((f) => f.type === "unit" && (f.on?.(values) ?? true)).map((f) => f.id);
+/** Динамик играет не файл, а живой звук микрофона */
+export function isFromMic(v: Values): boolean {
+  return v["source"] === "mic";
+}
+/** Звук с микрофона сам не кончается, а «когда кончится файл» ему не подходит: конец — через минуту */
+export const withMicEnd = (v: Record<string, unknown>): Record<string, unknown> =>
+  isFromMic(v) && (!v["until"] || v["until"] === "file") ? { ...v, until: "time", seconds: v["seconds"] || 60 } : v;
 /** Звук кончается на событии: сразу, через время после него или раньше — по времени (тогда сервер требует и секунды) */
 export const endsOnEvent = (until: unknown) => until === "endEvent" || until === "timeOrEvent";
 export const isUntil = (duration: unknown) => duration === "endEvent" || duration === "minOrEvent";
@@ -275,6 +339,7 @@ export const NUMBERS = new Set([
   "seconds",
   "videoSec",
   "videoOffsetSec",
+  "monitorNo",
 ]);
 
 export type RelayState = "pulse" | "on" | "off";

@@ -718,8 +718,8 @@
         ]
       },
       {
-        "ru": "Обход поворотной камеры: начать или остановить.",
-        "en": "PTZ camera tour: start or stop.",
+        "ru": "Обход поворотной камеры: начать или остановить. Обход выбирают из обходов этой камеры.",
+        "en": "PTZ camera tour: start or stop. You choose the tour from the tours of this camera.",
         "at": "css:#main > group Действие 1",
         "before": [
           {
@@ -778,8 +778,8 @@
         ]
       },
       {
-        "ru": "Команда окну клиента: например, показать карту.",
-        "en": "A command to the client window: for example, show a map.",
+        "ru": "Команда окну клиента: например, показать карту в нужном месте.",
+        "en": "A command to the client window: for example, show a map at the necessary place.",
         "at": "css:#main > group Действие 1",
         "before": [
           {
@@ -790,8 +790,8 @@
         ]
       },
       {
-        "ru": "Программа на компьютере оператора.",
-        "en": "A program on the operator computer.",
+        "ru": "Программа на компьютере оператора: путь и параметры запуска.",
+        "en": "A program on the operator computer: the path and the launch parameters.",
         "at": "css:#main > group Действие 1",
         "before": [
           {
@@ -826,8 +826,8 @@
         ]
       },
       {
-        "ru": "Звук на динамике устройства.",
-        "en": "A sound on a device speaker.",
+        "ru": "Звук на динамике устройства: файл или звук с микрофона.",
+        "en": "A sound on a device speaker: a file or the sound from a microphone.",
         "at": "css:#main > group Действие 1",
         "before": [
           {
@@ -862,8 +862,8 @@
         ]
       },
       {
-        "ru": "Тревога: когда поднимать и обязателен ли комментарий оператора.",
-        "en": "Alarm: when to raise it and if the operator must write a comment.",
+        "ru": "Тревога: когда поднимать, обязателен ли комментарий оператора и записывать ли видео в архив тревог.",
+        "en": "Alarm: when to raise it, if the operator must write a comment, and if the video goes to the alarm archive.",
         "at": "css:#main > group Действие 1",
         "before": [
           {

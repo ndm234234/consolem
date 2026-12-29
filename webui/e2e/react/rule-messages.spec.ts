@@ -24,6 +24,11 @@ interface Rule {
 const read = async <T>(url: string) => (await (await fetch(url)).json()) as T;
 const unitsOf = async (url: string, kind: string) =>
   (await read<{ items: Unit[] }>(`${url}/units?kind=${kind}&limit=50`)).items;
+/** Архив, куда пишет камера: другого список не предлагает */
+const archiveOf = async (url: string, uid: string) => {
+  const camera = await read<Unit>(`${url}/units/${uid}`);
+  return read<Unit>(`${url}/units/${String(camera.properties["archiveId"])}`);
+};
 const rulesOf = async (url: string) => (await read<{ items: Rule[] }>(`${url}/rules`)).items;
 const stepsOf = async (url: string, name: string) => (await rulesOf(url)).find((r) => r.name === name)?.steps ?? [];
 const pick = (list: readonly Unit[], n = 0) => {
@@ -141,7 +146,7 @@ test("D17: письмо — оповещатель, вложение и редк
   const [via, agent, archive] = [
     pick(await unitsOf(stand.url, "email")),
     pick(await unitsOf(stand.url, "export")),
-    pick(await unitsOf(stand.url, "archive.local")),
+    await archiveOf(stand.url, CAMERA),
   ];
   // Без вложения о камере и видео не спрашивают
   await expect(field(step, "Камера вложения")).toHaveCount(0);
@@ -268,7 +273,7 @@ test("D10: экспорт — агент и архив из списка, имя
   });
   const step = stepOf(page);
   const agent = pick(await unitsOf(stand.url, "export"));
-  const archive = pick(await unitsOf(stand.url, "archive.local"));
+  const archive = await archiveOf(stand.url, CAMERA);
   await field(step, "Агент экспорта").selectOption(agent.uid);
   await field(step, "Архив").selectOption(archive.uid);
   const inFile = await names(varsOf(step, /^Имя файла/));

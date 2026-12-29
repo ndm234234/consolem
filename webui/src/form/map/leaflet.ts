@@ -19,6 +19,8 @@ export interface LeafletMap {
   latLngToLayerPoint: (at: At) => XY;
   layerPointToLatLng: (at: XY) => LatLng;
   setView: (at: At, zoom: number) => void;
+  getCenter: () => LatLng;
+  getZoom: () => number;
   fitBounds: (box: readonly At[], options: object) => void;
   invalidateSize: () => void;
   remove: () => void;
@@ -31,6 +33,9 @@ export interface Leaflet {
   marker: (at: At, options: object) => Layer & { setLatLng: (at: At) => void };
   divIcon: (options: object) => unknown;
   point: (x: number, y: number) => XY;
+  control: {
+    zoom: (options: { zoomInTitle: string; zoomOutTitle: string }) => { addTo: (map: LeafletMap) => unknown };
+  };
 }
 
 export async function loadLeaflet(): Promise<Leaflet> {

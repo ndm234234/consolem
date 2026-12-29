@@ -20,6 +20,7 @@ import { endsOnEvent, isUntil, STEPS, unitFields } from "../stepTable";
 import { isJump, isLoop } from "../work/flow";
 import { acsRelayNames } from "../acsRelay";
 import { isEventRef } from "../editor/eventRef";
+import { fieldsProblem } from "./actions";
 import { first } from "./catalog";
 import { isBlank, targetProblem, within, type Notifier, type Tools } from "./tools";
 import { unitParamsProblem } from "./unitParams";
@@ -161,16 +162,18 @@ function emptyField(s: Action, { kinds, reference, text, word, words }: Tools): 
   const key = keyOf(s);
   const values = valuesOf(s);
   const known = STEPS[key];
-  if (known) {
-    const id = known.fields.find((f) => !f.optional && (f.on?.(values) ?? true) && isBlank(values[f.id]))?.id;
-    return id === undefined ? "" : word(`rules.param.${key}.${id}`, word(`rules.param.${id}`, id));
-  }
+  const missed = known?.fields.find((f) => !f.optional && (f.on?.(values) ?? true) && isBlank(values[f.id]))?.id;
+  if (missed !== undefined) return word(`rules.param.${key}.${missed}`, word(`rules.param.${missed}`, missed));
   if (isUnitStep(s)) {
+    // Таблица знает не всё: система может требовать и поле, которое здесь необязательно
     const { fields, required } = actionFields(kinds, s.action, words.targetKind(s.target), values);
     const id = required.find((x) => isBlank(values[x]));
+    if (id === undefined) return "";
     const label = fields.find(([x]) => x === id)?.[1]["x-label"];
-    return id === undefined ? "" : label ? text(label) : id;
+    const own = label ? text(label) : id;
+    return known ? word(`rules.param.${key}.${id}`, word(`rules.param.${id}`, own)) : own;
   }
+  if (known) return "";
   const declared = reference?.ruleActions.find((a) => systemKey(a) === key);
   return declared?.fields.find((f) => !f.optional && isBlank(values[f.id]))?.id ?? "";
 }
@@ -256,6 +259,14 @@ function actionProblem(
   if (isUnitStep(s) && isEmptyTarget(s.target)) return t("rules.bad.unit", { name });
   const field = emptyField(s, tools);
   if (field) return t("rules.bad.field", { name, field });
+  const fields = declaredFields(
+    tools.kinds,
+    tools.reference,
+    s,
+    isUnitStep(s) ? tools.words.targetKind(s.target) : undefined,
+  );
+  const own = fieldsProblem(keyOf(s), valuesOf(s), name, tools, (id) => fields.some(([x]) => x === id));
+  if (own) return own;
   const range = rangeProblem(s, name, tools);
   if (range) return range;
   const gone = goneProblem(s, name, tools);

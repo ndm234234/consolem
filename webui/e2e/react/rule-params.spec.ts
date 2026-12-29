@@ -149,6 +149,6 @@ test("ноль — тоже значение, карта — именем, се�
   const main = page.getByRole("main");
   await expect(main).toContainText("пресет 0");
   await expect(main).toContainText("ПИН: значение скрыто");
-  await expect(main).toContainText(`Карта: ${map.name}`);
+  await expect(main).toContainText(`показать карту · «${map.name}»`);
   await expect(main).not.toContainText("4321");
 });
