@@ -98,7 +98,7 @@ test("D11: камеру выключают на минуты или без ср�
 
   // Стёртое число — ошибка, а не «без срока»
   await minutes.fill("");
-  await expect(step).toContainText("укажите, на сколько минут выключить");
+  await expect(step).toContainText("указать, на сколько минут выключить");
   await expect(forGood).not.toBeChecked();
   // Неверное число видно вместе с ошибкой
   await minutes.fill("-5");
@@ -120,8 +120,8 @@ test("D11: камеру выключают на минуты или без ср�
 
 test("D11: карточка камеры и дерево называют правило, а «на время» не обещают", async ({ page, openApp }) => {
   await openApp(`#node=${SPARE}`);
-  const note = page.getByRole("main").getByText(/^Выключена правилом/);
-  await expect(note).toContainText("Выключена правилом «Обслуживание — выключить камеры входа».");
+  const note = page.getByRole("main").getByText(/^Камеру выключило правило/);
+  await expect(note).toContainText("Камеру выключило правило «Обслуживание — выключить камеры входа».");
   await expect(note).not.toContainText("на время");
   await expect(page.getByRole("img", { name: "Отключено по правилу", exact: true }).first()).toBeVisible();
 });
@@ -132,10 +132,10 @@ test("F276: обход выбирают из обходов камеры, у д�
   if (!door || !spare) throw new Error("в наборе demo нет камер");
   await openWith(page, stand.url, "Обход двора", [act("ptz.tour", on(DOOR), { command: "start" })]);
   const step = stepOf(page);
-  await expect(step).toContainText("выберите обход");
+  await expect(step).toContainText("выбрать обход");
   await expect(list(step, "Обход").locator("option")).toHaveText(["Выберите…", "Обход входа"]);
   await list(step, "Обход").selectOption("Обход входа");
-  await expect(step).not.toContainText("выберите обход");
+  await expect(step).not.toContainText("выбрать обход");
   await expect(page.getByRole("main")).toContainText("«Обход входа»");
   await step.getByRole("spinbutton", { name: /управлени/ }).fill("60");
   await apply(page);
@@ -151,8 +151,8 @@ test("F276: обход выбирают из обходов камеры, у д�
 
   await list(step, "Обход").selectOption("Обход входа");
   await retarget(page, step, door, spare);
-  await expect(step).toContainText("Обход «Обход входа» снят: вы выбрали другую камеру.");
-  await expect(step).toContainText("У камеры «Запасной вход» нет обходов");
+  await expect(step).toContainText("Вы выбрали другую камеру, поэтому консоль убрала обход «Обход входа».");
+  await expect(step).toContainText("У камеры «Запасной вход» нет обходов, поэтому правило ничего не остановит.");
   await expect(list(step, "Обход")).toHaveValue("");
   await step.getByRole("button", { name: "Открыть вкладку PTZ" }).click();
   await expect(page.getByRole("tab", { name: /^Туры/ })).toBeVisible();
@@ -195,7 +195,7 @@ test("F277: архив — только тот, куда камера пишет
   await expect(stepOf(page, 2).getByRole("combobox", { name: /^Архив/ })).toHaveValue(NAS);
 
   await retarget(page, step, room, door);
-  await expect(step).toContainText(`Архив «${nas}» снят: эта камера в него не пишет.`);
+  await expect(step).toContainText(`Эта камера не пишет в архив «${nas}», поэтому консоль его убрала.`);
   await expect(archive).toHaveValue("");
   await apply(page);
   expect((await saved(stand.url, "Запись в хранилище"))["params"]).toEqual(record);
@@ -215,13 +215,13 @@ test("F277: слова о снятом архиве не переходят к �
     act("record", on(SPARE), record),
   ]);
   await retarget(page, stepOf(page), room, door);
-  await expect(stepOf(page)).toContainText("снят: эта камера в него не пишет");
+  await expect(stepOf(page)).toContainText("поэтому консоль его убрала");
   await stepOf(page)
     .getByRole("button", { name: /^Убрать|^Удалить/ })
     .click();
   await expect(stepOf(page, 2)).toHaveCount(0);
   await expect(stepOf(page)).toContainText("Запасной вход");
-  await expect(stepOf(page)).not.toContainText("снят");
+  await expect(stepOf(page)).not.toContainText("консоль его убрала");
 });
 
 test("D16: тревога — одна случайная камера и запись в архив тревог", async ({ page, openApp, stand }) => {
@@ -267,9 +267,9 @@ test("D15: карта оператору — монитор и положени�
   await expect(step.getByRole("spinbutton", { name: "Широта" })).toHaveCount(0);
   await list(step, "Карта").selectOption(PARKING);
   await step.getByRole("spinbutton", { name: "Широта" }).fill("55.75");
-  await expect(step).toContainText("укажите и широту, и долготу");
+  await expect(step).toContainText("указать и широту, и долготу");
   await step.getByRole("spinbutton", { name: "Долгота" }).fill("37.62");
-  await expect(step).not.toContainText("укажите и широту, и долготу");
+  await expect(step).not.toContainText("указать и широту, и долготу");
   await step.getByRole("spinbutton", { name: "Масштаб" }).fill("16");
   await step.getByRole("spinbutton", { name: /онитор/ }).fill("2");
   await apply(page);
@@ -442,7 +442,7 @@ test("F283: звук с микрофона — микрофон с именем 
   await mics.selectOption(MIC);
   await list(step, "Закончить").selectOption({ label: "когда правило остановит звук" });
   await expect(step.getByRole("spinbutton")).toHaveCount(0);
-  await expect(step).toContainText("Звук остановит действие «Остановить звук на устройстве»");
+  await expect(step).toContainText("создать второе правило с действием «Остановить звук на устройстве»");
   // Текст правила и план — тоже с устройством
   await expect(page.getByRole("main")).toContainText(`микрофон «Микрофон · ${door}»`);
   await apply(page);
@@ -493,7 +493,7 @@ test("система не объявила полей — в форме их н�
   await expect(stepOf(page, 4).getByRole("checkbox")).toHaveCount(0);
   // Поля обхода нет — и просить его нельзя
   await expect(list(stepOf(page, 5), "Обход")).toHaveCount(0);
-  await expect(stepOf(page, 5)).not.toContainText("выберите обход");
+  await expect(stepOf(page, 5)).not.toContainText("выбрать обход");
   // Новый шаг не несёт поля, которого система не знает: она такое правило отклонит
   await page.getByRole("combobox", { name: "Добавить действие" }).last().click();
   await page.getByPlaceholder("Поиск в списке…").fill("Выключить камеру");

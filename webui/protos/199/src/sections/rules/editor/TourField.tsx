@@ -66,7 +66,7 @@ export function TourField({ label, cameras, any, value, lost, onChange }: Props)
             t("rules.tour.noneShared")
           ) : (
             <>
-              {t("rules.tour.none", { name: name ?? "" })}{" "}
+              {t(any ? "rules.tour.noneStop" : "rules.tour.none", { name: name ?? "" })}{" "}
               <button
                 type="button"
                 className="lk"
