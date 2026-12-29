@@ -7081,6 +7081,7 @@
   "note.toRule": "Open the rule",
   "opt.alarmsDays": "Keep alarms",
   "opt.alignAll": "Set all domains as in “{x}”",
+  "opt.alignSame": "The domains already have the same value",
   "opt.atLeast": "at least {min}",
   "opt.audioNote": "The lists show the devices of this computer that the browser detects. A new device appears here after you connect it. The browser asks for microphone permission the first time you talk to a camera.",
   "opt.back": "Reset to “{x}”",

@@ -138,6 +138,7 @@ test("разные значения: у каждого домена свой р�
   await expect(chosen("Домен 3")).toHaveText("Отсутствует");
   await expect(chosen("Домен 3")).toBeFocused();
   await expect(same).toBeDisabled();
+  await expect(same).toHaveAttribute("data-tip", "Значения у доменов уже одинаковые");
   expect(await topOf(page, "Время на реакцию"), "соседняя карточка стоит на месте").toBe(top);
   await page.keyboard.press("ArrowLeft");
   await expect(chosen("Домен 3")).toHaveText("Максимальная");
@@ -150,6 +151,25 @@ test("разные значения: у каждого домена свой р�
   await expect(page.getByRole("radiogroup", { name: LABEL })).toHaveCount(1);
   await expect(level(page, "Отсутствует")).toBeChecked();
   expect((await levels(stand.url))["Домен 3"]).toBe("none");
+});
+
+test("правка ждёт, а человек выбрал один домен: уровень выбирают схемой, ссылки «Всем доменам как…» нет", async ({
+  page,
+  openApp,
+  stand,
+}) => {
+  await openApp("#opt=alarm");
+  await setLevel(stand.url, "Домен 1", "none");
+  await domainRow(page, "Домен 2").getByRole("radio", { name: "Максимальная" }).click();
+  await expect(domainRow(page, "Домен 2")).toContainText("изменено");
+
+  await page.getByRole("button", { name: "Выбрать домен" }).click();
+  await page.getByRole("menuitemradio", { name: "Домен 2" }).click();
+  await expect(level(page, "Максимальная")).toBeChecked();
+  await expect(page.locator("label").filter({ hasText: "Максимальная" })).toBeVisible();
+  await expect(page.locator(".op-dom")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Всем доменам как в/ })).toHaveCount(0);
+  await expect(rowOf(page, LABEL)).toContainText("изменено");
 });
 
 test("анимация идёт сразу; кнопка её останавливает и снова запускает", async ({ page, openApp }) => {

@@ -51,10 +51,11 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
   const differs = !setting.policy && online.some((d) => !same(read(d), value));
   const about = setting.control.type === "select" ? setting.control.about : undefined;
   // Правка сделала значения доменов одинаковыми: под схемами их строки остаются до «Применить». Иначе кнопка пропала бы
-  // из-под мыши и фокуса, а карточки ниже сдвинулись бы
+  // из-под мыши и фокуса, а карточки ниже сдвинулись бы. Человек выбрал один домен — строк нет
   const [rows, setRows] = useState(differs);
-  const split = differs || (rows && about !== undefined && online.some(isEdited));
+  const split = differs || (rows && about !== undefined && online.length > 1 && online.some(isEdited));
   if (split !== rows) setRows(split);
+  const equal = !open.some((d) => !same(read(d), read(open[0] ?? d)));
   const byDomain = split || (open.length > 0 && open.length < online.length);
   // Политика одна на систему: домен без связи ей не мешает
   const closed = setting.policy
@@ -137,21 +138,19 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
           </div>
         ))}
         {offline.map(old)}
-        {!closed &&
-          open[0] &&
-          ((split && about) || open.some((d) => !same(read(d), read(open[0] ?? d)))) &&
-          setting.control.type !== "events" && (
-            <button
-              type="button"
-              className="lk lk-act op-rst"
-              disabled={!open.some((d) => !same(read(d), read(open[0] ?? d)))}
-              onClick={() => {
-                set(open)(open[0] && read(open[0]));
-              }}
-            >
-              {t("opt.alignAll", { x: open[0].name })}
-            </button>
-          )}
+        {!closed && open[0] && ((split && about) || !equal) && setting.control.type !== "events" && (
+          <button
+            type="button"
+            className="lk lk-act op-rst"
+            disabled={equal}
+            data-tip={equal ? t("opt.alignSame") : undefined}
+            onClick={() => {
+              set(open)(open[0] && read(open[0]));
+            }}
+          >
+            {t("opt.alignAll", { x: open[0].name })}
+          </button>
+        )}
       </>
     );
   else
