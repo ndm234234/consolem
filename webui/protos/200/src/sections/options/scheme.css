@@ -335,7 +335,7 @@
 
 /* Движение: общий круг 3,2 с, начало — с кадра, который уже виден */
 @media (prefers-reduced-motion: reduce) {
-  .al-play {
+  .al-set > .btn.al-play {
     display: none;
   }
 }
