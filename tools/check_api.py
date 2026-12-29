@@ -459,7 +459,7 @@ def check_fixture(rep, spec, fx, label="Эталонный набор"):
         "domains": "Domain", "servers": "Server", "devices": "Device", "folders": "Folder",
         "archives": "Archive", "volumes": "Volume", "rules": "Rule", "ruleFires": "RuleFire", "ruleVersions": "RuleVersion",
         "schedules": "Schedule", "dayGroups": "DayGroup", "maintenanceWindows": "MaintenanceWindow",
-        "licenses": "License", "licenseKeys": "LicenseKey", "journal": "JournalEvent", "archiveWatches": "ArchiveWatch", "archiveScans": "ArchiveScan",
+        "licenses": "License", "licenseKeys": "LicenseKey", "journal": "JournalEvent", "archiveWatches": "ArchiveWatch", "archiveScans": "ArchiveScan", "bookmarks": "Bookmark",
     }
     singles = {"settings": "Settings", "reference": "Reference", "modes": "Modes"}
     problems = []

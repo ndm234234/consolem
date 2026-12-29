@@ -1,0 +1,50 @@
+{
+ "id": "vms.domain.bookmarks/1",
+ "version": "1.0",
+ "label": "Опции домена: закладки",
+ "owner": "mockup",
+ "reviewers": [
+  "ngp"
+ ],
+ "uses": [],
+ "properties": {
+  "bookmarks": {
+   "schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "maxHours": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 60,
+      "default": 2
+     },
+     "categories": {
+      "type": "object",
+      "additionalProperties": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "name"
+       ],
+       "properties": {
+        "name": {
+         "type": "string",
+         "maxLength": 64
+        }
+       }
+      }
+     }
+    }
+   },
+   "meaning": "Закладки домена. `maxHours` — наибольшая длина закладки-отрезка, часы; нет поля — клиент берёт 2, а сервер длину не проверяет (как до профиля). Отрезок длиннее сохранённого предела сервер не принимает: `422 VALIDATION_FAILED`, `field: /to`. Закладки, которые уже есть, не меняются. `categories` — категории: ключ — постоянный id (новую заводит клиент, UUID), `name` — название, до 64 знаков, одно на домен без учёта регистра (`params.reason`: `duplicate`, `blank`; id из прототипа объекта, `constructor` или `__proto__`, — `badId`). `null` в правке удаляет категорию: сами закладки остаются, но этой категории у них больше нет; удаление отменили — id тот же, и категория вернулась. Закладка ссылается на id: `Bookmark.categories` (`vms.timeline/1` 1.1)",
+   "since": "1.0"
+  }
+ },
+ "changes": [
+  {
+   "version": "1.0",
+   "what": "Новый профиль: пробелы B23, F87 и F117 отчёта против Axxon One — категории закладок и наибольшая длина. В Axxon One это «Опции → Параметры закладок» (`bookmark_max_duration`, 1–60 часов, по умолчанию 2)"
+  }
+ ]
+}

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Конфигуратор — API",
-    "version": "0.111.0",
+    "version": "0.112.0",
     "description": "Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.",
     "license": {
       "name": "Внутренний документ",
@@ -8630,8 +8630,8 @@
         "tags": [
           "hardware"
         ],
-        "summary": "Отметки камеры",
-        "description": "Предметный API объекта по uid (профиль vms.timeline/1): тело — схема ниже. Нет объекта — 404; вид объекта не реализует vms.timeline/1 — 422 NOT_SUPPORTED, field /kind. field отказа — JSON Pointer: в теле запроса (/streamId), свойство объекта — /properties/<имя>.\n\nНовые сверху, общее правило страницы. Срок — срок журнала: отметка уходит с ним.",
+        "summary": "Закладки камеры",
+        "description": "Предметный API объекта по uid (профиль vms.timeline/1): тело — схема ниже. Нет объекта — 404; вид объекта не реализует vms.timeline/1 — 422 NOT_SUPPORTED, field /kind. field отказа — JSON Pointer: в теле запроса (/streamId), свойство объекта — /properties/<имя>.\n\nНовые сверху, общее правило страницы. Срок — срок журнала: закладка уходит с ним. С 0.112.0 конфиденциальных закладок в ответе нет, если у человека нет функции CONFIDENTIAL_BOOKMARKS.",
         "parameters": [
           {
             "name": "uid",
@@ -8716,8 +8716,8 @@
         "tags": [
           "hardware"
         ],
-        "summary": "Поставить отметку",
-        "description": "Предметный API объекта по uid (профиль vms.timeline/1): тело — схема ниже. Нет объекта — 404; вид объекта не реализует vms.timeline/1 — 422 NOT_SUPPORTED, field /kind. field отказа — JSON Pointer: в теле запроса (/streamId), свойство объекта — /properties/<имя>.\n\nТолько создать и смотреть: правки нет. occurred — момент на шкале, нет поля — сейчас. Пустая заметка — 422 VALIDATION_FAILED, field: /note. Нет права bm — 403 PERMISSION_DENIED.",
+        "summary": "Поставить закладку",
+        "description": "Предметный API объекта по uid (профиль vms.timeline/1): тело — схема ниже. Нет объекта — 404; вид объекта не реализует vms.timeline/1 — 422 NOT_SUPPORTED, field /kind. field отказа — JSON Pointer: в теле запроса (/streamId), свойство объекта — /properties/<имя>.\n\nТолько создать и смотреть: правки нет. occurred — момент на шкале, нет поля — сейчас. Нет ни комментария, ни категории — 422 VALIDATION_FAILED, field: /note. Нет права bm — 403 PERMISSION_DENIED.",
         "parameters": [
           {
             "name": "uid",
@@ -12178,7 +12178,7 @@
           },
           "bm": {
             "type": "string",
-            "description": "Что можно с отметками вообще (levels.bm). Камера сужает: отметки живут в архиве, они видны и ставятся там, где уровень камеры даёт архив: ONLY_ARCHIVE, ARCHIVE, ARCH_MANAGE, FULL; при MON и MON_PROT нет"
+            "description": "Что можно с закладками вообще (levels.bm). Камера сужает: закладки живут в архиве, они видны и ставятся там, где уровень камеры даёт архив: ONLY_ARCHIVE, ARCHIVE, ARCH_MANAGE, FULL; при MON и MON_PROT нет"
           },
           "depth": {
             "type": "integer",
@@ -14050,7 +14050,8 @@
           "moveCheckLicense",
           "moveWaitLink",
           "unitsNoArchive",
-          "journalByServer"
+          "journalByServer",
+          "bookmarkConfidential"
         ],
         "description": "Необязательная возможность системы: без неё поле есть в записи, но менять его нельзя (422 NOT_SUPPORTED)",
         "x-enum-descriptions": {
@@ -14097,7 +14098,8 @@
           "moveCheckLicense": "Флаг checkLicense шага move (с 0.70.0, запрос владельца 162320Z): сервер принимает флаг и проверяет место в лицензии servers. Без возможности клиент флаг не шлёт: бэкенд с контрактом старше 0.62.0 отвечает на незнакомое поле шага 422, и вся операция не запускается",
           "moveWaitLink": "Флаг waitLink шага move (с 0.70.0, запрос владельца 162320Z): сервер принимает флаг, и приём сервера без связи ждёт связи. Без возможности клиент флаг не шлёт: сервер без связи принимается сразу, как до 0.62.0",
           "unitsNoArchive": "Отбор noArchive у GET /units (с 0.103.0): камеры без хранилища. Без возможности клиент параметр не шлёт и берёт noRecord",
-          "journalByServer": "Отбор журнала по серверу и домену (с 0.106.0): serverId и domainId у GET /journal, /journal/facets и /journal/export. Без возможности клиент эти параметры не шлёт и отбора по серверу не показывает"
+          "journalByServer": "Отбор журнала по серверу и домену (с 0.106.0): serverId и domainId у GET /journal, /journal/facets и /journal/export. Без возможности клиент эти параметры не шлёт и отбора по серверу не показывает",
+          "bookmarkConfidential": "Конфиденциальная закладка (с 0.112.0): поле confidential у BookmarkCreate и Bookmark. Закладку видят и ставят только люди, у роли которых есть функция CONFIDENTIAL_BOOKMARKS. Без возможности клиент поле не шлёт и флажок не показывает"
         }
       },
       "AppSection": {
@@ -21200,7 +21202,8 @@
             "type": "string"
           },
           "note": {
-            "type": "string"
+            "type": "string",
+            "description": "Комментарий. С 0.112.0 бывает пустым: закладку поставили только с категорией"
           },
           "occurred": {
             "type": "string",
@@ -21229,6 +21232,17 @@
             "type": "string",
             "format": "date-time",
             "description": "Конец отрезка: только у span"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "С 0.112.0. Категории закладки: id из свойства bookmarks.categories домена камеры (профиль vms.domain.bookmarks/1). Сервер отдаёт только те, что сейчас есть в домене: категорию удалили — у закладки её больше нет. Нет ни одной — поля нет"
+          },
+          "confidential": {
+            "type": "boolean",
+            "description": "С 0.112.0, возможность bookmarkConfidential. true — конфиденциальная закладка: её получают только люди с функцией CONFIDENTIAL_BOOKMARKS. У обычной закладки поля нет"
           }
         },
         "x-layer": "vms.timeline/1"
@@ -21236,12 +21250,10 @@
       "BookmarkCreate": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "note"
-        ],
         "properties": {
           "note": {
-            "type": "string"
+            "type": "string",
+            "description": "Комментарий. С 0.112.0 не обязателен, если есть categories; нет ни комментария, ни категории — 422 VALIDATION_FAILED, field: /note"
           },
           "occurred": {
             "type": "string",
@@ -21262,7 +21274,18 @@
           "to": {
             "type": "string",
             "format": "date-time",
-            "description": "span: конец отрезка, позже occurred; нет или не позже — 422 VALIDATION_FAILED, field: /to"
+            "description": "span: конец отрезка, позже occurred; нет или не позже — 422 VALIDATION_FAILED, field: /to. С 0.112.0: отрезок длиннее сохранённого bookmarks.maxHours домена — 422 VALIDATION_FAILED, field: /to, params: {reason: tooLong, limitHours}"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "С 0.112.0. Категории: id из bookmarks.categories домена камеры; повтор сервер убирает. Такой категории нет — 422 VALIDATION_FAILED, field: /categories/<i>, params: {reason: unknownCategory, id}"
+          },
+          "confidential": {
+            "type": "boolean",
+            "description": "С 0.112.0, возможность bookmarkConfidential. true — конфиденциальная закладка. Нет функции CONFIDENTIAL_BOOKMARKS — 403 PERMISSION_DENIED, params: {feature}. Нет поля — false"
           }
         },
         "x-layer": "vms.timeline/1"

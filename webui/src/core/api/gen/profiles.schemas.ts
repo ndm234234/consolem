@@ -2759,6 +2759,33 @@ export interface VmsDomainAlarms1Properties {
 
 export interface VmsDomainAlarms1Status { [key: string]: unknown }
 
+export type VmsDomainBookmarks1PropertiesBookmarksCategories = {[key: string]: {
+  /** @maxLength 64 */
+  name: string;
+}};
+
+/**
+ * Закладки домена. `maxHours` — наибольшая длина закладки-отрезка, часы; нет поля — клиент берёт 2, а сервер длину не проверяет (как до профиля). Отрезок длиннее сохранённого предела сервер не принимает: `422 VALIDATION_FAILED`, `field: /to`. Закладки, которые уже есть, не меняются. `categories` — категории: ключ — постоянный id (новую заводит клиент, UUID), `name` — название, до 64 знаков, одно на домен без учёта регистра (`params.reason`: `duplicate`, `blank`; id из прототипа объекта, `constructor` или `__proto__`, — `badId`). `null` в правке удаляет категорию: сами закладки остаются, но этой категории у них больше нет; удаление отменили — id тот же, и категория вернулась. Закладка ссылается на id: `Bookmark.categories` (`vms.timeline/1` 1.1)
+ */
+export type VmsDomainBookmarks1PropertiesBookmarks = {
+  /**
+     * @minimum 1
+     * @maximum 60
+     */
+  maxHours?: number;
+  categories?: VmsDomainBookmarks1PropertiesBookmarksCategories;
+};
+
+/**
+ * Опции домена: закладки: vms.domain.bookmarks/1
+ */
+export interface VmsDomainBookmarks1Properties {
+  /** Закладки домена. `maxHours` — наибольшая длина закладки-отрезка, часы; нет поля — клиент берёт 2, а сервер длину не проверяет (как до профиля). Отрезок длиннее сохранённого предела сервер не принимает: `422 VALIDATION_FAILED`, `field: /to`. Закладки, которые уже есть, не меняются. `categories` — категории: ключ — постоянный id (новую заводит клиент, UUID), `name` — название, до 64 знаков, одно на домен без учёта регистра (`params.reason`: `duplicate`, `blank`; id из прототипа объекта, `constructor` или `__proto__`, — `badId`). `null` в правке удаляет категорию: сами закладки остаются, но этой категории у них больше нет; удаление отменили — id тот же, и категория вернулась. Закладка ссылается на id: `Bookmark.categories` (`vms.timeline/1` 1.1) */
+  bookmarks?: VmsDomainBookmarks1PropertiesBookmarks;
+}
+
+export interface VmsDomainBookmarks1Status { [key: string]: unknown }
+
 export type VmsDomainExport1PropertiesExportOrientation = typeof VmsDomainExport1PropertiesExportOrientation[keyof typeof VmsDomainExport1PropertiesExportOrientation];
 
 
@@ -5241,6 +5268,7 @@ export interface ProfileProperties {
   'vms.detector/1': VmsDetector1Properties;
   'vms.discovery/1': VmsDiscovery1Properties;
   'vms.domain.alarms/1': VmsDomainAlarms1Properties;
+  'vms.domain.bookmarks/1': VmsDomainBookmarks1Properties;
   'vms.domain.export/1': VmsDomainExport1Properties;
   'vms.domain.maps/1': VmsDomainMaps1Properties;
   'vms.domain.ptz/1': VmsDomainPtz1Properties;
@@ -5282,6 +5310,7 @@ export interface ProfileStatus {
   'vms.detector/1': VmsDetector1Status;
   'vms.discovery/1': VmsDiscovery1Status;
   'vms.domain.alarms/1': VmsDomainAlarms1Status;
+  'vms.domain.bookmarks/1': VmsDomainBookmarks1Status;
   'vms.domain.export/1': VmsDomainExport1Status;
   'vms.domain.maps/1': VmsDomainMaps1Status;
   'vms.domain.ptz/1': VmsDomainPtz1Status;

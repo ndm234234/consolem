@@ -131,6 +131,8 @@ FEATURES += ["moveCheckLicense", "moveWaitLink"]
 FEATURES += ["unitsNoArchive"]
 # Отбор журнала по серверу и домену: serverId, domainId (контракт 0.106.0)
 FEATURES += ["journalByServer"]
+# Конфиденциальная закладка (контракт 0.112.0): встроенный сервер умеет её во всех наборах
+FEATURES += ["bookmarkConfidential"]
 # «Автоматизация» по части каталога, как у w2c: этих действий система не исполняет, запись — только на минуты
 # Команды видов (UnitKind.actions, ruleOnly), которых в профиле нет; действия системы (reference.ruleActions) — ACTIONS_OFF: к ним
 # добавлены ntf.push, client.* и journal.write (0.101.0), которых у профиля нет, но команды видов с теми же кодами (program сервера) остаются
@@ -613,7 +615,7 @@ def build_large(demo):
     caps, dcaps = fx["reference"]["capabilities"], demo["reference"]["capabilities"]
     caps["operations"] = [o for o in dcaps["operations"] if o in caps["operations"] or o == "assistTurn"]
     caps["features"] = [f for f in dcaps["features"] if f in caps["features"] or f == "assist"]
-    for k in ("servers", "archives", "volumes", "devices", "folders", "rules", "ruleVersions", "ruleFires", "archiveScans", "archiveWatches", "journal"):
+    for k in ("servers", "archives", "volumes", "devices", "folders", "rules", "ruleVersions", "ruleFires", "archiveScans", "archiveWatches", "journal", "bookmarks"):
         fx[k] = []
     fx.pop("relays", None)
     for w in fx["maintenanceWindows"]:

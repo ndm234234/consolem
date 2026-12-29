@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.111.0
+ * OpenAPI spec version: 0.112.0
  */
 import type {
   Access,
@@ -4458,8 +4458,8 @@ export const getListUnitBookmarksUrl = (uid: string,
 /**
  * Предметный API объекта по uid (профиль vms.timeline/1): тело — схема ниже. Нет объекта — 404; вид объекта не реализует vms.timeline/1 — 422 NOT_SUPPORTED, field /kind. field отказа — JSON Pointer: в теле запроса (/streamId), свойство объекта — /properties/<имя>.
  *
- * Новые сверху, общее правило страницы. Срок — срок журнала: отметка уходит с ним.
- * @summary Отметки камеры
+ * Новые сверху, общее правило страницы. Срок — срок журнала: закладка уходит с ним. С 0.112.0 конфиденциальных закладок в ответе нет, если у человека нет функции CONFIDENTIAL_BOOKMARKS.
+ * @summary Закладки камеры
  */
 export const listUnitBookmarks = async (uid: string,
     params?: ListUnitBookmarksParams, options?: Parameters<typeof send>[1]): Promise<BookmarkPage> => {
@@ -4486,8 +4486,8 @@ export const getCreateUnitBookmarkUrl = (uid: string,) => {
 /**
  * Предметный API объекта по uid (профиль vms.timeline/1): тело — схема ниже. Нет объекта — 404; вид объекта не реализует vms.timeline/1 — 422 NOT_SUPPORTED, field /kind. field отказа — JSON Pointer: в теле запроса (/streamId), свойство объекта — /properties/<имя>.
  *
- * Только создать и смотреть: правки нет. occurred — момент на шкале, нет поля — сейчас. Пустая заметка — 422 VALIDATION_FAILED, field: /note. Нет права bm — 403 PERMISSION_DENIED.
- * @summary Поставить отметку
+ * Только создать и смотреть: правки нет. occurred — момент на шкале, нет поля — сейчас. Нет ни комментария, ни категории — 422 VALIDATION_FAILED, field: /note. Нет права bm — 403 PERMISSION_DENIED.
+ * @summary Поставить закладку
  */
 export const createUnitBookmark = async (uid: string,
     bookmarkCreate: BookmarkCreate, options?: Parameters<typeof send>[1]): Promise<Bookmark> => {

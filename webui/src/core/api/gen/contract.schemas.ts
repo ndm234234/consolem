@@ -3,7 +3,7 @@
  * Do not edit manually.
  * Конфигуратор — API
  * Контракт конфигуратора: всё, что интерфейс читает и меняет. Источник истины: встроенный сервер прототипа (api/server.js) и бэкенд отвечают по нему. Договорённости — api/README.md: версии записей (ETag / If-Match, 428, 412), ошибки application/problem+json с машинным code, групповые операции с частичным успехом и idempotencyKey, поток событий SSE. Система может поддерживать не весь контракт: что она умеет — GET /reference → capabilities; остальные операции отвечают 404 NO_ROUTE, неподдержанные виды устройств и настройки — 422 NOT_SUPPORTED. Операции с тегом test-support есть только на тестовом стенде. Форма работает с одним адресом входа, другой — только если этот недоступен. Список операций, откат и память idempotencyKey у каждого адреса свои: после 5xx и смены адреса запись сперва перечитывается. Версия одной записи на разных адресах может отличаться: 412 и перечитывание. У изменений чужого кластера at — время, когда их увидели.
- * OpenAPI spec version: 0.111.0
+ * OpenAPI spec version: 0.112.0
  */
 /**
  * Подстановки к тексту ошибки: имя, число, лимит. Причина отказа — params.reason (notLast у отката, starting у 503 прогрева); при 503 — params.retryAfter, секунды, как заголовок Retry-After (с 0.51.0)
@@ -1470,7 +1470,7 @@ export interface RoleGlobal {
   map: string;
   /** Что можно с тревогами вообще (levels.alert). Камера сужает: тревоги её детекторов видны и обрабатываются там, где камера видна, то есть с visibleFrom.cam */
   alert: string;
-  /** Что можно с отметками вообще (levels.bm). Камера сужает: отметки живут в архиве, они видны и ставятся там, где уровень камеры даёт архив: ONLY_ARCHIVE, ARCHIVE, ARCH_MANAGE, FULL; при MON и MON_PROT нет */
+  /** Что можно с закладками вообще (levels.bm). Камера сужает: закладки живут в архиве, они видны и ставятся там, где уровень камеры даёт архив: ONLY_ARCHIVE, ARCHIVE, ARCH_MANAGE, FULL; при MON и MON_PROT нет */
   bm: string;
   /**
      * Глубина архива, ч; 0 — без ограничения
@@ -2676,6 +2676,8 @@ export const Feature = {
   unitsNoArchive: 'unitsNoArchive',
   /** Отбор журнала по серверу и домену (с 0.106.0): serverId и domainId у GET \/journal, \/journal\/facets и \/journal\/export. Без возможности клиент эти параметры не шлёт и отбора по серверу не показывает */
   journalByServer: 'journalByServer',
+  /** Конфиденциальная закладка (с 0.112.0): поле confidential у BookmarkCreate и Bookmark. Закладку видят и ставят только люди, у роли которых есть функция CONFIDENTIAL_BOOKMARKS. Без возможности клиент поле не шлёт и флажок не показывает */
+  bookmarkConfidential: 'bookmarkConfidential',
 } as const;
 
 /**
@@ -7282,6 +7284,7 @@ export const BookmarkType = {
 export interface Bookmark {
   id: string;
   deviceId: string;
+  /** Комментарий. С 0.112.0 бывает пустым: закладку поставили только с категорией */
   note: string;
   occurred: string;
   /** Когда записано */
@@ -7290,6 +7293,10 @@ export interface Bookmark {
   type: BookmarkType;
   /** Конец отрезка: только у span */
   to?: string;
+  /** С 0.112.0. Категории закладки: id из свойства bookmarks.categories домена камеры (профиль vms.domain.bookmarks/1). Сервер отдаёт только те, что сейчас есть в домене: категорию удалили — у закладки её больше нет. Нет ни одной — поля нет */
+  categories?: string[];
+  /** С 0.112.0, возможность bookmarkConfidential. true — конфиденциальная закладка: её получают только люди с функцией CONFIDENTIAL_BOOKMARKS. У обычной закладки поля нет */
+  confidential?: boolean;
 }
 
 /**
@@ -7306,12 +7313,17 @@ export const BookmarkCreateType = {
 } as const;
 
 export interface BookmarkCreate {
-  note: string;
+  /** Комментарий. С 0.112.0 не обязателен, если есть categories; нет ни комментария, ни категории — 422 VALIDATION_FAILED, field: /note */
+  note?: string;
   occurred?: string;
   /** Нет — moment */
   type?: BookmarkCreateType;
-  /** span: конец отрезка, позже occurred; нет или не позже — 422 VALIDATION_FAILED, field: /to */
+  /** span: конец отрезка, позже occurred; нет или не позже — 422 VALIDATION_FAILED, field: /to. С 0.112.0: отрезок длиннее сохранённого bookmarks.maxHours домена — 422 VALIDATION_FAILED, field: /to, params: {reason: tooLong, limitHours} */
   to?: string;
+  /** С 0.112.0. Категории: id из bookmarks.categories домена камеры; повтор сервер убирает. Такой категории нет — 422 VALIDATION_FAILED, field: /categories/<i>, params: {reason: unknownCategory, id} */
+  categories?: string[];
+  /** С 0.112.0, возможность bookmarkConfidential. true — конфиденциальная закладка. Нет функции CONFIDENTIAL_BOOKMARKS — 403 PERMISSION_DENIED, params: {feature}. Нет поля — false */
+  confidential?: boolean;
 }
 
 export interface BookmarkPage {

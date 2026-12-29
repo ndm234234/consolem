@@ -583,7 +583,8 @@
         isDevice: (u) => tableOf(u.kind) === "devices",
       },
       problem: (status, code, message, extra) => problem(status, code, message, extra),
-      send: (type, fields) => send(type, fields),
+      // seen — кому событие видно; нет — всем
+      send: (type, fields, seen) => send(type, fields, seen),
       now: () => now(),
       // Момент загрузки набора (POST /test/reset, запуск): от него — то, что не должно сдвигаться с каждым запросом
       loadedAt: () => loadedAt,
@@ -599,6 +600,8 @@
       rightProblem: (u, right, text) => rightProblem(u, right, text),
       held: (id) => (heldNow || held)(id),
       isAdmin: () => holdsAdmin(db.access, me),
+      // Есть ли у вошедшего функция роли; у администратора есть все
+      hasFeature: (feature) => mine().admin || mine().roles.some((r) => r.global.feat.includes(feature)),
       domainDown: (id) => domainDown(id),
       featureProblem: (kind, patch) => featureProblem(kind, patch),
       folderable: (d) => folderable(d),
@@ -855,6 +858,11 @@
       db.journal.unshift(e);
       jSeq.set(e, ++jNext);
     }
+    // Конфиденциальная закладка (0.112.0): без функции роли человек не узнаёт о ней ниоткуда — ни из журнала, ни из потока, ни из
+    // выгрузки. withheldCount скрытых записей не считает: число само выдало бы закладку
+    const seesSecretMarks = () => pctx.hasFeature("CONFIDENTIAL_BOOKMARKS");
+    let jSecret = new WeakSet();
+    const jSeen = () => (seesSecretMarks() ? db.journal : db.journal.filter((e) => !jSecret.has(e)));
     const J_LEVELS = ["alarm", "error", "audit", "info", "service"];
     const jLevelOf = (e) => (J_LEVELS.includes(e.level) ? e.level : e.category === "audit" ? "audit" : e.category === "alarm" ? "alarm" : "info");
     // Уровень события вида (EventDescriptor.severity) → группа журнала
@@ -995,7 +1003,7 @@
       const inc = (m, v) => { if (v) m.set(v, (m.get(v) || 0) + 1); };
       const serviceHidden = (w.level && !w.level.has("service")) || (w.levelNot && w.levelNot.has("service"));
       let total = 0, periodTotal = 0;
-      for (const e of db.journal) {
+      for (const e of jSeen()) {
         if (w.brief && jDetailed.has(e.id) && !jWhole.has(e.id)) continue;
         if (w.from !== null || w.to !== null) { const t = jWhen(e); if ((w.from !== null && !(t >= w.from)) || (w.to !== null && !(t <= w.to))) continue; }
         const lv = jLevelOf(e);
@@ -1019,22 +1027,22 @@
     function journalList(q) {
       const w = jWhere(q), P = jPasser(w);
       if (q.around !== undefined) {
-        const a = db.journal.find((e) => e.id === q.around);
+        const all = jSeen(), a = all.find((e) => e.id === q.around);
         if (!a) return notFound("Запись журнала");
         const limit = limitOf(q);
         if (limit === null) return limitBad();
-        const hit = db.journal.filter((e) => e === a || P.all(e));
+        const hit = all.filter((e) => e === a || P.all(e));
         const i = hit.indexOf(a), from = Math.max(0, Math.min(i - Math.floor((limit - 1) / 2), hit.length - limit));
         return { status: 200, body: { items: hit.slice(from, from + limit).map(jShow), truncated: hit.length > limit, withheldCount: 0 } };
       }
-      // Встроенный сервер права на журнал не проверяет: скрытых записей у него нет.
+      // Встроенный сервер прав на журнал не проверяет; скрывает он только записи о конфиденциальных закладках (jSeen).
       // Страница по ключу записи, как pageList: вставка новых записей не сдвигает. prevCursor (0.9.0) — страница перед
       // первой записью этой; offset — сколько записей отбора перед страницей («Записи 101–200 из N»)
       const limit = limitOf(q);
       if (limit === null) return limitBad();
       const scope = scopeOf("journal", q), cur = cursorRead(q, scope);
       if (cur.bad) return cur.bad;
-      const rows = db.journal.filter(P.all);
+      const rows = jSeen().filter(P.all);
       let start = 0;
       if (cur.at !== null) {
         let i = rows.findIndex((e) => (cur.back ? !(jRank(e) < cur.at) : jRank(e) > cur.at));
@@ -1084,7 +1092,7 @@
       const out = ["\ufeff" + head.map(cell).join(sep)], names = new Map();
       const nameOf = (id) => { if (!id) return ""; if (!names.has(id)) { const u = store.get(id); names.set(id, u ? u.name || "" : ""); } return names.get(id); };
       let n = 0;
-      for (const e of db.journal) {
+      for (const e of jSeen()) {
         if (!P.all(e)) continue;
         n++;
         const lv = jLevelOf(e), f = e.fields || {}, ch = f.change, t = Date.parse(e.occurredAt || e.at);
@@ -1190,8 +1198,10 @@
       const ruleId = params.ruleId || (/^\/rules\/[^/]+/.test(path) && params.id) || null;
       const fields = Object.assign({ operation: operationId, method, path }, reqIp ? { ip: reqIp } : {}, ruleId ? { ruleId } : {}, audWho(me, u, ctx && uid && !u ? ((ctx.units.get(uid) || {}).was || {}).node : null),
         changes.length ? { change: changes[0] } : {}, changes.length > 1 ? { changes } : {});
-      journalAdd(Object.assign({ id: ctx ? ctx.id : uuid("journal"), at, occurredAt: at, category: "audit", level: "audit", kind, source: "backend", actor,
-        text: name ? `${summary}: ${auditAddress(name)}` : summary, fields }, uid ? { deviceId: uid } : {}, u && u.kind === "camera" ? { cameraId: uid } : {}));
+      const entry = Object.assign({ id: ctx ? ctx.id : uuid("journal"), at, occurredAt: at, category: "audit", level: "audit", kind, source: "backend", actor,
+        text: name ? `${summary}: ${auditAddress(name)}` : summary, fields }, uid ? { deviceId: uid } : {}, u && u.kind === "camera" ? { cameraId: uid } : {});
+      if (operationId === "createUnitBookmark" && (res.body || {}).confidential) jSecret.add(entry);
+      journalAdd(entry);
     }
     /* Аудит по объектам (с 0.104.0, возможность journalAuditObjects). Запись о запросе api.<операция> говорит, что сделал клиент;
        записи по объектам — что изменилось: по одной на объект, с видом по смыслу (cam.set, det.del, user.locked…), узлом
@@ -1220,7 +1230,7 @@
       ["syslog.keep", "Изменение срока хранения журнала"], ["syslog.clean", "Изменение периода очистки журнала"], ["wmark.set", "Изменение водяного знака"],
       ["zone.arm", "Постановка на охрану"], ["zone.disarm", "Снятие с охраны"], ["al.raise", "Запуск тревоги"],
       ["al.confirmed", "Тревога подтверждена"], ["al.suspicious", "Тревога подозрительная"], ["al.false", "Тревога ложная"], ["al.close", "Тревога закрыта без оценки"], ["al.postpone", "Оценка тревоги отложена"], ["al.taken", "Тревога взята в обработку"],
-      ["layout.view", "Просмотр раскладки"], ["bookmark.add", "Добавление отметки"], ["bookmark.set", "Изменение отметки"], ["bookmark.del", "Удаление отметки"],
+      ["layout.view", "Просмотр раскладки"], ["bookmark.add", "Добавление закладки"], ["bookmark.set", "Изменение закладки"], ["bookmark.del", "Удаление закладки"],
       ["comment.add", "Добавление комментария в архив"], ["comment.set", "Изменение комментария в архиве"], ["comment.del", "Удаление комментария из архива"], ["arch.cut", "Удаление отрезка архива"],
       ["client.set", "Изменение настроек клиента"],
       ["unit.add", "Добавление объекта"], ["unit.set", "Изменение объекта"], ["unit.del", "Удаление объекта"],
@@ -1312,8 +1322,10 @@
         ctx.id ? { requestId: ctx.id } : {}, ctx.groupOperationId ? { groupOperationId: ctx.groupOperationId } : {}, o.fields || {},
         ch.length ? { change: ch[0] } : {}, ch.length > 1 ? { changes: ch } : {});
       const one = ch.length === 1 ? `, ${ch[0].field}: ${ch[0].before} → ${ch[0].after}` : ch.length ? `, изменено полей: ${ch.length === AUD_MAX ? `${AUD_MAX} и больше` : ch.length}` : "";
-      journalAdd(Object.assign({ id: uuid("journal"), at, occurredAt: at, category: "audit", level: "audit", kind, source: "backend", actor: by, text: `${audKindText(kind)}: ${text}${one}`, fields },
-        o.deviceId ? { deviceId: o.deviceId } : {}, o.cameraId ? { cameraId: o.cameraId } : {}));
+      const entry = Object.assign({ id: uuid("journal"), at, occurredAt: at, category: "audit", level: "audit", kind, source: "backend", actor: by, text: `${audKindText(kind)}: ${text}${one}`, fields },
+        o.deviceId ? { deviceId: o.deviceId } : {}, o.cameraId ? { cameraId: o.cameraId } : {});
+      if (o.secret) jSecret.add(entry);
+      journalAdd(entry);
       ctx.wrote = true;
       if (ctx.id) jDetailed.add(ctx.id);
     }
@@ -1528,6 +1540,15 @@
             if (!ma[id] && mb[id]) { const ch = []; audDiff(M[id], {}, Object.assign({}, mb[id], { name: undefined }), field, ch, null, id); ch.forEach((c) => rest.push(Object.assign(c, { before: "—" }))); }
           });
         }
+        // Категории закладок — по строке на каждую: id категории человеку ничего не говорит
+        if (take(["bookmarks"]).length) {
+          const ba = a.bookmarks || {}, bb = b.bookmarks || {}, ca = ba.categories || {}, cb = bb.categories || {}, cut = (x) => { const y = Object.assign({}, x); delete y.categories; return y; };
+          const field = `${label("bookmarks")} — ${(((((P.bookmarks || {}).properties || {}).categories || {})["x-label"]) || {}).text || "Категории"}`, name = (c) => (c ? audCut(c.name) : "—");
+          // Без умолчания: предел сняли — сервер длину больше не проверяет, и «2 ч» было бы неправдой
+          const own = P.bookmarks || {}, limit = Object.assign({}, (own.properties || {}).maxHours, { default: undefined });
+          audDiff(Object.assign({}, own, { properties: Object.assign({}, own.properties, { maxHours: limit }) }), cut(ba), cut(bb), label("bookmarks"), rest, null, "bookmarks");
+          new Set([...Object.keys(ca), ...Object.keys(cb)]).forEach((id) => { if (!audSame(ca[id], cb[id])) rest.push({ field, before: name(ca[id]), after: name(cb[id]) }); });
+        }
         if (take(["watermarkPreset"]).length) { const ch = [], word = (id) => (((((u.status || {}).observed || {}).watermarkPresets || []).find((x) => x.id === id) || {}).label || {}).text; audDiff(P.watermarkPreset, a.watermarkPreset, b.watermarkPreset, label("watermarkPreset"), ch); ch.forEach((c) => { c.before = word(c.before) || c.before; c.after = word(c.after) || c.after; }); if (ch.length) write("wmark.set", ch); }
       }
       names.forEach((n) => audDiff(P[n], a[n], b[n], label(n), rest, null, n));
@@ -1598,7 +1619,7 @@
       SYSTEM_JOURNAL: "Журнал событий", USERS_RIGHTS_SETUP: "Настройка прав пользователей", WEB_UI_LOGIN: "Вход в веб-интерфейс",
     };
     const AUD_RESTR = { noClientOpts: "Запрет спецнастроек клиента", noFaces: "Запрет распознавания лиц", noLpr: "Запрет распознавания номеров", noPwdChange: "Запрет смены пароля", noSimilar: "Запрет поиска похожих", noVehicles: "Запрет распознавания транспорта", watermark: "Водяной знак с логином на видео" };
-    const AUD_CLASS = { acfa: "СКУД", arch: "Архивы", cam: "Камеры", macro: "Правила автоматизации", mic: "Микрофоны", plug: "Плагины", pos: "POS и источники событий", relay: "Реле", sens: "Датчики", spk: "Динамики", tel: "Телеметрия", vw: "Видеостены", map: "Карты", alert: "Тревоги", bm: "Отметки", ur: "Права на права пользователей" };
+    const AUD_CLASS = { acfa: "СКУД", arch: "Архивы", cam: "Камеры", macro: "Правила автоматизации", mic: "Микрофоны", plug: "Плагины", pos: "POS и источники событий", relay: "Реле", sens: "Датчики", spk: "Динамики", tel: "Телеметрия", vw: "Видеостены", map: "Карты", alert: "Тревоги", bm: "Закладки", ur: "Права на права пользователей" };
     const AUD_LEVEL = {
       acfa: { FORBID: "Нет доступа", VIEW: "Просмотр", MANAGE: "Просмотр и управление", CONF: "Просмотр, управление и настройка" }, arch: { FORBID: "Нет доступа", FULL: "Полный доступ" },
       cam: { FORBID: "Нет доступа", ONLY_ARCHIVE: "Просмотр архива", MON_PROT: "Просмотр на охране", MON: "Просмотр", ARCHIVE: "Просмотр и архив", ARCH_MANAGE: "Просмотр и управление архивом", FULL: "Полный" },
@@ -1822,7 +1843,7 @@
     }
     // После загрузки набора: группы, номера записи; записи стенда — вместе с записями набора, новые первыми
     function journalInit() {
-      jSeq = new WeakMap(); jTime = new WeakMap(); jHay = new WeakMap(); jKindText = null; jNext = 0;
+      jSeq = new WeakMap(); jTime = new WeakMap(); jHay = new WeakMap(); jSecret = new WeakSet(); jKindText = null; jNext = 0;
       const all = (db.journal || []).concat(db.stand.journal ? journalStand(db.stand.journal) : []);
       all.forEach((e) => { if (!e.level) e.level = jLevelOf(e); if (!e.actor) e.actor = J_SYSTEM; });
       if (db.stand.journal) all.sort((a, b) => jWhen(b) - jWhen(a));
@@ -1850,9 +1871,12 @@
     }
     const goneNear = new Map();
     // События устройств — только наблюдающим его или родителя. Операции, правила, права и домен — всем
-    const wants = (c, m) => !m.near || m.near.some((id) => c.watch.has(id));
-    function send(type, fields) {
+    const wants = (c, m) => maySee(m) && (!m.near || m.near.some((id) => c.watch.has(id)));
+    // Событие, которое видно не всем (seen у send): право смотрят, когда событие уходит, и в досылке тоже
+    const maySee = (m) => !m.seen || m.seen();
+    function send(type, fields, seen) {
       const message = Object.assign({ id: String(++seqEvent), type, at: iso(now()) }, fields || {});
+      if (seen) Object.defineProperty(message, "seen", { value: seen, enumerable: false });
       if (message.kind === "device" || DEVICE_TYPES.has(message.kind)) {
         const rec = byId("devices", message.entityId);
         const near = rec ? nearOf(rec) : goneNear.get(message.entityId) || [message.entityId];
@@ -1924,7 +1948,7 @@
         const i = history.findIndex((m) => m.id === String(lastEventId));
         const missed = i >= 0 ? history.slice(i + 1) : [{ id: String(seqEvent), type: "stream.reset", at: iso(now()), payload: {} }];
         // Досылка — всё подряд: наблюдение у нового потока ещё не задано, лишнее клиент пропускает
-        missed.forEach((m) => setTimeout(() => fn(clone(m)), 0));
+        missed.filter(maySee).forEach((m) => setTimeout(() => fn(clone(m)), 0));
       }
       clients.set(clientId, client);
       return () => clients.delete(clientId);
@@ -6666,6 +6690,9 @@
        Как api/server.js базы, но камера — объект по uid, вид которого реализует vms.camera/1; записи камеры — шкала хука
        vms.timeline/1 (profiles.js). Не камера — 422 NOT_SUPPORTED, нет объекта — 404, field — /cameras/i */
     const expAll = () => db.exports || (db.exports = []);
+    // В заказе из конфиденциальной закладки — её id, время и комментарий: такое задание видят автор и люди с функцией роли
+    const expSeen = (x) => x.by === myLogin() || seesSecretMarks() || !(db.bookmarks || []).some((m) => m.confidential && m.id === x.request.bookmarkId);
+    const expSend = (type, x, payload) => send(type, Object.assign({ kind: "exportJob", entityId: x.id }, payload ? { payload } : {}), () => expSeen(x));
     // Справочник окна выгрузки — данные стенда (stand.exportReference, с 0.32.0; прежде — reference.export)
     const expRef = () => db.stand.exportReference;
     // Права человека: стенд правит их через stand.exportGrant (тесты), по умолчанию можно всё и без пароля
@@ -6804,14 +6831,14 @@
         x.expiresAt = iso(keep);
       }
       x.progress = { percent: 100, done: x.parts.filter((p) => p.state !== "wait" && p.state !== "run").length, total: x.parts.length };
-      send("export.finished", { kind: "exportJob", entityId: x.id, payload: { state: x.state, files: clone(x.files) } });
+      expSend("export.finished", x, { state: x.state, files: clone(x.files) });
     }
     function exportTick() {
       const t = now();
       expAll().forEach((x) => {
         if (x.state === "done" && x.expiresAt && Date.parse(x.expiresAt) <= t) {
           x.state = "expired"; x.files = [];
-          send("entity.changed", { kind: "exportJob", entityId: x.id });
+          expSend("entity.changed", x);
           return;
         }
         if (x.state !== "queued" && x.state !== "running") return;
@@ -6833,10 +6860,10 @@
         const finished = x.parts.filter((p) => p.state !== "wait" && p.state !== "run").length;
         x.progress = { percent: Math.floor(x.parts.reduce((n, p) => n + (p.state === "run" || p.state === "ok" ? p.percent : p.state === "wait" ? 0 : 100), 0) / x.parts.length), done: finished, total: x.parts.length };
         if (finished === x.parts.length) return expFinish(x, w);
-        if (moved && t - w.sentAt >= 400) { w.sentAt = t; send("export.progress", { kind: "exportJob", entityId: x.id, payload: { progress: clone(x.progress), parts: clone(x.parts) } }); }
+        if (moved && t - w.sentAt >= 400) { w.sentAt = t; expSend("export.progress", x, { progress: clone(x.progress), parts: clone(x.parts) }); }
       });
     }
-    const expFind = (id) => expAll().find((e) => e.id === id);
+    const expFind = (id) => expAll().find((e) => e.id === id && expSeen(e));
 
     /* ===== Маршруты ===== */
 
@@ -7526,7 +7553,7 @@
         return { status: 200, body: { result, unit: unitView(u) } };
       }],
       ...getter("rules", "Правило"),
-      /* ----- Просмотр: разговор, шкала, куски, удержания, отметки ----- */
+      /* ----- Просмотр: разговор, шкала, куски, удержания, закладки ----- */
       [
         "DELETE",
         "/holds/{id}",
@@ -7561,7 +7588,10 @@
       ["GET", "/units/{uid}/bookmarks", (p, q) => subject(p.uid, "vms.timeline/1", (rec) => hTimeline.bookmarks(rec, q, pctx))],
       ["POST", "/units/{uid}/bookmarks", (p, q, body) => subject(p.uid, "vms.timeline/1", (rec) => {
         const res = hTimeline.bookmark(rec, body, pctx), u = store.get(p.uid);
-        if (res.status === 201) audNote("bookmark.add", `${audName(u)}, отметка «${audCut(res.body.note)}»`, { node: audNode(u), deviceId: u.uid, cameraId: kinds.profileOf(u.kind, "vms.camera/1") ? u.uid : null });
+        // Текста конфиденциальной закладки в журнале нет ни для кого, а саму запись видят только люди с функцией роли (secret)
+        const secret = (res.body || {}).confidential === true;
+        const what = res.status !== 201 ? "" : secret ? "конфиденциальная закладка" : res.body.note ? `закладка «${audCut(res.body.note)}»` : "закладка";
+        if (res.status === 201) audNote("bookmark.add", `${audName(u)}, ${what}`, { secret, node: audNode(u), deviceId: u.uid, cameraId: kinds.profileOf(u.kind, "vms.camera/1") ? u.uid : null });
         return res;
       })],
       ["POST", "/units/{uid}/archive-fetch", (p, q, body) => subject(p.uid, "vms.timeline/1", (rec) => hTimeline.fetch(rec, body, pctx))],
@@ -7605,7 +7635,7 @@
         "/exports",
         (p, q) => {
           const states = q.state ? String(q.state).split(",") : null, mine = q.mine === "true", login = myLogin();
-          const rows = expAll().filter((x) => (!mine || x.by === login) && (!states || states.includes(x.state)));
+          const rows = expAll().filter((x) => expSeen(x) && (!mine || x.by === login) && (!states || states.includes(x.state)));
           return pageList(q, `exports:${mine}:${q.state || ""}`, rows, (x) => `${backTime(x.createdAt)}|${x.id}`, clone);
         },
       ],
@@ -7618,7 +7648,7 @@
           const login = myLogin(), active = expAll().filter((x) => x.by === login && (x.state === "queued" || x.state === "running")).length, max = expRef().limits.maxActivePerUser;
           if (active >= max) return problem(409, "BUSY", "Активных выгрузок слишком много: дождитесь или отмените", { params: { limit: "maxActivePerUser", max } });
           const x = expMake(body);
-          send("entity.created", { kind: "exportJob", entityId: x.id });
+          expSend("entity.created", x);
           return { status: 202, body: clone(x), headers: { Location: `/exports/${x.id}` } };
         },
       ],
@@ -7629,12 +7659,12 @@
         "DELETE",
         "/exports/{id}",
         (p) => {
-          const i = expAll().findIndex((e) => e.id === p.id);
-          if (i < 0) return notFound("Выгрузка");
-          if (expAll()[i].by !== myLogin()) return problem(403, "PERMISSION_DENIED", "Чужую выгрузку удаляет администратор выгрузки камеры");
-          expAll().splice(i, 1);
+          const x = expFind(p.id);
+          if (!x) return notFound("Выгрузка");
+          if (x.by !== myLogin()) return problem(403, "PERMISSION_DENIED", "Чужую выгрузку удаляет администратор выгрузки камеры");
+          expAll().splice(expAll().indexOf(x), 1);
           expWork.delete(p.id);
-          send("entity.deleted", { kind: "exportJob", entityId: p.id });
+          expSend("entity.deleted", x);
           return { status: 204, body: null };
         },
       ],
@@ -7671,7 +7701,7 @@
           const errs = expProblems(b);
           if (errs.length) return errs[0];
           const n = expMake(b, x.id);
-          send("entity.created", { kind: "exportJob", entityId: n.id });
+          expSend("entity.created", n);
           return { status: 202, body: clone(n), headers: { Location: `/exports/${n.id}` } };
         },
       ],

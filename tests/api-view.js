@@ -1,4 +1,4 @@
-/* Тесты API: закладка «Просмотр» — разговор, журнал камеры, реле, шкала, куски, удержания, отметки, дозапись. Перечни — tests/api-pages.js.
+/* Тесты API: закладка «Просмотр» — разговор, журнал камеры, реле, шкала, куски, удержания, закладки, дозапись. Перечни — tests/api-pages.js.
    Пути ядра: предметные API объекта по uid (/units/{uid}/talk, timeline, playback, holds, bookmarks, archive-fetch) — по профилям
    vms.talk/1, vms.timeline/1; реле — команда output (/units/{uid}/actions/output). */
 (() => {
@@ -158,7 +158,7 @@
     assert.status(await (await makeEnv({ fixturePatch: { stand: { keepDenied: true } } })).call("POST", `/units/${cam.id}/holds`, { from, to }), 403, "PERMISSION_DENIED");
   }, { needs: ["createUnitHold", "listUnitHolds", "verifyHold", "deleteHold"] });
 
-  test("Отметка: создать и смотреть, occurred на прошлом моменте, пустая — 422, окно", async () => {
+  test("Закладка: создать и смотреть, occurred на прошлом моменте, пустая — 422, окно", async () => {
     const env = await makeEnv();
     const m = await env.call("POST", `/units/${cam.id}/bookmarks`, { note: "тут", occurred: "2026-10-01T10:00:00Z" });
     assert.status(m, 201);
@@ -171,6 +171,109 @@
     assert.eq((await env.ok("GET", `/units/${cam.id}/bookmarks?from=2026-10-01T09:00:00Z&to=2026-10-01T11:00:00Z`)).items.length, 1, "окно");
     assert.status(await (await makeEnv({ fixturePatch: { stand: { keepDenied: true } } })).call("GET", `/units/${cam.id}/bookmarks`), 403, "PERMISSION_DENIED");
   }, { needs: ["createUnitBookmark", "listUnitBookmarks"] });
+
+  // Категории и предел длины — опции домена камеры (vms.domain.bookmarks/1, контракт 0.112.0)
+  const markDomain = async (env, bookmarks) => {
+    const { domainId } = await env.ok("GET", `/units/${cam.id}`), dom = await env.ok("GET", `/units/${domainId}`);
+    return env.call("PATCH", `/units/${domainId}`, { properties: { bookmarks } }, { "If-Match": dom.version });
+  };
+  const markRefused = (r, field, params, what) => {
+    assert.status(r, 422, "VALIDATION_FAILED", what);
+    assert.eq([r.body.field, r.body.params], [field, params], what);
+  };
+  const [theft, load] = ["0f0000aa-0000-4000-8000-000000000000", "0f0000ab-0000-4000-8000-000000000000"];
+
+  test("Закладка с категориями (0.112.0): хватит категории без комментария; незнакомая — 422; удалили категорию — закладка осталась без неё, вернули — она снова есть; запрос без полей — как раньше", async () => {
+    const env = await makeEnv(), U = `/units/${cam.id}/bookmarks`;
+    assert.status(await markDomain(env, { categories: { [theft]: { name: "Пробная кража" }, [load]: { name: "Пробная разгрузка" } } }), 200);
+    const m = await env.call("POST", U, { categories: [theft, load] });
+    assert.status(m, 201, undefined, "без комментария");
+    assert.eq([m.body.note, m.body.categories], ["", [theft, load]], "категории записаны");
+    const old = await env.ok("POST", U, { note: "как раньше" });
+    assert.eq(["categories" in old, "confidential" in old], [false, false], "прежний запрос — прежний ответ");
+    markRefused(await env.call("POST", U, { note: "x", categories: [theft, "нет такой"] }), "/categories/1", { reason: "unknownCategory", id: "нет такой" }, "незнакомая категория");
+    const none = await env.call("POST", U, { categories: [] });
+    assert.status(none, 422, "VALIDATION_FAILED", "ни комментария, ни категории");
+    assert.eq(none.body.field, "/note", "поле отказа");
+    const mine = async () => (await env.list(U)).find((x) => x.id === m.body.id);
+    assert.status(await markDomain(env, { categories: { [theft]: null } }), 200);
+    assert.eq((await mine()).categories, [load], "удалённой категории у закладки нет");
+    assert.status(await markDomain(env, { categories: { [load]: null } }), 200);
+    assert.ok(!("categories" in (await mine())), "закладка осталась без категорий");
+    assert.status(await markDomain(env, { categories: { [theft]: { name: "Пробная кража" } } }), 200);
+    assert.eq((await mine()).categories, [theft], "категория с тем же id — снова у закладки");
+  }, { needs: ["createUnitBookmark", "listUnitBookmarks", "patchUnit", "implements:vms.domain.bookmarks/1", "profile:vms.timeline/1@1.1"] });
+
+  test("Наибольшая длина закладки (0.112.0): отрезок длиннее maxHours домена — 422 /to с пределом, ровно предел — 201; предел не сохранён — длина любая, как раньше", async () => {
+    const env = await makeEnv(), U = `/units/${cam.id}/bookmarks`, from = Date.parse("2026-10-01T00:00:00Z");
+    const span = (sec) => env.call("POST", U, { note: "отрезок", type: "span", occurred: iso(from), to: iso(from + sec * 1000) });
+    assert.status(await markDomain(env, { maxHours: 3 }), 200);
+    assert.status(await span(3 * 3600), 201, undefined, "ровно предел");
+    markRefused(await span(3 * 3600 + 1), "/to", { reason: "tooLong", limitHours: 3 }, "длиннее предела");
+    assert.status(await markDomain(env, { maxHours: null }), 200);
+    assert.status(await span(100 * 3600), 201, undefined, "предела нет");
+  }, { needs: ["createUnitBookmark", "patchUnit", "implements:vms.domain.bookmarks/1", "profile:vms.timeline/1@1.1"] });
+
+  test("Конфиденциальная закладка (0.112.0): без функции CONFIDENTIAL_BOOKMARKS её нет в списке и её не поставить — 403", async () => {
+    const U = `/units/${cam.id}/bookmarks`, A = FX.access, F = "CONFIDENTIAL_BOOKMARKS", now = FX.capturedAt;
+    const row = (id, note, extra) => Object.assign({ id, deviceId: cam.id, note, type: "moment", occurred: now, at: now, by: "admin" }, extra);
+    const bookmarks = [row("0b0000aa-0000-4000-8000-000000000000", "обычная"), row("0b0000ab-0000-4000-8000-000000000000", "тайна", { confidential: true })];
+    const plain = A.roles.find((r) => r.name === "Оператор"), man = A.users.find((u) => (u.roleIds || []).length === 1 && u.roleIds[0] === plain.id && !(u.groupIds || []).length && !u.locked);
+    if (!man) ApiTest.skip("в наборе нет человека с одной ролью «Оператор»");
+    const notes = async (env) => (await env.list(U)).map((x) => [x.note, x.confidential === true]).sort();
+    const boss = await makeEnv({ fixturePatch: { bookmarks } });
+    assert.eq(await notes(boss), [["обычная", false], ["тайна", true]], "администратор видит обе");
+    const other = await makeEnv({ actAs: man.login, fixturePatch: { bookmarks } });
+    assert.eq(await notes(other), [["обычная", false]], "без функции — только обычная");
+    const no = await other.call("POST", U, { note: "x", confidential: true });
+    assert.status(no, 403, "PERMISSION_DENIED", "без функции не поставить");
+    assert.eq(no.body.params, { feature: F }, "какой функции нет");
+    assert.status(await other.call("POST", U, { note: "x", confidential: false }), 201, undefined, "обычную — можно");
+    const roles = A.roles.map((r) => (r.id === plain.id ? Object.assign({}, r, { global: Object.assign({}, r.global, { feat: r.global.feat.concat(F) }) }) : r));
+    const allowed = await makeEnv({ actAs: man.login, fixturePatch: { bookmarks, access: { roles } } });
+    assert.eq((await notes(allowed)).length, 2, "с функцией видно обе");
+    const made = await allowed.call("POST", U, { note: "секретный текст", confidential: true });
+    assert.eq([made.status, made.body.confidential], [201, true], "с функцией можно поставить");
+  }, { needs: ["createUnitBookmark", "listUnitBookmarks", "feature:bookmarkConfidential"] });
+
+  test("Конфиденциальная закладка (0.112.0): без функции о ней не говорят ни поток, ни журнал, ни его счётчики; текста в журнале нет ни для кого", async () => {
+    const env = await makeEnv(), U = `/units/${cam.id}/bookmarks`, seen = [];
+    const stop = ApiTest.subscribeForTest((m) => m.type === "entity.created" && m.kind === "bookmark" && seen.push(m.entityId));
+    await ApiTest.settle();
+    const make = async (body) => (await env.ok("POST", U, body)).id;
+    const log = async () => (await env.ok("GET", "/journal?limit=50")).items.filter((e) => ["bookmark.add", "api.createUnitBookmark"].includes(e.kind));
+    const count = async () => (((await env.ok("GET", "/journal/facets")).facets.kind || []).find((x) => x.value === "bookmark.add") || { count: 0 }).count;
+    const was = [await log(), await count()].map((x) => (Array.isArray(x) ? x.length : x));
+    const secret = await make({ note: "секретный текст", confidential: true });
+    await ApiTest.settle();
+    assert.eq(seen, [secret], "с функцией событие приходит");
+    assert.eq([(await log()).length, await count()], [was[0] + 2, was[1] + 1], "с функцией записи в журнале есть");
+    assert.ok(!JSON.stringify(await log()).includes("секретный текст"), "текста закладки в журнале нет");
+    // Тот же стенд, другой человек: роль «Оператор», функции нет
+    const plain = FX.access.roles.find((r) => r.name === "Оператор"), man = FX.access.users.find((u) => (u.roleIds || []).length === 1 && u.roleIds[0] === plain.id && !(u.groupIds || []).length && !u.locked);
+    if (!man) ApiTest.skip("в наборе нет человека с одной ролью «Оператор»");
+    await env.ok("POST", "/test/act-as", { login: man.login });
+    assert.eq([(await log()).length, await count()], was, "записей о закладке нет, в счётчиках тоже");
+    const open = await make({ note: "обычная" });
+    await ApiTest.settle();
+    assert.eq(seen, [secret, open], "об обычной закладке событие есть");
+    assert.eq((await log()).length, was[0] + 2, "и записи в журнале");
+    stop();
+  }, { needs: ["createUnitBookmark", "listJournal", "listJournalFacets", "feature:bookmarkConfidential", "feature:journalAuditObjects"] });
+
+  test("Конфиденциальная закладка (0.112.0): выгрузку по ней без функции видит только автор — её нет в списке, по id — 404", async () => {
+    const A = FX.access, id = "0b0000ac-0000-4000-8000-000000000000", at = FX.capturedAt, plain = A.roles.find((r) => r.name === "Оператор");
+    const man = A.users.find((u) => (u.roleIds || []).length === 1 && u.roleIds[0] === plain.id && !(u.groupIds || []).length && !u.locked);
+    if (!man) ApiTest.skip("в наборе нет человека с одной ролью «Оператор»");
+    const job = (n, by) => ({ id: `0b6d0c0e-1111-4222-8333-44445555000${n}`, state: "failed", createdAt: at, by, progress: { percent: 100, done: 1, total: 1 }, parts: [{ uid: cam.id, state: "fail", percent: 0, code: "unreachable", at }], files: [],
+      request: { mode: "frame", cameras: [{ uid: cam.id }], at, format: "jpg", comment: "тайна", bookmarkId: id }, enforced: { privacy: false, watermark: false, password: false }, transcode: false });
+    const fixturePatch = { bookmarks: [{ id, deviceId: cam.id, note: "тайна", type: "moment", occurred: at, at, by: "admin", confidential: true }], exports: [job(1, "admin"), job(2, man.login)] };
+    const boss = await makeEnv({ fixturePatch });
+    assert.eq((await boss.list("/exports")).length, 2, "с функцией видно обе");
+    const other = await makeEnv({ actAs: man.login, fixturePatch });
+    assert.eq((await other.list("/exports")).map((x) => x.id), [job(2).id], "без функции — только своя");
+    for (const [method, path] of [["GET", ""], ["DELETE", ""], ["POST", "/cancel"]]) assert.status(await other.call(method, `/exports/${job(1).id}${path}`), 404, "NOT_FOUND", `${method} ${path}`);
+  }, { needs: ["listExports", "getExport", "deleteExport", "cancelExport", "feature:bookmarkConfidential"] });
 
   test("Закрепить: сутки на просьбу, per_person 7, refused только о подаче; нет основной — 409", async () => {
     const env = await makeEnv();

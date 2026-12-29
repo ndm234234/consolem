@@ -30,6 +30,7 @@
     "vms.domain.maps/1",
     "vms.domain.export/1",
     "vms.domain.video/1",
+    "vms.domain.bookmarks/1",
     "vms.cloud/1"
    ],
    "capabilities": [
@@ -1454,6 +1455,63 @@
        }
       },
       "description": "Вид маски приватности в видео домена. Перенесено из AccessPolicy.privacyMask (устарело в 0.47.0, снято в 0.52.0). Профиль vms.domain.video/1"
+     },
+     "bookmarks": {
+      "x-label": {
+       "key": "field.domain.bookmarks",
+       "text": "Закладки",
+       "lang": "ru"
+      },
+      "x-ui-group": {
+       "key": "group.domain.bookmarks",
+       "text": "Закладки",
+       "lang": "ru"
+      },
+      "x-ui-order": 1,
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "maxHours": {
+        "x-label": {
+         "key": "field.domain.bookmarks.maxHours",
+         "text": "Наибольшая длина закладки",
+         "lang": "ru"
+        },
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 60,
+        "default": 2,
+        "x-ui-unit": "ч",
+        "description": "Закладку-отрезок длиннее сервер не принимает. Закладки, которые уже есть, не меняются"
+       },
+       "categories": {
+        "x-label": {
+         "key": "field.domain.bookmarks.categories",
+         "text": "Категории",
+         "lang": "ru"
+        },
+        "type": "object",
+        "additionalProperties": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "name"
+         ],
+         "properties": {
+          "name": {
+           "x-label": {
+            "key": "field.domain.bookmarks.categories.name",
+            "text": "Название",
+            "lang": "ru"
+           },
+           "type": "string",
+           "maxLength": 64
+          }
+         }
+        },
+        "description": "Категории закладок: id → название. Профиль vms.domain.bookmarks/1"
+       }
+      }
      },
      "watermarkPreset": {
       "x-label": {
@@ -13873,7 +13931,7 @@
         "type": "boolean",
         "x-label": {
          "key": "field.camera.export.bookmarks",
-         "text": "Добавить отметки",
+         "text": "Добавить закладки",
          "lang": "ru"
         },
         "description": "Пункт D10: добавить в файл маркеры закладок. Нет поля — false",
@@ -40729,7 +40787,7 @@
        {
         "id": "mark",
         "function": "live",
-        "label": "Поставить отметку",
+        "label": "Добавить закладку",
         "defaultKey": "Ctrl+B"
        },
        {
@@ -42307,6 +42365,18 @@
    ]
   },
   {
+   "id": "vms.domain.bookmarks/1",
+   "label": {
+    "key": "profile.vms.domain.bookmarks/1",
+    "text": "Опции домена: закладки",
+    "lang": "ru"
+   },
+   "version": "1.0",
+   "properties": [
+    "bookmarks"
+   ]
+  },
+  {
    "id": "vms.domain.export/1",
    "label": {
     "key": "profile.vms.domain.export/1",
@@ -42759,7 +42829,7 @@
     "text": "Архив: шкала и записи",
     "lang": "ru"
    },
-   "version": "1.0",
+   "version": "1.1",
    "properties": [],
    "apis": [
     "timeline",
@@ -43093,6 +43163,23 @@
     },
     "ntp": {
      "server": "pool.ntp.org"
+    },
+    "bookmarks": {
+     "maxHours": 2,
+     "categories": {
+      "0f000001-0000-4000-8000-000000000000": {
+       "name": "Кража"
+      },
+      "0f000002-0000-4000-8000-000000000000": {
+       "name": "Погрузка и разгрузка"
+      },
+      "0f000003-0000-4000-8000-000000000000": {
+       "name": "Проход без пропуска"
+      },
+      "0f000004-0000-4000-8000-000000000000": {
+       "name": "Для полиции"
+      }
+     }
     },
     "mapProviders": {
      "google": {
@@ -90819,7 +90906,7 @@
    "actor": "ivan",
    "category": "audit",
    "level": "audit",
-   "text": "Изменение отметки: камера «Склад офиса», отметка «Разгрузка», Имя: Разгрузка → Разгрузка, машина 2",
+   "text": "Изменение закладки: камера «Склад офиса», закладка «Разгрузка», Имя: Разгрузка → Разгрузка, машина 2",
    "source": "client",
    "kind": "bookmark.set",
    "occurredAt": "2026-10-28T18:47:55Z",
@@ -90845,7 +90932,7 @@
    "actor": "ivan",
    "category": "audit",
    "level": "audit",
-   "text": "Удаление отметки: камера «Склад офиса», отметка «Проба»",
+   "text": "Удаление закладки: камера «Склад офиса», закладка «Проба»",
    "source": "client",
    "kind": "bookmark.del",
    "occurredAt": "2026-10-28T18:40:20Z",
@@ -92210,7 +92297,8 @@
     "moveCheckLicense",
     "moveWaitLink",
     "unitsNoArchive",
-    "journalByServer"
+    "journalByServer",
+    "bookmarkConfidential"
    ],
    "sections": [
     {
@@ -92736,6 +92824,57 @@
    }
   ]
  },
+ "bookmarks": [
+  {
+   "id": "0b000001-0000-4000-8000-000000000000",
+   "deviceId": "30000044-0000-4000-8000-000000000000",
+   "note": "Разгрузка, машина 2",
+   "type": "span",
+   "occurred": "2026-10-29T08:39:00Z",
+   "to": "2026-10-29T08:46:00Z",
+   "at": "2026-10-29T08:47:00Z",
+   "by": "ivan",
+   "categories": [
+    "0f000002-0000-4000-8000-000000000000"
+   ]
+  },
+  {
+   "id": "0b000002-0000-4000-8000-000000000000",
+   "deviceId": "30000044-0000-4000-8000-000000000000",
+   "note": "",
+   "type": "moment",
+   "occurred": "2026-10-29T08:51:00Z",
+   "at": "2026-10-29T08:51:00Z",
+   "by": "ivan",
+   "categories": [
+    "0f000003-0000-4000-8000-000000000000"
+   ]
+  },
+  {
+   "id": "0b000003-0000-4000-8000-000000000000",
+   "deviceId": "30000044-0000-4000-8000-000000000000",
+   "note": "Коробку вынесли через боковую дверь",
+   "type": "span",
+   "occurred": "2026-10-29T08:34:00Z",
+   "to": "2026-10-29T08:36:00Z",
+   "at": "2026-10-29T08:40:00Z",
+   "by": "admin",
+   "categories": [
+    "0f000001-0000-4000-8000-000000000000",
+    "0f000004-0000-4000-8000-000000000000"
+   ],
+   "confidential": true
+  },
+  {
+   "id": "0b000004-0000-4000-8000-000000000000",
+   "deviceId": "30000044-0000-4000-8000-000000000000",
+   "note": "Проверить замок на воротах",
+   "type": "moment",
+   "occurred": "2026-10-29T08:56:00Z",
+   "at": "2026-10-29T08:56:00Z",
+   "by": "ivan"
+  }
+ ],
  "archiveWatches": [
   {
    "id": "f0000001-0006-4000-8000-000000000000",

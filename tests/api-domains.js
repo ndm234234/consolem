@@ -1132,6 +1132,57 @@
     assert.eq((await env.ok("GET", U(d1.id))).properties.watermarkPreset, "largeBright", "отказ ничего не записал");
   }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.video/1", since: "1.2" });
 
+  test("Закладки домена (vms.domain.bookmarks/1): наибольшая длина 1–60 часов, 2 по умолчанию; категории — id и название: добавить, переименовать, удалить; пустое и повторное название — 422", async () => {
+    const env = await makeEnv(), at = (id) => `/properties/bookmarks/categories/${id}/name`;
+    const [a, b] = ["0f0000ba-0000-4000-8000-000000000000", "0f0000bb-0000-4000-8000-000000000000"];
+    const { maxHours } = (await env.ok("GET", "/kinds/domain")).schema.properties.bookmarks.properties;
+    assert.eq([maxHours.minimum, maxHours.maximum, maxHours.default], [1, 60, 2], "пределы и умолчание");
+    const own = async () => (await env.ok("GET", U(d1.id))).properties.bookmarks || {}, was = (await own()).categories || {};
+    const put = (bookmarks) => domPatch(env, { bookmarks });
+    assert.status(await put({ maxHours: 24 }), 200);
+    for (const n of [0, 61]) await optField(env, { bookmarks: { maxHours: n } }, "/properties/bookmarks/maxHours");
+    assert.status(await put({ categories: { [a]: { name: "Проба один" } } }), 200);
+    assert.status(await put({ categories: { [b]: { name: "Проба два" } } }), 200, undefined, "вторая правка первую не стирает");
+    assert.eq(await own(), { maxHours: 24, categories: Object.assign({}, was, { [a]: { name: "Проба один" }, [b]: { name: "Проба два" } }) }, "обе на месте, прежние тоже");
+    const no = async (name, reason, what) => {
+      const r = await put({ categories: { [b]: { name } } });
+      assert.status(r, 422, "VALIDATION_FAILED", what);
+      assert.eq([r.body.field, (r.body.params || {}).reason], [at(b), reason], what);
+    };
+    await no(" ПРОБА один ", "duplicate", "то же название без учёта регистра и пробелов");
+    await no("   ", "blank", "название из пробелов");
+    await no("", "blank", "пустое название");
+    for (const value of [{ name: "Проба три" }, null]) await optField(env, { bookmarks: { categories: { constructor: value } } }, "/properties/bookmarks/categories/constructor", "badId");
+    await optField(env, { bookmarks: { categories: { [b]: { name: "я".repeat(65) } } } }, at(b));
+    assert.status(await put({ categories: { [a]: null, [b]: { name: "Проба один" } } }), 200, undefined, "название удалённой свободно");
+    assert.eq((await own()).categories, Object.assign({}, was, { [b]: { name: "Проба один" } }), "удалена и переименована");
+  }, { needs: ["getUnit", "patchUnit", "getKind"], layer: "profile:vms.domain.bookmarks/1", since: "1.0" });
+
+  test("Закладки домена: операция удаляет категорию, откат возвращает её с тем же id", async () => {
+    const env = await makeEnv(), id = "0f0000bc-0000-4000-8000-000000000000";
+    const own = async () => ((await env.ok("GET", U(d1.id))).properties.bookmarks || {}).categories || {};
+    assert.status(await domPatch(env, { bookmarks: { categories: { [id]: { name: "Проба отката" } } } }), 200);
+    const { version } = await env.ok("GET", U(d1.id)), patch = { properties: { bookmarks: { categories: { [id]: null } } } };
+    const op = await env.ok("POST", "/operations", { idempotencyKey: key(), items: [{ uid: d1.id, patch }], expectedVersions: { [d1.id]: version } });
+    assert.eq((await env.finished(op.id)).failed, 0, "удалена операцией");
+    assert.ok(!(id in (await own())), "категории нет");
+    assert.eq((await env.finished((await env.ok("POST", `/operations/${op.id}/revert`, {})).id)).failed, 0, "откат прошёл");
+    assert.eq((await own())[id], { name: "Проба отката" }, "вернулась с тем же id");
+  }, { needs: ["getUnit", "patchUnit", "createOperation", "revertOperation"], layer: "profile:vms.domain.bookmarks/1", since: "1.0" });
+
+  test("Закладки домена: в журнале по строке на категорию — названия, а не id; предел сняли — «—»", async () => {
+    const env = await makeEnv(), [a, b] = ["0f0000bd-0000-4000-8000-000000000000", "0f0000be-0000-4000-8000-000000000000"];
+    const last = async () => { const f = (await env.ok("GET", "/journal?limit=20")).items.find((e) => e.deviceId === d1.id && !e.kind.startsWith("api.")).fields; return (f.changes || [f.change]).map((c) => [c.before, c.after]); };
+    assert.status(await domPatch(env, { bookmarks: { categories: { [a]: { name: "Проба один" }, [b]: { name: "Проба два" } } } }), 200);
+    assert.eq(await last(), [["—", "Проба один"], ["—", "Проба два"]], "добавлены");
+    assert.status(await domPatch(env, { bookmarks: { categories: { [a]: null, [b]: { name: "Проба три" } } } }), 200);
+    assert.eq(await last(), [["Проба один", "—"], ["Проба два", "Проба три"]], "удалена и переименована");
+    assert.status(await domPatch(env, { bookmarks: { maxHours: 3 } }), 200);
+    assert.status(await domPatch(env, { bookmarks: { maxHours: null } }), 200);
+    const [[was, now]] = await last();
+    assert.ok(was.startsWith("3") && now === "—", `предел снят: ${was} → ${now}`);
+  }, { needs: ["getUnit", "patchUnit", "listJournal", "feature:journalAuditObjects"], layer: "profile:vms.domain.bookmarks/1", since: "1.0" });
+
   test("Опции домена: прочитанные properties целиком принимаются обратно — 200, значения прежние", async () => {
     const env = await makeEnv();
     const { properties } = await env.ok("GET", U(d1.id));

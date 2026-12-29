@@ -3309,7 +3309,16 @@
   const keepRefused = (rec, ctx) => otherCluster(rec, rec.id, ctx) || (ctx.db.stand.keepDenied ? ctx.problem(403, "PERMISSION_DENIED", "Нет права") : null);
   const backTime = (at) => String(9e15 - Date.parse(at)).padStart(17, "0");
   // Закладка — момент или отрезок (ADR-0117 доп. (1) п. 2): у старых строк типа нет, это момент
-  const markShow = (m) => Object.assign({ type: "moment" }, clone(m));
+  // Категории закладок и предел длины — у домена камеры (vms.domain.bookmarks/1). Закладка хранит id: категорию удалили — её нет
+  // и в ответе, удаление отменили — она снова на месте
+  const markOptions = (rec, ctx) => { const u = ctx.units.get(rec.id), d = u && ctx.units.get(u.domainId); return (d && props(d).bookmarks) || {}; };
+  const markShow = (m, known) => {
+    const out = Object.assign({ type: "moment" }, clone(m)), ids = (m.categories || []).filter((id) => Object.hasOwn(known, id));
+    delete out.categories;
+    delete out.confidential;
+    return Object.assign(out, ids.length ? { categories: ids } : {}, m.confidential ? { confidential: true } : {});
+  };
+  const MARK_SECRET = "CONFIDENTIAL_BOOKMARKS";
   const markEnd = (m) => Date.parse(m.type === "span" && m.to ? m.to : m.occurred);
   // Сутки с записью — в поясе системы (Me.timezone)
   const recDay = (ms, ctx) => new Date(ms).toLocaleDateString("sv-SE", { timeZone: ctx.db.timezone || "UTC" });
@@ -3351,25 +3360,36 @@
       return { status: 201, body: holdShow(h, ctx) };
     },
     bookmarks(rec, q, ctx) {
-      if (ctx.db.stand.keepDenied) return ctx.problem(403, "PERMISSION_DENIED", "Нет права на отметки");
+      if (ctx.db.stand.keepDenied) return ctx.problem(403, "PERMISSION_DENIED", "Нет права на закладки");
       const from = q.from ? Date.parse(q.from) : -Infinity, to = q.to ? Date.parse(q.to) : Infinity;
-      // Отрезок попадает в окно, если пересекает его
-      const rows = marksAll(ctx).filter((m) => m.deviceId === rec.id && markEnd(m) >= from && Date.parse(m.occurred) <= to);
-      return ctx.pageList(q, `bookmarks:${rec.id}`, rows, (m) => `${backTime(m.occurred)}|${m.id}`, markShow);
+      // Конфиденциальную закладку без функции роли не отдаём: ни в списке, ни в счётчике. Отрезок попадает в окно, если пересекает его
+      const secret = ctx.hasFeature(MARK_SECRET), known = markOptions(rec, ctx).categories || {};
+      const rows = marksAll(ctx).filter((m) => m.deviceId === rec.id && (secret || !m.confidential) && markEnd(m) >= from && Date.parse(m.occurred) <= to);
+      return ctx.pageList(q, `bookmarks:${rec.id}`, rows, (m) => `${backTime(m.occurred)}|${m.id}`, (m) => markShow(m, known));
     },
     bookmark(rec, body, ctx) {
       const bad = keepRefused(rec, ctx);
       if (bad) return bad;
-      if (!trimmed(body.note)) return ctx.problem(422, "VALIDATION_FAILED", "Напишите заметку", { field: "note" });
+      if (body.confidential === true && !ctx.hasFeature(MARK_SECRET))
+        return ctx.problem(403, "PERMISSION_DENIED", "Нет права на конфиденциальные закладки", { field: "confidential", params: { feature: MARK_SECRET } });
+      const { categories: known = {}, maxHours } = markOptions(rec, ctx), ids = body.categories || [];
+      const lost = ids.findIndex((id) => !Object.hasOwn(known, id));
+      if (lost >= 0) return ctx.problem(422, "VALIDATION_FAILED", "Такой категории закладок в домене нет", { field: `categories/${lost}`, params: { reason: "unknownCategory", id: ids[lost] } });
+      if (!trimmed(body.note) && !ids.length) return ctx.problem(422, "VALIDATION_FAILED", "Напишите комментарий или выберите категорию", { field: "note" });
       const at = ctx.iso(ctx.now()), type = body.type || "moment";
-      const m = { id: ctx.uuid("bookmark"), deviceId: rec.id, note: body.note.trim(), type, occurred: body.occurred || at, at, by: ctx.myLogin() };
+      const m = { id: ctx.uuid("bookmark"), deviceId: rec.id, note: (body.note || "").trim(), type, occurred: body.occurred || at, at, by: ctx.myLogin() };
       if (type === "span") {
         if (!(Date.parse(body.to) > Date.parse(m.occurred))) return ctx.problem(422, "VALIDATION_FAILED", "Конец отрезка позже начала", { field: "to" });
+        // Предел домена — только сохранённый: домен без него принимает отрезки любой длины, как до 0.112.0
+        if (maxHours && Date.parse(body.to) - Date.parse(m.occurred) > maxHours * 3600000)
+          return ctx.problem(422, "VALIDATION_FAILED", "Закладка длиннее предела домена", { field: "to", params: { reason: "tooLong", limitHours: maxHours } });
         m.to = body.to;
       } else if (body.to) return ctx.problem(422, "VALIDATION_FAILED", "Конец — только у отрезка", { field: "to" });
+      if (ids.length) m.categories = [...new Set(ids)];
+      if (body.confidential === true) m.confidential = true;
       marksAll(ctx).push(m);
-      ctx.send("entity.created", { kind: "bookmark", entityId: m.id, payload: { deviceId: rec.id } });
-      return { status: 201, body: markShow(m) };
+      ctx.send("entity.created", { kind: "bookmark", entityId: m.id, payload: { deviceId: rec.id } }, m.confidential ? () => ctx.hasFeature(MARK_SECRET) : undefined);
+      return { status: 201, body: markShow(m, known) };
     },
     // Сутки с записью для календаря окна выгрузки (GET /units/{uid}/recording-days): from, to — даты, нет — последние 31 сутки
     days(rec, q, ctx) {
@@ -4461,6 +4481,26 @@
     }
     return null;
   }
+  // vms.domain.bookmarks/1: категории закладок — id → название. Название не пустое и одно на домен, без учёта регистра.
+  // given — категории правки: сохранённые соседние правка не проверяет
+  function domainBookmarksProblem(p, ctx, given) {
+    const at = (id) => `/properties/bookmarks/categories/${id.replace(/~/g, "~0").replace(/\//g, "~1")}`;
+    // Имена из прототипа объекта (constructor, __proto__) проверка схемы пропускает, а слияние правки теряет: id категории — не они
+    const odd = Object.keys(given || ((p || {}).bookmarks || {}).categories || {}).find((id) => id in Object.prototype);
+    if (odd !== undefined) return optBad(ctx, at(odd), "Такой id категории взять нельзя", { reason: "badId" });
+    const all = Object.entries(((p || {}).bookmarks || {}).categories || {}), word = (c) => String(c.name).trim().toLowerCase();
+    for (const [id, c] of all) {
+      if (given && !Object.hasOwn(given, id)) continue;
+      const field = `${at(id)}/name`;
+      if (!word(c)) return optBad(ctx, field, "У категории закладок нет названия", { reason: "blank" });
+      if (all.some(([other, x]) => other !== id && word(x) === word(c))) return optBad(ctx, field, "Категория с таким названием уже есть", { reason: "duplicate", name: c.name.trim() });
+    }
+    return null;
+  }
+  const domainBookmarks = {
+    beforeCreate: (u, parent, ctx) => domainBookmarksProblem(props(u), ctx),
+    beforeSet: (u, patch, whole, ctx) => (optTouched(patch, "bookmarks") ? domainBookmarksProblem(whole, ctx, (patch.properties.bookmarks || {}).categories || {}) : null),
+  };
   const domainExport = {
     beforeCreate: (u, parent, ctx) => domainExportProblem(props(u).export, props(u), ctx),
     // Проверяются только присланные файлы: файл, который сервер уже забрал, правка других полей не трогает
@@ -4775,7 +4815,7 @@
 
   const HOOKS = {
     "vms.domain.storage/1": {}, "vms.domain.ptz/1": {}, "vms.domain.time/1": {}, "vms.domain.video/1": domainVideo,
-    "vms.domain.alarms/1": domainAlarms, "vms.domain.maps/1": domainMaps, "vms.domain.export/1": domainExport,
+    "vms.domain.alarms/1": domainAlarms, "vms.domain.maps/1": domainMaps, "vms.domain.export/1": domainExport, "vms.domain.bookmarks/1": domainBookmarks,
     "vms.discovery/1": discovery, "vms.scenarios/1": scenarios, "vms.relays/1": relays, "vms.cloud/1": cloud,
     "core.domain/1": domain, "core.task/1": task, "core.step/1": step, "core.work/1": work, "vms.server/1": server, "core.folder/1": folder, "vms.archive/1": archive, "vms.volume/1": volume,
     "vms.camera/1": camera, "vms.stream/1": stream, "vms.detector/1": detector, "vms.subdetector/1": subdetector, "vms.acs/1": acs,
