@@ -76,6 +76,8 @@ test("уровень выбирают схемой: правка ждёт в п�
   }
   await undoOptions(page);
   await expect.poll(() => levels(stand.url)).toEqual(Object.fromEntries(before.map((d) => [d.name, engagement(d)])));
+  // Отмена возвращает домены по одному: пока значения разные, на экране строки доменов
+  await expect(page.getByRole("radiogroup", { name: LABEL })).toHaveCount(1);
   await expect(level(page, "Средняя")).toBeChecked();
 });
 
@@ -129,10 +131,24 @@ test("разные значения: у каждого домена свой р�
     "Домен 4": "medium",
   });
 
-  await page.getByRole("button", { name: "Всем доменам как в «Домен 1»" }).click();
-  await expect(page.getByRole("radio")).toHaveCount(3);
-  await expect(level(page, "Отсутствует")).toBeChecked();
+  // Правка сделала значения одинаковыми: строки стоят до «Применить», фокус остаётся на кнопке
+  const same = page.getByRole("button", { name: "Всем доменам как в «Домен 1»" });
+  await chosen("Домен 3").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(chosen("Домен 3")).toHaveText("Отсутствует");
+  await expect(chosen("Домен 3")).toBeFocused();
+  await expect(same).toBeDisabled();
+  expect(await topOf(page, "Время на реакцию"), "соседняя карточка стоит на месте").toBe(top);
+  await page.keyboard.press("ArrowLeft");
+  await expect(chosen("Домен 3")).toHaveText("Максимальная");
+  await expect(foot(page)).toBeHidden();
+
+  await same.click();
+  await expect(chosen("Домен 3")).toHaveText("Отсутствует");
+  await expect(page.getByRole("radiogroup", { name: LABEL })).toHaveCount(3);
   await applyOptions(page);
+  await expect(page.getByRole("radiogroup", { name: LABEL })).toHaveCount(1);
+  await expect(level(page, "Отсутствует")).toBeChecked();
   expect((await levels(stand.url))["Домен 3"]).toBe("none");
 });
 

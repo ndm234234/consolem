@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { Unit } from "../../core/api/gen/contract.schemas";
 import { covers, useDrafts } from "../../core/draft/drafts";
 import { useT } from "../../core/i18n/I18n";
@@ -49,7 +49,13 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
   const open = editable.filter((d) => !isShut(d));
   const value = first ? read(first) : domains[0] && read(domains[0]);
   const differs = !setting.policy && online.some((d) => !same(read(d), value));
-  const byDomain = differs || (open.length > 0 && open.length < online.length);
+  const about = setting.control.type === "select" ? setting.control.about : undefined;
+  // Правка сделала значения доменов одинаковыми: под схемами их строки остаются до «Применить». Иначе кнопка пропала бы
+  // из-под мыши и фокуса, а карточки ниже сдвинулись бы
+  const [rows, setRows] = useState(differs);
+  const split = differs || (rows && about !== undefined && online.some(isEdited));
+  if (split !== rows) setRows(split);
+  const byDomain = split || (open.length > 0 && open.length < online.length);
   // Политика одна на систему: домен без связи ей не мешает
   const closed = setting.policy
     ? !system.can("patchAccessPolicy")
@@ -60,8 +66,7 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
   const tip = shut && !closed ? t("opt.needs", { x: t(gate.label) }) : undefined;
   const Extra = EXTRAS[setting.id];
   const changed = setting.initial !== undefined && value !== undefined && !same(value, setting.initial);
-  // Ряд кнопок показывает все значения: вернуть умолчание — одно нажатие и без ссылки
-  const about = setting.control.type === "select" ? setting.control.about : undefined;
+  // Схемы показывают все значения: вернуть умолчание — одно нажатие и без ссылки
   const levels =
     about && setting.control.type === "select"
       ? setting.control.options.flatMap(([id, name]) => (about[id] ? [{ id, name: t(name), about: t(about[id]) }] : []))
@@ -134,11 +139,12 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
         {offline.map(old)}
         {!closed &&
           open[0] &&
-          open.some((d) => !same(read(d), read(open[0] ?? d))) &&
+          ((split && about) || open.some((d) => !same(read(d), read(open[0] ?? d)))) &&
           setting.control.type !== "events" && (
             <button
               type="button"
               className="lk lk-act op-rst"
+              disabled={!open.some((d) => !same(read(d), read(open[0] ?? d)))}
               onClick={() => {
                 set(open)(open[0] && read(open[0]));
               }}

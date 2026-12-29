@@ -91,6 +91,10 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.op-row:has(.al-legend) .op-rst:disabled {
+  color: var(--one-fg-disabled);
+  cursor: default;
+}
 @container (max-width: 560px) {
   .al-list {
     grid-template-columns: minmax(0, 1fr);
