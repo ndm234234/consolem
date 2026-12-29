@@ -37,7 +37,7 @@ export function Marks({ unit, player, timeline }: { unit: Unit; player: Player; 
       periods: [type === "span" && to ? { from: at, to: Date.parse(to) } : { from: at - pad, to: at + pad }],
       bookmarkId: id,
       comment: note,
-      origin: t("view.origin.mark", { note, at: time.short(at) }),
+      origin: t("view.origin.mark", { note: note || t("marks.unnamed"), at: time.short(at) }),
     });
   };
   return (
@@ -54,7 +54,7 @@ export function Marks({ unit, player, timeline }: { unit: Unit; player: Player; 
                     {time.short(at)}
                     {till}
                   </span>{" "}
-                  {m.note} <span className="sub">{m.by}</span>
+                  {m.note || (namesOf(m).length ? "" : t("marks.unnamed"))} <span className="sub">{m.by}</span>
                 </button>{" "}
                 {m.confidential && (
                   <span className="mk-lock" role="img" aria-label={t("marks.secret")} title={t("marks.secret")}>

@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useT } from "../../../core/i18n/I18n";
 import { Chips } from "../../../form/Chips";
 import { Icon } from "../../../ui/Icon";
@@ -13,6 +14,7 @@ interface Props {
 /** Категории новой закладки: одна или несколько. */
 export function CategoryPick({ options, value, onChange }: Props) {
   const t = useT();
+  const list = useRef<HTMLSelectElement>(null);
   if (options.length <= CHIPS)
     return <Chips label={t("marks.categories")} options={options} value={value} onChange={onChange} />;
   return (
@@ -28,7 +30,11 @@ export function CategoryPick({ options, value, onChange }: Props) {
               className="pf-chip on"
               title={drop}
               aria-label={drop}
-              onClick={() => onChange(value.filter((id) => id !== o.id))}
+              onClick={() => {
+                onChange(value.filter((id) => id !== o.id));
+                // Кнопка исчезает: фокус — на список, где выбирают снова
+                list.current?.focus();
+              }}
             >
               {o.label}
               <Icon name="x" size={14} />
@@ -36,6 +42,7 @@ export function CategoryPick({ options, value, onChange }: Props) {
           );
         })}
       <select
+        ref={list}
         data-finder=""
         aria-label={t("marks.categories")}
         value=""

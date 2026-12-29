@@ -9,7 +9,7 @@ import { domainCard } from "../cards/core.domain";
 import { folderCard } from "../cards/core.folder";
 import { workCards } from "../cards/core.work";
 import { archiveCard } from "../cards/vms.archive";
-import { OptionPlanNote, optionPlanLines } from "../sections/options";
+import { categoryWords, OptionPlanNote, optionPlanLines } from "../sections/options";
 import { cameraCard } from "../cards/vms.camera";
 import { scriptCard } from "../cards/vms.script";
 import { streamCard } from "../cards/vms.camera/streams/plan";
@@ -30,7 +30,7 @@ export const CARDS: readonly ProfileCard[] = [
   detectorCard,
   subdetectorCard,
   // Опции домена правит раздел «Опции»: его слова — и в плане карточки
-  { ...domainCard, planLines: optionPlanLines, PlanNote: OptionPlanNote },
+  { ...domainCard, ...categoryWords, planLines: optionPlanLines, PlanNote: OptionPlanNote },
   folderCard,
   scriptCard,
   serverCard,

@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { createUnitBookmark } from "../../../core/api/gen/contract";
+import { ApiError } from "../../../core/api/problem";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useT } from "../../../core/i18n/I18n";
 import { useProblemText } from "../../../core/i18n/useProblemText";
@@ -14,6 +15,14 @@ import "./marks-form.css";
 
 const UNITS = [1, 60, 3600] as const;
 const HOUR = 3600;
+
+/** Настройки домена сменили, пока закладка уходила: что не так — словами формы. null — общие слова. */
+function refusalOf(error: unknown, t: ReturnType<typeof useT>): string | null {
+  const params = error instanceof ApiError ? error.problem?.params : undefined;
+  if (params?.["reason"] === "unknownCategory") return t("marks.lost");
+  const limit = params?.["reason"] === "tooLong" ? params["limitHours"] : undefined;
+  return typeof limit === "number" ? t("marks.tooLong", { n: limit }) : null;
+}
 
 /** Новая закладка камеры: комментарий или категория, момент или отрезок. */
 export function NewMark({ unit, player }: { unit: Unit; player: Player }) {
@@ -29,6 +38,14 @@ export function NewMark({ unit, player }: { unit: Unit; player: Player }) {
   const [chosen, setChosen] = useState<readonly string[]>([]);
   const [secret, setSecret] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
+  /** Человек поправил форму — прежний отказ больше не о ней. */
+  const typed =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      setRefused(null);
+      set(value);
+    };
   // Категорию удалили, пока форма открыта, — её больше не шлём
   const picked = chosen.filter((id) => categories.some((c) => c.id === id));
   const seconds = Number(length) * per;
@@ -39,6 +56,7 @@ export function NewMark({ unit, player }: { unit: Unit; player: Player }) {
       : isSpan && maxHours !== undefined && seconds > maxHours * HOUR
         ? t("marks.tooLong", { n: maxHours })
         : null;
+  const bad = problem ?? refused;
   const isEmpty = !note.trim() && !picked.length;
   const isReady = !problem && !isEmpty;
   const add = async () => {
@@ -48,6 +66,7 @@ export function NewMark({ unit, player }: { unit: Unit; player: Player }) {
     const start = head ?? player.moment - seconds * 1000;
     const iso = (ms: number) => new Date(ms).toISOString();
     setBusy(true);
+    setRefused(null);
     try {
       await createUnitBookmark(unit.uid, {
         ...(note.trim() && { note: note.trim() }),
@@ -62,7 +81,9 @@ export function NewMark({ unit, player }: { unit: Unit; player: Player }) {
       setSecret(false);
       void client.invalidateQueries({ queryKey: ["bookmarks", unit.uid] });
     } catch (e) {
-      toast(problemText(e));
+      const why = refusalOf(e, t);
+      if (why) setRefused(why);
+      else toast(problemText(e));
     } finally {
       setBusy(false);
     }
@@ -77,7 +98,7 @@ export function NewMark({ unit, player }: { unit: Unit; player: Player }) {
           placeholder={t("view.mark.hint")}
           aria-label={t("marks.comment")}
           value={note}
-          onChange={(e) => setNote(e.target.value)}
+          onChange={(e) => typed(setNote)(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") void add();
           }}
@@ -85,7 +106,7 @@ export function NewMark({ unit, player }: { unit: Unit; player: Player }) {
         <select
           aria-label={t("view.mark.type")}
           value={type}
-          onChange={(e) => setType(e.target.value === "span" ? "span" : "moment")}
+          onChange={(e) => typed(setType)(e.target.value === "span" ? "span" : "moment")}
         >
           <option value="moment">{t("view.mark.moment")}</option>
           <option value="span">{t("view.mark.span")}</option>
@@ -98,9 +119,13 @@ export function NewMark({ unit, player }: { unit: Unit; player: Player }) {
               aria-label={t("marks.length")}
               aria-invalid={problem ? true : undefined}
               value={length}
-              onChange={(e) => setLength(e.target.value)}
+              onChange={(e) => typed(setLength)(e.target.value)}
             />
-            <select aria-label={t("marks.lengthUnit")} value={per} onChange={(e) => setPer(Number(e.target.value))}>
+            <select
+              aria-label={t("marks.lengthUnit")}
+              value={per}
+              onChange={(e) => typed(setPer)(Number(e.target.value))}
+            >
               {UNITS.map((u) => (
                 <option key={u} value={u}>
                   {t(`opt.unit.${u}`)}
@@ -119,18 +144,19 @@ export function NewMark({ unit, player }: { unit: Unit; player: Player }) {
           {t("view.mark.add")}
         </Button>
       </div>
-      {problem && (
+      {bad && (
         <p className="mk-bad" role="alert">
-          {problem}
+          {bad}
         </p>
       )}
       {categories.length > 0 && (
         <div className="mk-cats">
           <span className="sub">{t("marks.categories")}</span>
-          <CategoryPick options={categories} value={picked} onChange={setChosen} />
+          <CategoryPick options={categories} value={picked} onChange={typed(setChosen)} />
         </div>
       )}
-      {feature("bookmarkConfidential") && allows("CONFIDENTIAL_BOOKMARKS") && (
+      {/* Право отозвали, а флажок стоит — оставить его: без него закладку увидели бы все */}
+      {((feature("bookmarkConfidential") && allows("CONFIDENTIAL_BOOKMARKS")) || secret) && (
         <label className="mk-secret" title={t("marks.secret.help")}>
           <input type="checkbox" checked={secret} onChange={(e) => setSecret(e.target.checked)} />
           {t("marks.secret")}

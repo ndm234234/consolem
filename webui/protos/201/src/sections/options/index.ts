@@ -4,6 +4,7 @@ import { hasServerZone, pageName, pagesOf } from "./pages";
 import { optionsPlan } from "./plan";
 export { OptionPlanNote } from "./OptionPlanNote";
 export { optionPlanLines } from "./planLines";
+export { categoryWords } from "./bookmarks/planLines";
 import { hasProviders, MAPS_FINDS } from "./maps/finds";
 import { TEMPLATE_FINDS } from "./template/finds";
 import { SETTINGS } from "./settings";

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { covers, useDrafts } from "../../../core/draft/drafts";
 import { useT } from "../../../core/i18n/I18n";
@@ -16,7 +16,7 @@ import { SearchBox } from "../../../ui/SearchBox";
 import { usePageHeight } from "../../../ui/usePageHeight";
 import { usePages } from "../../../ui/usePages";
 import { isOffline, useDomainSchema, useShownDomains } from "../useSettings";
-import { categoryPath, nameLimit, problemOf, twinOf, type Category } from "./model";
+import { categoryPath, nameLimit, problemOf, refusalKey, twinOf, type Category } from "./model";
 import { useCategories } from "./useCategories";
 import "./bookmarks.css";
 
@@ -57,6 +57,7 @@ function DomainCategories({ domain }: { domain: Unit }) {
   const { list, add, rename, remove, restore } = useCategories(domain);
   const name = `marks.${domain.uid}`;
   const [q, setQ] = useKeptQuery(name);
+  const input = useRef<HTMLInputElement>(null);
   const found = list.filter((c) => matches(q, c.name, c.saved));
   const pages = usePages(found, name);
   const rows = usePageHeight(pages);
@@ -69,6 +70,7 @@ function DomainCategories({ domain }: { domain: Unit }) {
     <>
       {!readOnly && (
         <NewCategory
+          input={input}
           max={max}
           isTaken={(text) => twinOf(text, list) !== undefined}
           onAdd={(text) => {
@@ -91,7 +93,11 @@ function DomainCategories({ domain }: { domain: Unit }) {
                 max={max}
                 readOnly={readOnly}
                 onName={(text) => rename(c, text)}
-                onRemove={() => remove(c)}
+                onRemove={() => {
+                  remove(c);
+                  // Строка новой категории исчезает вместе с кнопкой: фокус — туда, где вводят следующую
+                  if (c.saved === undefined) input.current?.focus();
+                }}
                 onRestore={() => restore(c)}
               />
             ))}
@@ -107,11 +113,12 @@ function DomainCategories({ domain }: { domain: Unit }) {
 }
 
 interface NewProps {
+  input: RefObject<HTMLInputElement | null>;
   max: number | undefined;
   isTaken: (name: string) => boolean;
   onAdd: (name: string) => void;
 }
-function NewCategory({ max, isTaken, onAdd }: NewProps) {
+function NewCategory({ input, max, isTaken, onAdd }: NewProps) {
   const t = useT();
   const [text, setText] = useState("");
   const taken = text.trim() !== "" && isTaken(text);
@@ -124,6 +131,7 @@ function NewCategory({ max, isTaken, onAdd }: NewProps) {
   return (
     <div className="bm-new">
       <input
+        ref={input}
         type="text"
         value={text}
         maxLength={max}
@@ -168,7 +176,8 @@ function CategoryRow({ domain, category, problem, max, readOnly, onName, onRemov
   const [typed, setTyped] = useState(name);
   const shown = typed.trim() === name ? typed : name;
   const title = saved ?? name;
-  const bad = problem ? t(`marks.err.${problem}`) : refused && errorText(refused);
+  const refusal = refused && refusalKey(refused);
+  const bad = problem ? t(`marks.err.${problem}`) : refusal ? t(refusal) : refused && errorText(refused);
   const remove = t("marks.remove", { x: title });
   if (removed)
     return (

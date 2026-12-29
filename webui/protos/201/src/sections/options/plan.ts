@@ -10,7 +10,7 @@ import { isOf } from "../../core/kinds/abilities";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { keep } from "../../core/kept";
 import { isCategory } from "./bookmarks/model";
-import { useCategoryProblems } from "./bookmarks/useCategories";
+import { findCategory, useCategoryProblems } from "./bookmarks/useCategories";
 import { forgetTyped, hasBadEdit, mapEdits, mapsDraft, nameOf, orphans, providersOf, typed } from "./maps/draft";
 import { hasProviders } from "./maps/finds";
 import { isSecret, PROVIDERS, providerOf } from "./maps/model";
@@ -126,7 +126,7 @@ export const optionsPlan: SectionPlan = {
       maps.length && t("maps.broken", { list: maps.join(", ") }),
       marks.length && t("marks.problem", { list: marks.join(", ") }),
     ].filter(Boolean);
-    return all.length ? all.join(" ") : null;
+    return all.length ? all.join(". ") : null;
   },
   name: "rail.options",
   title: "opt.plan.title",
@@ -141,7 +141,12 @@ export const optionsPlan: SectionPlan = {
     if (!spot) return null;
     // На этих страницах домен выбирают на месте
     if (spot.page === "export") keep("tpl.domain", uid);
-    if (isCategory(path)) keep("marks.domain", uid);
+    if (isCategory(path)) {
+      keep("marks.domain", uid);
+      // Прежний поиск спрятал бы строку, а в длинном списке её нашла бы не та страница
+      keep(`marks.${uid}.q`, findCategory(uid, path[3] ?? ""));
+      keep(`marks.${uid}.page`, 1);
+    }
     if (spot.page === "maps") {
       keep("maps.domain", uid);
       const name = path[1] ?? "";

@@ -1,5 +1,7 @@
-import type { Unit } from "../../../core/api/gen/contract.schemas";
+import type { ProblemError, Unit } from "../../../core/api/gen/contract.schemas";
 import { isRecord, valueAt, type Path } from "../../../core/draft/draft";
+import { compareText } from "../../../core/i18n/compare";
+import type { MessageKey } from "../../../core/i18n/languages";
 import type { FieldSchema } from "../../../form/schema";
 
 const CATEGORIES: Path = ["properties", "bookmarks", "categories"];
@@ -33,7 +35,7 @@ export function categoriesOf(domain: Unit, drafted: Unit): Category[] {
   const added = Object.entries(now)
     .filter(([id, value]) => !(id in was) && isRecord(value))
     .map(([id, value]): Category => ({ id, saved: undefined, name: nameIn(value) ?? "", removed: false }));
-  return [...added.toReversed(), ...old.toSorted((a, b) => (a.saved ?? "").localeCompare(b.saved ?? ""))];
+  return [...added.toReversed(), ...old.toSorted((a, b) => compareText(a.saved ?? "", b.saved ?? "", true))];
 }
 
 const word = (name: string) => name.trim().toLowerCase();
@@ -49,6 +51,12 @@ export function problemOf(c: Category, all: readonly Category[]): "blank" | "twi
   if (c.removed || c.name === c.saved) return null;
   if (!c.name.trim()) return "blank";
   return twinOf(c.name, all, c.id) ? "twin" : null;
+}
+
+/** Отказ сервера по названию — теми же словами, что и своя проверка. null — общие слова. */
+export function refusalKey({ params }: ProblemError): MessageKey | null {
+  const reason = params?.["reason"];
+  return reason === "duplicate" ? "marks.err.twin" : reason === "blank" ? "marks.err.blank" : null;
 }
 
 type MapSchema = FieldSchema & { additionalProperties?: FieldSchema };

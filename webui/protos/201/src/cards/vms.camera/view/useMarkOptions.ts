@@ -1,6 +1,7 @@
 import type { Unit } from "../../../core/api/gen/contract.schemas";
 import { useDomains } from "../../../core/domain/domain";
 import { isRecord } from "../../../core/draft/draft";
+import { compareText } from "../../../core/i18n/compare";
 import { useSystem } from "../../../core/kinds/SystemProvider";
 import { asFields } from "../../../form/schema";
 
@@ -13,7 +14,7 @@ export function useMarkOptions(unit: Unit) {
   const list = isRecord(own["categories"]) ? own["categories"] : {};
   const categories = Object.entries(list)
     .flatMap(([id, c]) => (isRecord(c) && typeof c["name"] === "string" ? [{ id, label: c["name"] }] : []))
-    .toSorted((a, b) => a.label.localeCompare(b.label));
+    .toSorted((a, b) => compareText(a.label, b.label, true));
   const schema = asFields(kinds.get(domain?.kind ?? "")?.schema).properties?.["bookmarks"]?.properties?.["maxHours"];
   const hours = own["maxHours"] ?? schema?.default;
   return { categories, maxHours: typeof hours === "number" ? hours : undefined };
