@@ -8,6 +8,7 @@ import { useSystem } from "../../core/kinds/SystemProvider";
 import { ChangedMark } from "../../form/ChangedMark";
 import { useFieldError } from "../../form/errorText";
 import { BrowseAnyServer } from "../../form/files/AskServer";
+import { AlarmLevels } from "./AlarmLevels";
 import { Control } from "./Controls";
 import { EXTRAS } from "./extras";
 import { OptionRow } from "./OptionRow";
@@ -60,7 +61,11 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
   const Extra = EXTRAS[setting.id];
   const changed = setting.initial !== undefined && value !== undefined && !same(value, setting.initial);
   // Ряд кнопок показывает все значения: вернуть умолчание — одно нажатие и без ссылки
-  const allShown = setting.control.type === "select" && setting.control.about !== undefined;
+  const about = setting.control.type === "select" ? setting.control.about : undefined;
+  const levels =
+    about && setting.control.type === "select"
+      ? setting.control.options.flatMap(([id, name]) => (about[id] ? [{ id, name: t(name), about: t(about[id]) }] : []))
+      : [];
   // Пока правка ждёт в плане, строки под полем не появляются: сдвиг увёл бы соседнее поле из-под мыши
   const stored = first && valueOf(setting, first, saved);
   const initial = textOf(setting, setting.initial);
@@ -154,7 +159,7 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
           browse={browse(all, value)}
           onChange={set(all)}
         />
-        {changed && !closed && !shut && !allShown && (
+        {changed && !closed && !shut && !about && (
           <button
             type="button"
             className="lk lk-act op-rst"
@@ -176,6 +181,7 @@ export function SettingRow({ setting, flash }: { setting: Setting; flash: boolea
       differs={differs}
       flash={flash}
     >
+      {levels.length > 0 && <AlarmLevels levels={levels} />}
       {control}
       {Extra && <Extra />}
       {notes.map((n) => (

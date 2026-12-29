@@ -14,7 +14,6 @@ import { Input } from "./Input";
 import type { Setting } from "./settings";
 import { parsePoint, parseRanges, rangeText, unitOf, UNITS } from "./values";
 import { eventNames, useSettingText } from "./useSettingText";
-import "./about.css";
 
 interface Props {
   /** «Обзор…» у поля */
@@ -82,23 +81,16 @@ function Field({ setting, value, readOnly, browse, onChange }: Omit<Props, "tip"
             ? presets.map((p) => [p.id, text(p.label)])
             : LANGUAGES.map((l) => [l.code, l.name]);
       const now = typeof value === "string" ? value : typeof setting.initial === "string" ? setting.initial : "";
-      if (control.type === "select" && control.about) {
-        const about = Object.entries(control.about).filter(([v]) => known.some(([id]) => id === v));
+      if (control.type === "select" && control.about)
         return (
-          <>
-            <Segment
-              label={label}
-              options={known.map(([id, name]) => ({ id, label: name }))}
-              value={now}
-              disabled={readOnly}
-              onChange={onChange}
-            />
-            <div className="op-note op-about">
-              <OneOf show={now} of={Object.fromEntries(about.map(([v, key]) => [v, t(key)]))} />
-            </div>
-          </>
+          <Segment
+            label={label}
+            options={known.map(([id, name]) => ({ id, label: name }))}
+            value={now}
+            disabled={readOnly}
+            onChange={onChange}
+          />
         );
-      }
       return (
         <select
           {...common}
