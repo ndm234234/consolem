@@ -2719,8 +2719,17 @@ export const VmsDomainAlarms1PropertiesAlarmCommentRequiredItem = {
   false: 'false',
 } as const;
 
+export type VmsDomainAlarms1PropertiesAlarmEngagement = typeof VmsDomainAlarms1PropertiesAlarmEngagement[keyof typeof VmsDomainAlarms1PropertiesAlarmEngagement];
+
+
+export const VmsDomainAlarms1PropertiesAlarmEngagement = {
+  none: 'none',
+  medium: 'medium',
+  max: 'max',
+} as const;
+
 /**
- * Обработка тревог: `reactMin` (2–5760 мин, 5) и `onLayoutMin` (0–5760 мин, 3) — до 96 часов, `null` — не задано; с 1.1 сервер всегда отдаёт оба срока, числом или `null`: «не задано» отличается от умолчания; `commentRequired` (`confirmed`, `suspicious`, `false`; по умолчанию `["suspicious"]`); `domainEvents` — коды событий из `UnitKind.events`, тревога на весь домен (перенесено из `alarms.domain` в `/settings`). Код вне `UnitKind.events` — `422 VALIDATION_FAILED`, `field` `/properties/alarm/domainEvents`
+ * Обработка тревог: `reactMin` (2–5760 мин, 5) и `onLayoutMin` (0–5760 мин, 3) — до 96 часов, `null` — не задано; с 1.1 сервер всегда отдаёт оба срока, числом или `null`: «не задано» отличается от умолчания; `commentRequired` (`confirmed`, `suspicious`, `false`; по умолчанию `["suspicious"]`); `domainEvents` — коды событий из `UnitKind.events`, тревога на весь домен (перенесено из `alarms.domain` в `/settings`). Код вне `UnitKind.events` — `422 VALIDATION_FAILED`, `field` `/properties/alarm/domainEvents`; с 1.2 `engagement` (`none`, `medium`, `max`; по умолчанию `medium`) — вовлечённость оператора в тревогу: насколько заметно клиент оператора показывает тревогу, которую ещё не взяли в работу. На сами тревоги, их запись и обработку поле не влияет
  */
 export type VmsDomainAlarms1PropertiesAlarm = {
   /**
@@ -2737,13 +2746,14 @@ export type VmsDomainAlarms1PropertiesAlarm = {
   onLayoutMin?: number | null;
   commentRequired?: VmsDomainAlarms1PropertiesAlarmCommentRequiredItem[];
   domainEvents?: string[];
+  engagement?: VmsDomainAlarms1PropertiesAlarmEngagement;
 };
 
 /**
  * Опции домена: обработка тревог: vms.domain.alarms/1
  */
 export interface VmsDomainAlarms1Properties {
-  /** Обработка тревог: `reactMin` (2–5760 мин, 5) и `onLayoutMin` (0–5760 мин, 3) — до 96 часов, `null` — не задано; с 1.1 сервер всегда отдаёт оба срока, числом или `null`: «не задано» отличается от умолчания; `commentRequired` (`confirmed`, `suspicious`, `false`; по умолчанию `["suspicious"]`); `domainEvents` — коды событий из `UnitKind.events`, тревога на весь домен (перенесено из `alarms.domain` в `/settings`). Код вне `UnitKind.events` — `422 VALIDATION_FAILED`, `field` `/properties/alarm/domainEvents` */
+  /** Обработка тревог: `reactMin` (2–5760 мин, 5) и `onLayoutMin` (0–5760 мин, 3) — до 96 часов, `null` — не задано; с 1.1 сервер всегда отдаёт оба срока, числом или `null`: «не задано» отличается от умолчания; `commentRequired` (`confirmed`, `suspicious`, `false`; по умолчанию `["suspicious"]`); `domainEvents` — коды событий из `UnitKind.events`, тревога на весь домен (перенесено из `alarms.domain` в `/settings`). Код вне `UnitKind.events` — `422 VALIDATION_FAILED`, `field` `/properties/alarm/domainEvents`; с 1.2 `engagement` (`none`, `medium`, `max`; по умолчанию `medium`) — вовлечённость оператора в тревогу: насколько заметно клиент оператора показывает тревогу, которую ещё не взяли в работу. На сами тревоги, их запись и обработку поле не влияет */
   alarm?: VmsDomainAlarms1PropertiesAlarm;
 }
 

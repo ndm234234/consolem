@@ -1210,6 +1210,31 @@
     assert.eq(await undo(), was, "отмена первой правки вернула прежние сроки");
   }, { needs: ["getUnit", "patchUnit"], layer: "profile:vms.domain.alarms/1", since: "1.1" });
 
+  test("Опции домена: вовлечённость оператора в тревогу (профиль 1.2) — none, medium, max; умолчание medium; другое — 422; остальные поля группы и другие домены прежние", async () => {
+    const env = await makeEnv();
+    const alarm = async (id) => (await env.ok("GET", U(id))).properties.alarm;
+    const field = (await env.ok("GET", "/kinds")).items.find((k) => k.kind === "domain").schema.properties.alarm.properties.engagement;
+    assert.eq([field.enum, field.default], [["none", "medium", "max"], "medium"], "значения и умолчание в схеме вида");
+    const { engagement: first = field.default, ...rest } = await alarm(d1.id), others = FX.domains.filter((d) => d.id !== d1.id);
+    const before = await Promise.all(others.map((d) => alarm(d.id)));
+    for (const level of ["none", "max", "medium"]) {
+      const res = await domPatch(env, { alarm: { engagement: level } });
+      assert.status(res, 200, undefined, level);
+      const { engagement, ...now } = res.body.properties.alarm;
+      assert.eq([engagement, now], [level, rest], `${level} записан, остальное прежнее`);
+    }
+    await optField(env, { alarm: { engagement: "high" } }, "/properties/alarm/engagement");
+    assert.eq((await alarm(d1.id)).engagement, "medium", "отказ ничего не записал");
+    assert.eq(await Promise.all(others.map((d) => alarm(d.id))), before, "другие домены прежние");
+    if (!ApiTest.can("revertOperation") || !ApiTest.can("listOperations")) return;
+    const undo = async () => {
+      const { items } = await env.ok("GET", "/operations");
+      assert.eq((await env.finished((await env.ok("POST", `/operations/${items.find((o) => o.revertible).id}/revert`, {})).id)).failed, 0, "шаг отменён");
+      return (await alarm(d1.id)).engagement ?? field.default;
+    };
+    assert.eq([await undo(), await undo(), await undo()], ["max", "none", first], "отмена возвращает прежние уровни");
+  }, { needs: ["getUnit", "patchUnit", "listKinds"], layer: "profile:vms.domain.alarms/1", since: "1.2" });
+
   test("Опции домена: проверка без записи (D53) — validateUnits и отклонённая правка объект не меняют, и прежнюю правку можно отменить", async () => {
     const env = await makeEnv();
     const alarm = async () => (await env.ok("GET", U(d1.id))).properties.alarm;

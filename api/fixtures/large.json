@@ -254,6 +254,38 @@
         },
         "default": [],
         "description": "Какие события считать тревогой на весь домен: коды из `UnitKind.events`. Другое значение — `422 VALIDATION_FAILED`, `field` `/properties/alarm/domainEvents`. Перенесено из `/settings` (`alarms.domain`): значения двух мест сервер не сводит"
+       },
+       "engagement": {
+        "x-label": {
+         "key": "field.domain.alarm.engagement",
+         "text": "Вовлечённость оператора в тревогу",
+         "lang": "ru"
+        },
+        "type": "string",
+        "enum": [
+         "none",
+         "medium",
+         "max"
+        ],
+        "x-enum-labels": {
+         "none": {
+          "key": "enum.alarmEngagement.none",
+          "text": "Отсутствует",
+          "lang": "ru"
+         },
+         "medium": {
+          "key": "enum.alarmEngagement.medium",
+          "text": "Средняя",
+          "lang": "ru"
+         },
+         "max": {
+          "key": "enum.alarmEngagement.max",
+          "text": "Максимальная",
+          "lang": "ru"
+         }
+        },
+        "default": "medium",
+        "description": "Насколько заметно клиент оператора показывает тревогу, которую ещё не взяли в работу: анимация в ячейках видео и на картах, отметки раскладок. Красная рамка, колокольчик и маркер тревоги видны на любом уровне. На сами тревоги, их запись и обработку поле не влияет. С профиля vms.domain.alarms/1 1.2"
        }
       },
       "description": "Обработка тревог в домене. Профиль vms.domain.alarms/1 1.0 (пункт D53; запрос об опциях домена, п. 1)"
@@ -20597,7 +20629,7 @@
     "text": "Опции домена: обработка тревог",
     "lang": "ru"
    },
-   "version": "1.1",
+   "version": "1.2",
    "properties": [
     "alarm"
    ]
