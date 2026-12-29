@@ -1,0 +1,527 @@
+/* Уровни тревоги рядом: схемы — во всю ширину карточки. Значение у доменов одно — выбирают самой схемой (.rl-opt);
+   разные — схемы поясняют кнопки доменов под ними, столбец под столбцом */
+.op-row:has(.al-set) {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Место под кнопку анимации в конце строки подписи */
+.op-row:has(.al-set) > .op-l {
+  padding-inline-end: 40px;
+}
+.al-set {
+  flex-basis: 100%;
+  min-width: 0;
+  margin-block: 4px;
+}
+.al-play {
+  position: absolute;
+  inset-block-start: -6px;
+  inset-inline-end: 0;
+}
+.al-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.al-list .al {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.al-list .rl-opt {
+  padding: 8px;
+}
+.al-list .rl-opt:has(input:disabled) {
+  cursor: default;
+}
+.al-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.al-text input {
+  flex: none;
+  margin: 1px 0 0;
+}
+.al-name {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--one-fg);
+}
+.al-text small {
+  display: block;
+  margin-block-start: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--mu);
+}
+.al-list .on small {
+  color: var(--one-fg);
+}
+
+/* Домены под схемами: имя слева, кнопки — ровно под схемами. Место под «изменено» есть всегда */
+.al-legend {
+  padding-inline-start: 118px;
+}
+.op-row:has(.al-legend) .op-dom {
+  grid-template: 1fr 1fr / 110px minmax(0, 1fr);
+  gap: 0 8px;
+  min-height: 36px;
+}
+.op-row:has(.al-legend) .op-dc {
+  display: contents;
+}
+.op-row:has(.al-legend) :is(.op-dn, .op-dom-off > .sub) {
+  grid-row: 1 / -1;
+  margin: 0;
+}
+.op-row:has(.al-legend) .op-dom:has(.blk-chg) .op-dn {
+  grid-row: 1;
+}
+.op-row:has(.al-legend) .blk-chg {
+  grid-area: 2 / 1;
+  justify-self: start;
+  margin: 0;
+}
+.op-row:has(.al-legend) .rl-seg {
+  grid-area: 1 / 2 / -1 / 3;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.op-row:has(.al-legend) .op-rst:disabled {
+  color: var(--one-fg-disabled);
+  cursor: default;
+}
+@container (max-width: 560px) {
+  .al-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .al-list .al {
+    flex-direction: row;
+  }
+  .al-list .als {
+    flex: 0 0 208px;
+  }
+  .al-legend {
+    padding-inline-start: 0;
+  }
+}
+@container (max-width: 440px) {
+  .al-list .al {
+    flex-direction: column;
+  }
+  .al-list .als {
+    flex: none;
+  }
+  .op-row:has(.al-legend) .op-dom {
+    grid-template: 20px auto / auto minmax(0, 1fr);
+    gap: 4px 8px;
+  }
+  .op-row:has(.al-legend) :is(.op-dn, .op-dom:has(.blk-chg) .op-dn) {
+    grid-area: 1 / 1;
+  }
+  .op-row:has(.al-legend) .blk-chg {
+    grid-area: 1 / 2;
+  }
+  .op-row:has(.al-legend) :is(.rl-seg, .op-dom-off > .sub) {
+    grid-area: 2 / 1 / auto / -1;
+  }
+  .op-row:has(.al-legend) .rl-seg button {
+    padding: 0 4px;
+  }
+}
+
+/* Сила уровня — числа веб-клиента (alarmFillSx.ts, AlarmEngagementPreview.tsx): «Средняя» слабее на 30% */
+.al {
+  --al-red: var(--one-danger);
+  --al-view: 0%;
+}
+.al-medium {
+  --al-force: 0.7;
+  --al-view: 14%;
+  --al-low: 0.545;
+  --al-peak: 0.56;
+  --al-far: 2.05;
+  --al-mid: min(15px, 7%);
+  --al-thin: min(27px, 12%);
+  --al-end: min(36px, 16.5%);
+}
+.al-max {
+  --al-force: 1;
+  --al-view: 22%;
+  --al-low: 0.35;
+  --al-peak: 0.8;
+  --al-far: 2.5;
+  --al-mid: min(22px, 10%);
+  --al-thin: min(38px, 17%);
+  --al-end: min(52px, 24%);
+}
+
+/* Схема: то, что видно на каждом уровне */
+.als {
+  display: block;
+  border: 1px solid var(--one-border);
+  border-radius: var(--one-radius-container);
+  overflow: hidden;
+}
+.als-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding-inline: 4px;
+  background: var(--one-surface-muted);
+  border-block-end: 1px solid var(--one-border);
+}
+.als-tab,
+.als-btn {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 16px;
+  border-radius: var(--one-radius-control);
+  background: var(--one-surface);
+  color: var(--one-fg-muted);
+}
+.als-tab {
+  width: 40px;
+}
+/* Не синяя: синим на карточке отмечен только выбор */
+.als-tab-on {
+  background: var(--one-selected-neutral);
+  color: var(--one-fg);
+}
+.als-btn {
+  width: 16px;
+}
+.als-panel {
+  margin-inline-start: auto;
+}
+.als-panel,
+.als-bell,
+:is(.al-medium, .al-max) .als-more {
+  background: var(--al-red);
+  color: white;
+}
+.als-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 4px;
+  height: 108px;
+  padding: 4px;
+  background: var(--one-surface);
+}
+.als-cam {
+  position: relative;
+  border: 2px solid var(--al-red);
+  border-radius: var(--one-radius-control);
+  overflow: hidden;
+  background: black;
+}
+.als-cam > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.als-wall {
+  fill: none;
+  stroke: color-mix(in srgb, white 32%, black);
+}
+.als-man {
+  fill: color-mix(in srgb, white 62%, black);
+}
+.als-bell {
+  position: absolute;
+  inset-block-end: 4px;
+  inset-inline-start: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--one-radius-control);
+}
+.als-map {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--one-border);
+  border-radius: var(--one-radius-control);
+  background: var(--one-surface-muted);
+}
+.als-plan {
+  fill: none;
+  stroke: var(--one-fg-subtle);
+  opacity: 0.6;
+}
+.als-zone {
+  fill: color-mix(in srgb, var(--al-red) 22%, transparent);
+  stroke: var(--al-red);
+  stroke-dasharray: 3 2;
+}
+.als-view {
+  fill: color-mix(in srgb, var(--al-red) var(--al-view), transparent);
+}
+.als-ray,
+.als-wave {
+  fill: none;
+  stroke: var(--al-red);
+}
+.als-wave {
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.als-mark {
+  fill: var(--one-surface);
+  stroke: var(--al-red);
+  stroke-width: 2.2;
+}
+.als-core {
+  fill: var(--al-red);
+}
+
+/* То, чем уровни отличаются. Анимация остановлена — стоит кадр, где тревога видна сильнее всего */
+.al-none :is(.als-edge, .als-dot, .als-wave) {
+  display: none;
+}
+.als-edge {
+  --al-stops:
+    color-mix(in srgb, var(--al-red) 58%, transparent) 0%,
+    color-mix(in srgb, var(--al-red) 26%, transparent) var(--al-mid),
+    color-mix(in srgb, var(--al-red) 10%, transparent) var(--al-thin), transparent var(--al-end);
+  position: absolute;
+  inset: 0;
+  opacity: var(--al-force);
+  background:
+    linear-gradient(to bottom, var(--al-stops)), linear-gradient(to top, var(--al-stops)),
+    linear-gradient(to right, var(--al-stops)), linear-gradient(to left, var(--al-stops));
+  box-shadow: inset 0 0 calc(16px * var(--al-force)) 2px color-mix(in srgb, var(--al-red) 50%, transparent);
+}
+.als-dot,
+.als-dot::after {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--al-red);
+}
+.als-dot {
+  inset-block-start: 0;
+  inset-inline-end: 8px;
+}
+.al-max .als-dot::after {
+  content: "";
+  inset: 0;
+  opacity: 0.4;
+  transform: scale(1.6);
+}
+.al-medium .als-wave {
+  opacity: var(--al-peak);
+  transform: scale(1.74);
+}
+.al-medium .als-wave-2 {
+  opacity: 0;
+}
+.al-max .als-wave {
+  opacity: 0.5;
+  transform: scale(2.3);
+}
+.al-max .als-wave-2 {
+  opacity: var(--al-peak);
+  transform: scale(1.6);
+}
+
+/* Движение: общий круг 3,2 с, начало — с кадра, который уже виден */
+@media (prefers-reduced-motion: reduce) {
+  /* Точнее, чем html[data-theme] .btn:has(> .ic-svg) из bridge.css: оно показывает кнопку */
+  .op-row .al-set > .btn.al-play {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .al-run :is(.al-medium, .al-max) {
+    .als-edge {
+      animation: al-edge 3.2s cubic-bezier(0.37, 0, 0.63, 1) -0.45s infinite;
+    }
+    .als-bell svg {
+      transform-origin: 50% 13.3333%;
+      animation: al-ring 3.2s cubic-bezier(0.37, 0, 0.63, 1) -0.45s infinite;
+    }
+    .als-zone {
+      animation: al-zone 3.2s ease-in-out -0.45s infinite;
+    }
+    .als-wave {
+      animation: al-wave 3.2s ease-out -0.45s infinite;
+    }
+    .als-wave-2 {
+      animation-name: al-wave-2;
+    }
+    .als-panel::after {
+      animation: al-beacon 3.2s cubic-bezier(0.37, 0, 0.63, 1) -0.45s infinite;
+    }
+  }
+  .al-run .al-max {
+    .als-more::after {
+      animation: al-beacon 3.2s cubic-bezier(0.37, 0, 0.63, 1) -0.45s infinite;
+    }
+    .als-dot::after {
+      animation: al-halo 3.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) -0.45s infinite;
+    }
+  }
+}
+.als-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  opacity: 0;
+  background: color-mix(in srgb, var(--al-red) 48%, black);
+}
+@keyframes al-edge {
+  0%,
+  72%,
+  100% {
+    opacity: 0;
+  }
+  12%,
+  18% {
+    opacity: var(--al-force);
+  }
+  28% {
+    opacity: calc(0.32 * var(--al-force));
+  }
+  38%,
+  44% {
+    opacity: calc(0.9 * var(--al-force));
+  }
+}
+@keyframes al-zone {
+  0%,
+  72%,
+  100% {
+    opacity: 1;
+  }
+  12%,
+  18% {
+    opacity: var(--al-low);
+  }
+  28% {
+    opacity: calc((1 + var(--al-low)) / 2);
+  }
+  38%,
+  44% {
+    opacity: calc(var(--al-low) + (1 - var(--al-low)) * 0.15);
+  }
+}
+@keyframes al-wave {
+  0% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  14% {
+    opacity: var(--al-peak);
+    transform: scale(calc(1 + (var(--al-far) - 1) * 0.28));
+  }
+  56%,
+  100% {
+    opacity: 0;
+    transform: scale(var(--al-far));
+  }
+}
+@keyframes al-wave-2 {
+  0%,
+  26% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  40% {
+    opacity: calc(0.9 * var(--al-peak));
+    transform: scale(calc(1 + (var(--al-far) - 1) * 0.28));
+  }
+  72%,
+  100% {
+    opacity: 0;
+    transform: scale(var(--al-far));
+  }
+}
+@keyframes al-beacon {
+  0%,
+  72%,
+  100% {
+    opacity: 0.78;
+  }
+  12%,
+  18%,
+  38%,
+  44% {
+    opacity: 0;
+  }
+  28% {
+    opacity: 0.48;
+  }
+}
+@keyframes al-halo {
+  0%,
+  72%,
+  100% {
+    opacity: 0;
+    transform: scale(0.75);
+  }
+  12% {
+    opacity: 0.72;
+    transform: scale(1.6);
+  }
+  28% {
+    opacity: 0.2;
+    transform: scale(1.05);
+  }
+  38% {
+    opacity: 0.64;
+    transform: scale(1.5);
+  }
+  64% {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+@keyframes al-ring {
+  0%,
+  74%,
+  100% {
+    transform: rotate(0deg);
+  }
+  6% {
+    transform: rotate(-12deg);
+  }
+  14% {
+    transform: rotate(10deg);
+  }
+  22% {
+    transform: rotate(-8deg);
+  }
+  30% {
+    transform: rotate(6deg);
+  }
+  38% {
+    transform: rotate(-11deg);
+  }
+  46% {
+    transform: rotate(8deg);
+  }
+  54% {
+    transform: rotate(-6deg);
+  }
+  62% {
+    transform: rotate(4deg);
+  }
+  68% {
+    transform: rotate(-2deg);
+  }
+}

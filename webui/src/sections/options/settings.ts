@@ -13,7 +13,12 @@ export type Control =
   | { type: "point" }
   /** Виды событий */
   | { type: "events" }
-  | { type: "select"; options: readonly (readonly [value: string, label: MessageKey])[] }
+  /** about — что означает каждое значение: выбирают тогда схемой уровня (AlarmLevels), а у доменов с разными значениями — рядом кнопок */
+  | {
+      type: "select";
+      options: readonly (readonly [value: string, label: MessageKey])[];
+      about?: Readonly<Record<string, MessageKey>>;
+    }
   /** Наборы водяного знака из свойства домена watermarkPresets */
   | { type: "watermark" }
   | { type: "language" }
@@ -159,6 +164,26 @@ export const SETTINGS: readonly Setting[] = [
     },
     { id: "keep.metaUser", label: "opt.metaUser", control: text, property: ["keep", "metaUser"] },
     { id: "keep.metaPwd", label: "opt.metaPwd", control: { type: "secret" }, property: ["keepMetaPassword"] },
+  ]),
+  ...at("alarm", "opt.card.indication", [
+    {
+      id: "alarm.engagement",
+      label: "opt.engagement",
+      control: {
+        type: "select",
+        options: [
+          ["none", "opt.engagement.none"],
+          ["medium", "opt.engagement.medium"],
+          ["max", "opt.engagement.max"],
+        ],
+        about: {
+          none: "opt.engagement.none.about",
+          medium: "opt.engagement.medium.about",
+          max: "opt.engagement.max.about",
+        },
+      },
+      property: ["alarm", "engagement"],
+    },
   ]),
   ...at("alarm", "opt.card.react", [
     {

@@ -41,7 +41,8 @@ interface Field {
   /** Где поле в контракте: policy — AccessPolicy, domain — свойства вида «домен»; place — только в этом браузере */
   where: "policy" | "domain" | "place";
   at: string;
-  by: "switch" | "select" | "input" | "secret" | "duration" | "chips";
+  /** level — уровень: схема у всех доменов сразу или ряд кнопок у одного */
+  by: "switch" | "select" | "level" | "input" | "secret" | "duration" | "chips";
   values: Value[];
   /** Поле — флажок, который контракт хранит элементом списка */
   item?: string;
@@ -86,6 +87,10 @@ const pick = (label: string, at: string, options: Record<string, string>, more: 
   by: "select" as const,
   values: Object.entries(options).map(([enter, id]) => ({ enter, saved: put(at, id) })),
   ...more,
+});
+const level = (label: string, at: string, options: Record<string, string>) => ({
+  ...pick(label, at, options),
+  by: "level" as const,
 });
 const flag = (label: string, at: string, more: More = {}) => ({
   label,
@@ -260,6 +265,11 @@ const FIELDS: Field[] = [
     secret("Пароль сетевой папки", "keepMetaPassword"),
   ]),
   ...on("Обработка тревог", "domain", [
+    level("Вовлечённость оператора в тревогу", "alarm.engagement", {
+      Отсутствует: "none",
+      Максимальная: "max",
+      Средняя: "medium",
+    }),
     num("Время на реакцию", "alarm.reactMin", [2, 5760, 7], {
       off: "Не задано",
       none: NONE,
@@ -310,7 +320,6 @@ const FIELDS: Field[] = [
 /** Чего в «Опциях» задать нельзя, и почему это не ошибка сценария */
 const NOT_HERE: Record<string, string> = {
   "loginMinLength=100": "логин длиннее 64 знаков консоль и сервер не принимают: предел в поле — 64",
-  "alarm.engagement": "поле есть только в прототипе 200: строку снять, когда прототип перенесут",
   export: "страница «Шаблон экспорта»: export-template.spec.ts",
   map: "прежняя карта домена: консоль показывает её, только когда система не знает поставщиков карт — e2e/react/maps.spec.ts",
   mapApiKey: "ключ прежней карты домена — там же",
@@ -344,6 +353,9 @@ async function openPage(page: Page, title: string) {
   await page.locator("#aside").getByRole("button", { name: title, exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
 }
+/** Уровень в выборе: у схемы за названием идёт пояснение, у кнопки его нет */
+const levelIn = (control: Locator, name: string, checked?: boolean) =>
+  control.getByRole("radio", { name: new RegExp(`^${name}`), ...(checked && { checked }) });
 const rowOf = (page: Page, f: Field) =>
   main(page)
     .locator(".op-row")
@@ -359,6 +371,9 @@ async function shown(scope: Locator, f: Field): Promise<string> {
       return (await control.getAttribute("aria-checked")) === "true" ? "on" : "off";
     case "select":
       return control.locator("option:checked").innerText();
+    case "level":
+      for (const v of f.values) if (await levelIn(control, v.enter, true).count()) return v.enter;
+      return "ни один уровень не выбран";
     case "duration": {
       const unit = await scope.getByLabel("Единица времени").locator("option:checked").innerText();
       return `${await control.inputValue()} ${unit}`;
@@ -385,6 +400,9 @@ async function enter(scope: Locator, f: Field, value: string) {
       return;
     case "select":
       await control.selectOption({ label: value });
+      return;
+    case "level":
+      await levelIn(control, value).click();
       return;
     case "chips": {
       const [want, now] = [value, await shown(scope, f)].map((x) => x.split(", ").filter(Boolean)) as [
@@ -493,7 +511,8 @@ const labelsOf = (page: Page) =>
     .locator(".op-row")
     .evaluateAll((rows) =>
       (rows as unknown as { querySelector: (s: string) => { getAttribute: (n: string) => string } | null }[]).map(
-        (r) => r.querySelector(".op-c [aria-label]")?.getAttribute("aria-label") ?? "строка без поля",
+        // Кнопка анимации у схем — не поле
+        (r) => r.querySelector(".op-c [aria-label]:not(.al-play)")?.getAttribute("aria-label") ?? "строка без поля",
       ),
     );
 /** Что цель вернёт после себя */
@@ -657,7 +676,8 @@ test.describe("опции", () => {
           const initial = initialOf(f, defaults);
           const want = initial && after(await stateOf(api), f, initial, online);
           const place = f.where === "place";
-          if (want && (place ? initial.enter !== v.enter : diff(want, await stateOf(api)).length)) {
+          // Уровни видны все: умолчание возвращают щелчком по схеме, ссылки «Вернуть» у них нет
+          if (want && f.by !== "level" && (place ? initial.enter !== v.enter : diff(want, await stateOf(api)).length)) {
             await back.click();
             if (!place) await applyOptions(page);
             await settled(api, want, `«${f.label}»: «Вернуть «…»» ставит умолчание`);

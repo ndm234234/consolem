@@ -134,6 +134,7 @@
 | Журнал: переход к самому правилу                                                             | `sections/journal/EventPanel.tsx`                                       | `e2e/react/journal.spec.ts`                         |
 | Журнал: переход к самому пользователю                                                        | `sections/journal/EventPanel.tsx`                                       | `e2e/react/journal.spec.ts`                         |
 | Опции: политика входа, опции доменов, разные значения, «Отменить», `#opt=…`                  | `sections/options/`                                                     | `e2e/react/options.spec.ts`                         |
+| Опции: вовлечённость оператора в тревогу — схемы уровней, строка на домен                    | `sections/options/AlarmLevels.tsx`, `SettingRow.tsx`                    | `e2e/react/alarm-engagement.spec.ts`                |
 | Опции: поставщики карт домена                                                                | `sections/options/maps/`                                                | `e2e/react/maps.spec.ts`                            |
 | Опции: подключение домена к облаку (AxxonNet), письма через облако                           | `sections/options/cloud/`, `form/cloud/`                                | `e2e/react/cloud.spec.ts`                           |
 | Опции: шаблон PDF экспорта                                                                   | `sections/options/template/`                                            | `e2e/react/options.spec.ts`                         |
@@ -296,6 +297,7 @@
 | ЦП-45                                           | `folder-remove`       |
 | ЦП-46, ЦП-47, ЦП-48, ЦП-49                      | `rule-timing`         |
 | ЦП-50, ЦП-51, ЦП-52, ЦП-53, ЦП-54, ЦП-55, ЦП-56 | `rule-action-fields`  |
+| ЦП-57, ЦП-58                                    | `alarm-engagement`    |
 | ЦП-22                                           | `rename-enable`       |
 | ЦП-23                                           | `create-delete`       |
 | ЦП-24                                           | `fields`              |

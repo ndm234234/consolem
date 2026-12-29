@@ -4,6 +4,7 @@ import { useT } from "../../core/i18n/I18n";
 import { useText } from "../../core/i18n/useText";
 import { useSystem } from "../../core/kinds/SystemProvider";
 import { Chips } from "../../form/Chips";
+import { Segment } from "../../ui/Segment";
 import { toast } from "../../ui/toasts";
 import { DeviceSelect } from "./DeviceSelect";
 import { knownPresets } from "./watermark";
@@ -79,6 +80,16 @@ function Field({ setting, value, readOnly, browse, onChange }: Omit<Props, "tip"
             ? presets.map((p) => [p.id, text(p.label)])
             : LANGUAGES.map((l) => [l.code, l.name]);
       const now = typeof value === "string" ? value : typeof setting.initial === "string" ? setting.initial : "";
+      if (control.type === "select" && control.about)
+        return (
+          <Segment
+            label={label}
+            options={known.map(([id, name]) => ({ id, label: name }))}
+            value={now}
+            disabled={readOnly}
+            onChange={onChange}
+          />
+        );
       return (
         <select
           {...common}
