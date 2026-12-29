@@ -16,7 +16,7 @@
   "marks.err.twin": "A category with this name already exists",
   "marks.length": "Length",
   "marks.lengthUnit": "Length unit",
-  "marks.lost": "The selected category is no longer in the domain. Check the categories and add the bookmark again.",
+  "marks.lost": "Category “{x}” is no longer in this domain. Check the categories and add the bookmark again.",
   "marks.mark.new": "new",
   "marks.mark.removed": "to be deleted",
   "marks.maxHours": "Maximum length",

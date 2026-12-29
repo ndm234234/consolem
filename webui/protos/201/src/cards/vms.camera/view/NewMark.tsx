@@ -17,9 +17,14 @@ const UNITS = [1, 60, 3600] as const;
 const HOUR = 3600;
 
 /** Настройки домена сменили, пока закладка уходила: что не так — словами формы. null — общие слова. */
-function refusalOf(error: unknown, t: ReturnType<typeof useT>): string | null {
+function refusalOf(
+  error: unknown,
+  sent: readonly { id: string; label: string }[],
+  t: ReturnType<typeof useT>,
+): string | null {
   const params = error instanceof ApiError ? error.problem?.params : undefined;
-  if (params?.["reason"] === "unknownCategory") return t("marks.lost");
+  const lost = params?.["reason"] === "unknownCategory" && sent.find((c) => c.id === params["id"]);
+  if (lost) return t("marks.lost", { x: lost.label });
   const limit = params?.["reason"] === "tooLong" ? params["limitHours"] : undefined;
   return typeof limit === "number" ? t("marks.tooLong", { n: limit }) : null;
 }
@@ -81,7 +86,7 @@ export function NewMark({ unit, player }: { unit: Unit; player: Player }) {
       setSecret(false);
       void client.invalidateQueries({ queryKey: ["bookmarks", unit.uid] });
     } catch (e) {
-      const why = refusalOf(e, t);
+      const why = refusalOf(e, categories, t);
       if (why) setRefused(why);
       else toast(problemText(e));
     } finally {

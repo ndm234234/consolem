@@ -441,7 +441,7 @@ test("категорию удалили, пока закладка уходил�
   await lateChange(page, () => setCategory(stand.url, theft, null));
   await add(page).click();
   await expect(main(page).getByRole("alert")).toHaveText(
-    "Выбранной категории в домене уже нет. Проверить категории и добавить закладку ещё раз.",
+    "Категории «Кража» в этом домене уже нет. Проверить категории и добавить закладку ещё раз.",
   );
   await expect(chip(page, "Кража")).toHaveCount(0);
   await add(page).click();
