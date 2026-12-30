@@ -341,6 +341,9 @@ test("D15: положение берут с самой карты — сдвин
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x - 120, y - 80, { steps: 8 });
+  // Рука остановилась и отпустила. Без остановки это бросок: WebKit шлёт движения подряд, скорость выходит огромной,
+  // и карта едет дальше по инерции ещё несколько секунд
+  await page.waitForTimeout(100);
   await page.mouse.up();
   // Карту потянули влево и вверх: центр восточнее и южнее
   await expect(box.getByRole("status")).toHaveText(/^55\.74\d*, 37\.62\d+ · масштаб 16$/);

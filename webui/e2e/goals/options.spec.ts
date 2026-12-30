@@ -288,6 +288,11 @@ const FIELDS: Field[] = [
     // Значения — виды событий сервера: их называет eventsOf
     { label: "События, которые поднимают тревогу", at: "alarm.domainEvents", by: "chips", values: [], risky: ALARM },
   ]),
+  ...on("Закладки", "domain", [
+    num("Наибольшая длина", "bookmarks.maxHours", [1, 60, 7], {
+      bad: ["61", range("Наибольшая длина", 1, 60, "ч")],
+    }),
+  ]),
   ...on("Управление PTZ", "domain", [
     {
       label: "Отдать управление через",
@@ -321,6 +326,7 @@ const FIELDS: Field[] = [
 const NOT_HERE: Record<string, string> = {
   "loginMinLength=100": "логин длиннее 64 знаков консоль и сервер не принимают: предел в поле — 64",
   export: "страница «Шаблон экспорта»: export-template.spec.ts",
+  "bookmarks.categories": "список категорий на странице «Закладки»: bookmarks.spec.ts здесь и в e2e/react",
   map: "прежняя карта домена: консоль показывает её, только когда система не знает поставщиков карт — e2e/react/maps.spec.ts",
   mapApiKey: "ключ прежней карты домена — там же",
   // Поставщики карт домена (vms.domain.maps/1)

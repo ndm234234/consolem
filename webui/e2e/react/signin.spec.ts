@@ -68,11 +68,12 @@ async function enter(page: Page, password = GOOD) {
 /**
  * Открыть окно входа. openApp здесь лишний: он 5 с ждёт сдвигов консоли, которых у окна нет. Стенд сброшен до теста (fresh);
  * нарушения CSP ловит первый сценарий — он открывает окно через openApp.
+ * Сценарий держит файл кода — until: "commit": WebKit считает этот файл частью страницы, и события load до него не будет.
  */
-async function openLogin(page: Page, url: string, state: keyof typeof STATES) {
+async function openLogin(page: Page, url: string, state: keyof typeof STATES, until: "load" | "commit" = "load") {
   const { known, password }: { known: string[]; password?: string } = STATES[state];
   await remember(page, url, known);
-  await page.goto(`${url}/webui/dist/e2e/index.html?login`);
+  await page.goto(`${url}/webui/dist/e2e/index.html?login`, { waitUntil: until });
   if (password) await enter(page, password);
 }
 const row = (page: Page, name: string) => page.getByRole("listitem").filter({ hasText: name });
@@ -457,7 +458,7 @@ test("Окно на экране раньше ответа сервера: ра�
   page.on("request", (r) => files.push(new URL(r.url()).pathname.split("/").at(-1) ?? ""));
   const code = await hold(page, /\/LoginApp-[^/]*\.js$/);
   const server = await hold(page, "**/signin");
-  await openLogin(page, stand.url, "start");
+  await openLogin(page, stand.url, "start", "commit");
   // Кода окна ещё нет: видна его рамка, каркаса консоли нет
   await expect(page.locator(".bl-card")).toBeVisible();
   await expect(page.locator(".bf")).toBeHidden();
@@ -479,7 +480,7 @@ test("Встроенный сервер грузится под окном: в �
 }) => {
   await page.route("**/config.json", (route) => route.fulfill({ json: { demo: true } }));
   const server = await hold(page, /\/demo\/server\.js/);
-  await openLogin(page, stand.url, "start");
+  await openLogin(page, stand.url, "start", "commit");
   await enter(page);
   await expect(page.getByText("Подключение…")).toHaveCount(3);
   server();
