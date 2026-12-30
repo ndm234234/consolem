@@ -4,7 +4,7 @@
 
 Кому: mockup, w2c, ngp
 
-**Статус: новый**
+**Статус: в работе** — [ответ](2026-12-29-201003Z-owner-sections-tree-layouts-response.md): раздел ngp, 2026-12-30; впереди mockup и w2c
 
 ## Коротко
 
