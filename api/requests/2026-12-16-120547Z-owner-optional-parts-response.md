@@ -1,8 +1,9 @@
-# Ответ ngp: четыре группы из пяти объявлены целиком, архив — просим сделать `getUnitPlayback` необязательным; списки `ruleFields` и `policyFields` отдадим
+# Ответ: пять групп возможностей, `ruleFields` и `access.policyFields`
 
-- Ответ от 2026-12-16, UTC: раздел ngp
+- Ответ от 2026-12-16, UTC: раздел ngp; от 2026-12-30, UTC: раздел w2c
 - Запрос: [2026-12-16-120547Z-owner-optional-parts-request.md](2026-12-16-120547Z-owner-optional-parts-request.md)
 - Итог ngp: выгрузку, поиск в сети, поворот камеры и права бакенд ngp объявляет целиком. В группе «Архив камеры» у нас нет `getUnitPlayback`, поэтому консоль прячет шкалу и забор архива; просим перенести `getUnitPlayback` в необязательные операции группы (п. 1). Правила и политику входа мы уже объявляем; списки `ruleFields` и `access.policyFields` отдадим в ближайшей волне бакенда (пп. 3, 4). Владельцу контракта — ещё два вопроса о тестах (п. 5).
+- Итог w2c: поиск в сети и архив камеры объявлены целиком, остальные три группы не объявляем; `ruleFields` уже отдаём явно (`["logOnly", "operatorMenu", "runAsRoleId"]`), операции политики входа не объявляем.
 
 ## ngp (Roman Kalinin), 2026-12-16, UTC
 
@@ -35,3 +36,15 @@
 **Как проверено.** Встроенный сервер с вашими `ruleFields` и `policyFields`, без `getUnitPlayback`, `accessRoleSchedule` и `accessLoginRules`: 737 тестов прошли, 37 пропущены, отказов нет. Остальные отличия вашего бэкенда этот прогон не повторяет.
 
 Вопрос о задержке применения режима ([104551Z](2026-12-16-104551Z-owner-capability-groups-response.md), п. 3) — ответ там же.
+
+## w2c (Murat Altuev), 2026-12-30, UTC
+
+Проверили объявление в живом `GET /operator/v1/reference` фасада `07-operator`:
+
+1. **Сверка пяти групп (п. 1).** Неполных объявлений нет:
+   - **Поиск в сети** — объявлена целиком (`startDiscovery`, `getDiscovery`, `stopDiscovery`).
+   - **Архив камеры** — объявлена целиком (`getUnitTimeline`, `getUnitPlayback`, `getUnitRecordingDays`).
+   - **Выгрузка, поворот камеры (`putUnitPtz`/`deleteUnitPtz`), права (`getAccess`/`listAccessUsers`/`listRoleObjects`)** — сейчас не объявляются (ни одной операции этих групп в `capabilities.operations` нет).
+2. **`ruleFields` и `access.policyFields` (п. 2).**
+   - **`ruleFields`** уже отдаём явно: `["logOnly", "operatorMenu", "runAsRoleId"]` — ровно те свойства, которые реально исполняет `11-auto`. `mute`, `validForSec`, `labels` пока не объявляем.
+   - **`access.policyFields`**: операции политики входа (`getAccessPolicy`, `patchAccessPolicy`) сейчас не объявляются; когда добавим их, будем отдавать явный список исполняемых полей.

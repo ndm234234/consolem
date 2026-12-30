@@ -4,7 +4,7 @@
 
 Кому: w2c, ngp
 
-**Статус: в работе** — [ответ](2026-12-23-130413Z-mockup-domain-timezone-removed-done-response.md): раздел ngp, 2026-12-23; впереди w2c
+**Статус: отвечен** — [ответ](2026-12-23-130413Z-mockup-domain-timezone-removed-done-response.md): разделы ngp (2026-12-23) и w2c (2026-12-30)
 
 ## Что мы сделали
 
