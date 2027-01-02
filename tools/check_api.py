@@ -1504,7 +1504,7 @@ def check_layers(rep, spec):
 
 
 def check_mechanism(rep, spec, fixtures):
-    """Механизм без VMS (tools/mechanism.py): раскладки наборов сходятся с их видами (L1–L7), разделы приложения (S1–S4), описания дерева — без слов VMS (B5)."""
+    """Механизм без VMS (tools/mechanism.py): раскладки наборов сходятся с их видами (L1–L7), разделы приложения (S1–S7), описания дерева — без слов VMS (B5)."""
     problems = [p for name, fx in fixtures.items() for p in mechanism.layout_problems(fx, name)]
     rep.check("Раскладки дерева в наборах: объявления сходятся с видами", problems,
               ", ".join(f"{name}: {len(fx.get('layouts') or [])}" for name, fx in fixtures.items()))

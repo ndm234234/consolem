@@ -2,7 +2,7 @@
 """Проверки механизма контракта: раскладки дерева и разделы приложения в наборах, граница механизма без слов VMS.
 
 - layout_problems(fx, name) — раскладки дерева набора (KindsList.layouts, раздел layouts набора), правила L1–L7;
-- section_problems(fx, name) — разделы приложения набора (reference.capabilities.sections), правила S1–S4;
+- section_problems(fx, name) — разделы приложения набора (reference.capabilities.sections), правила S1–S7;
 - border_problems(spec) — граница механизма (с 0.32.0): B1 нет путей /domains/…; B2 нет enum у кодов раскладки и каталога правил;
   B3 ключи Reference — только механизма (REFERENCE_KEYS); B4 ключи Reference.limits — только механизма (LIMIT_KEYS); B5 описания
   схем и путей дерева и полей области (Unit.domainId, UnitBrief.domainId) без слов VMS.
@@ -118,19 +118,25 @@ SECTION_OPS = {
     "settings": ["getSettings"],
     "vms.export": ["listExports"],
     "journal": ["listJournal"],
+    "vms.learn": [],
 }
+# Разделы, у которых действует AppSection.layouts: objects и незнакомые коды
+OWN_SCREEN = set(SECTION_OPS) - {"objects"}
 SECTION_ID = re.compile(r"^[a-z][A-Za-z0-9_.-]*$")
 
 
 def section_problems(fx, name="набор"):
     """Разделы набора (reference.capabilities.sections): S1 id уникальны; S2 у раздела из SECTION_OPS объявлены все его
-    операции; S3 id по шаблону; S4 demo объявляет все коды SECTION_OPS. Нет поля sections — проверять нечего (клиент выводит
+    операции; S3 id по шаблону; S4 demo объявляет все коды SECTION_OPS; с 0.113.0 у layouts: S5 раскладка есть
+    в наборе и названа одним разделом; S6 layouts нет у раздела со своим экраном и вместе с setupUi; S7 у раздела с layouts
+    объявлены операции objects. Нет поля sections — проверять нечего (клиент выводит
     разделы из операций)."""
     caps = (fx.get("reference") or {}).get("capabilities") or {}
     if "sections" not in caps:
         return [f"{name}: нет поля sections (demo объявляет все коды SECTION_OPS)"] if name == "demo" else []
     ops = set(caps.get("operations") or [])
     out, seen = [], set()
+    known, named = {lay.get("id") for lay in fx.get("layouts") or []}, {}
     for sec in caps["sections"]:
         sid = sec.get("id")
         if sid in seen:
@@ -141,6 +147,21 @@ def section_problems(fx, name="набор"):
         lack = [o for o in SECTION_OPS.get(sid, []) if o not in ops]
         if lack:
             out.append(f"{name}: раздел {sid} без операций {', '.join(lack)}")
+        if "layouts" not in sec:
+            continue
+        if sid in OWN_SCREEN:
+            out.append(f"{name}: раздел {sid}: у него свой экран, layouts не действует")
+        if "setupUi" in sec:
+            out.append(f"{name}: раздел {sid}: layouts вместе с setupUi")
+        lack = [o for o in SECTION_OPS["objects"] if o not in ops]
+        if lack and sid != "objects":
+            out.append(f"{name}: раздел {sid} с layouts без операций {', '.join(lack)}")
+        for code in sec["layouts"]:
+            if code not in known:
+                out.append(f"{name}: раздел {sid}: раскладки {code} нет в layouts набора")
+            if code in named:
+                out.append(f"{name}: раскладка {code} в двух разделах: {named[code]} и {sid}")
+            named.setdefault(code, sid)
     if name == "demo":
         out += [f"{name}: нет раздела {code} (demo объявляет все коды SECTION_OPS)" for code in SECTION_OPS if code not in seen]
     return out

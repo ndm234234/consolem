@@ -40,7 +40,7 @@
 
   // Разделы приложения: код → операции, без которых раздел не показать (копия SECTION_OPS из tools/mechanism.py)
   const SECTION_OPS = { objects: ["listKinds", "listUnits", "getTreeChildren"], automation: ["listRules"], access: ["getAccess"],
-    settings: ["getSettings"], "vms.export": ["listExports"], journal: ["listJournal"] };
+    settings: ["getSettings"], "vms.export": ["listExports"], journal: ["listJournal"], "vms.learn": [] };
 
   test("Разделы: capabilities.sections — коды уникальны, у раздела механизма объявлены его операции", async () => {
     const env = await makeEnv();
@@ -51,6 +51,19 @@
     ids.forEach((id) => assert.ok(/^[a-z][A-Za-z0-9_.-]*$/.test(id), `${id}: код по шаблону`));
     for (const id of ids) {
       for (const op of SECTION_OPS[id] || []) assert.ok(caps.operations.includes(op), `раздел ${id}: операция ${op} объявлена`);
+    }
+    // Разделы с деревом (0.113.0)
+    const trees = caps.sections.filter((s) => s.layouts);
+    for (const s of trees) {
+      assert.ok(!s.setupUi, `${s.id}: layouts и setupUi вместе не объявляют`);
+      assert.ok(s.id === "objects" || !SECTION_OPS[s.id], `${s.id}: у раздела свой экран, layouts не действует`);
+      for (const op of SECTION_OPS.objects) assert.ok(caps.operations.includes(op), `раздел ${s.id} с деревом: операция ${op} объявлена`);
+    }
+    const named = trees.flatMap((s) => s.layouts);
+    assert.eq(new Set(named).size, named.length, "раскладку называет один раздел");
+    if (named.length) {
+      const known = (await env.ok("GET", "/kinds")).layouts.map((l) => l.id);
+      named.forEach((id) => assert.ok(known.includes(id), `раскладка раздела ${id} есть в GET /kinds`));
     }
     return `разделов ${ids.length}: ${ids.join(", ")}`;
   }, { needs: ["getReference"], layer: "mechanism" });

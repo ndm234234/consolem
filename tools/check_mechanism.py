@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Самопроверка tools/mechanism.py: раскладки дерева в наборах (L1–L7), разделы приложения (S1–S4) и граница механизма (B1–B5).
+"""Самопроверка tools/mechanism.py: раскладки дерева в наборах (L1–L7), разделы приложения (S1–S7) и граница механизма (B1–B5).
 
 Каждый случай — копия живого набора или контракта с одной порчей: проверка обязана её назвать. Живые наборы
 и живой контракт обязаны проходить без отказов.
@@ -106,7 +106,25 @@ x = dup(demo); x["reference"]["capabilities"]["sections"].append({"id": "нез�
 ok(not any("незнакомый" in p and "без операций" in p for p in section_problems(x, "demo")), "S2: незнакомый код не судится по операциям")
 x = dup(demo); del x["reference"]["capabilities"]["sections"]
 ok(section_problems(x, "agents") == [], "нет поля sections — клиент выводит разделы сам")
-ok(SECTION_OPS["vms.export"] == ["listExports"] and list(SECTION_OPS) == ["objects", "automation", "access", "settings", "vms.export", "journal"], "SECTION_OPS: таблица кодов")
+ok(SECTION_OPS["vms.export"] == ["listExports"] and list(SECTION_OPS) == ["objects", "automation", "access", "settings", "vms.export", "journal", "vms.learn"], "SECTION_OPS: таблица кодов")
+
+
+def trees(*more, **objects):
+    """Набор agents с разделами-деревьями: objects с полями objects, за ним more."""
+    fx = dup(agents)
+    fx["reference"]["capabilities"]["sections"] = [{"id": "objects", **objects}, *more]
+    return fx
+
+
+MODELS = {"id": "agent.models", "layouts": ["agent.models"]}
+ok(section_problems(trees(MODELS), "agents") == [], "S5–S7: раздел с деревом объявлен верно")
+ok(section_problems(trees(MODELS, layouts=["folders", "agent.pipelines"]), "agents") == [], "S5–S7: objects со своими раскладками")
+ok(any("agent.none" in p for p in section_problems(trees({"id": "agent.x", "layouts": ["agent.none"]}), "agents")), "S5: раскладки нет в наборе")
+ok(any("в двух разделах: objects и agent.models" in p for p in section_problems(trees(MODELS, layouts=["agent.models"]), "agents")), "S5: раскладка в двух разделах")
+ok(any("свой экран" in p for p in section_problems(trees({"id": "journal", "layouts": ["agent.models"]}), "agents")), "S6: layouts у раздела со своим экраном")
+ok(any("setupUi" in p for p in section_problems(trees({**MODELS, "setupUi": {"mode": "iframe"}}), "agents")), "S6: layouts вместе с setupUi")
+x = trees(MODELS); x["reference"]["capabilities"]["operations"].remove("listUnits")
+ok(any("agent.models с layouts без операций listUnits" in p for p in section_problems(x, "agents")), "S7: раздел с деревом без операции")
 
 s = dup(spec); s["components"]["schemas"]["TreeLayout"]["description"] += " Камеры"
 ok(any("TreeLayout" in p and "камер" in p for p in border_problems(s)), "B5: слово VMS в механизме")
