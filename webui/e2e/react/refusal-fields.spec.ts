@@ -18,7 +18,11 @@ const other = (select: Locator) =>
     const el = x as unknown as { value: string; options: Iterable<{ value: string; disabled: boolean }> };
     return [...el.options].find((o) => !o.disabled && o.value !== el.value)?.value ?? "";
   });
-const pickOther = async (select: Locator) => select.selectOption(await other(select));
+/** Значения списка страница может получить позже самого поля: шрифты титров знает сервер источника. */
+const pickOther = async (select: Locator) => {
+  await expect.poll(() => other(select), "в списке есть другое значение").not.toBe("");
+  await select.selectOption(await other(select));
+};
 const click = (x: Locator) => x.click();
 const fill = (text: string) => (x: Locator) => x.fill(text);
 

@@ -135,6 +135,8 @@ async function walkCard(page: Page, url: string, unit: Unit): Promise<string[]> 
   await page.goto(`${url}/#node=${unit.uid}`);
   await expect(main).toContainText(unit.name);
   await expect(main.locator("[aria-busy=true]")).toHaveCount(0);
+  // Карточка — отдельный файл сборки: пока он читается, под шапкой только заметки
+  await expect(main.locator(".sc > :not([role=note])")).not.toHaveCount(0);
   const tabs = page.locator(".tabs .tab:visible, main [role=tab]:visible");
   const found: string[] = [];
   // Вкладки появляются, когда карточка дочитала своё: ждём, пока их число постоит
