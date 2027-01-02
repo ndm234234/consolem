@@ -197,6 +197,34 @@ test("ширина подробностей: мышь, стрелки, двой�
   await expect.poll(width).toBe(340);
 });
 
+test("ширина подробностей: отпустили раньше, чем браузер нарисовал последний шаг мыши", async ({ page, openApp }) => {
+  await page.setViewportSize({ width: 1366, height: 680 });
+  await openApp("#log");
+  await page.locator(rows).first().click();
+  const panel = page.getByRole("complementary", { name: DETAILS });
+  const width = async () => Math.round((await panel.boundingBox())?.width ?? 0);
+  const grip = page.getByRole("separator", { name: "Ширина подробностей" });
+  const box = await grip.boundingBox();
+  if (!box) throw new Error("границы нет");
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 20, y);
+  await expect.poll(width).toBe(360);
+  // Шаг и отпускание приходят подряд: так бывает в WebKit на занятом компьютере
+  await grip.evaluate((el, clientX) => {
+    const { PointerEvent } = globalThis as unknown as { PointerEvent: new (type: string, init: object) => unknown };
+    const target = el as unknown as { dispatchEvent: (e: unknown) => void };
+    for (const type of ["pointermove", "pointerup"])
+      target.dispatchEvent(new PointerEvent(type, { clientX, buttons: 1, bubbles: true }));
+  }, x - 100);
+  await expect.poll(width).toBe(440);
+  await page.mouse.up();
+  await page.reload();
+  await page.locator(rows).first().click();
+  await expect.poll(width).toBe(440);
+});
+
 test("остановить чтение: запрос обрывается, записей прежнего отбора нет, «Прочитать снова»", async ({
   page,
   openApp,

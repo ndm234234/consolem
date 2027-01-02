@@ -1,4 +1,5 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { useT } from "../../core/i18n/I18n";
 import { DETAILS, detailsWidth } from "./detailsWidth";
 
@@ -18,6 +19,12 @@ export function Split({ children, side }: { children: ReactNode; side: ReactNode
     detailsWidth.save(px);
   };
   const rtl = (el: Element) => getComputedStyle(el).direction === "rtl";
+  const moved = useRef(false);
+  const pull = (e: PointerEvent) => {
+    const box = pane.current?.getBoundingClientRect();
+    const half = e.currentTarget.getBoundingClientRect().width / 2;
+    if (box) put((rtl(e.currentTarget) ? e.clientX - box.left : box.right - e.clientX) - half);
+  };
   const done = () => {
     if (!active) return;
     setActive(false);
@@ -40,14 +47,19 @@ export function Split({ children, side }: { children: ReactNode; side: ReactNode
           if (e.button !== 0) return;
           e.preventDefault();
           e.currentTarget.setPointerCapture(e.pointerId);
+          moved.current = false;
           setActive(true);
         }}
         onPointerMove={(e) => {
-          const box = pane.current?.getBoundingClientRect();
-          const half = e.currentTarget.getBoundingClientRect().width / 2;
-          if (active && box) put((rtl(e.currentTarget) ? e.clientX - box.left : box.right - e.clientX) - half);
+          if (!active) return;
+          moved.current = true;
+          pull(e);
         }}
-        onPointerUp={done}
+        onPointerUp={(e) => {
+          // Последний шаг мыши браузер мог ещё не нарисовать, а запоминаем мы то, что видно
+          if (active && moved.current) flushSync(() => pull(e));
+          done();
+        }}
         onPointerCancel={done}
         onKeyDown={(e) => {
           const by = e.key === "ArrowLeft" ? STEP : e.key === "ArrowRight" ? -STEP : 0;
