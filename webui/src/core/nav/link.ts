@@ -1,6 +1,8 @@
 /** Место консоли: что открыто. */
 export interface Place {
   app: string;
+  /** Раздел с деревом, где открыто место: пишет навигация, если таких разделов несколько (NavState.treeOf) */
+  tree?: string;
   node?: string;
   tab?: string;
   slice?: string;

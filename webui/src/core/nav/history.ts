@@ -17,8 +17,8 @@ const MAX = 100;
 
 // Вкладка шагом не считается, но запоминается: «Назад» вернёт на неё
 function sameStep(a: Place, b: Place): boolean {
-  const key = ({ app, node, slice, option, event, job, topic }: Place) =>
-    JSON.stringify([app, node, slice, option, event, job, topic]);
+  const key = ({ app, tree, node, slice, option, event, job, topic }: Place) =>
+    JSON.stringify([app, tree, node, slice, option, event, job, topic]);
   return key(a) === key(b);
 }
 
@@ -31,6 +31,12 @@ export function visit(trail: Trail, place: Place, force = false, domain: string 
   }
   const steps = [...trail.steps.slice(0, trail.pos + 1), { place, domain }].slice(-MAX);
   return { steps, pos: steps.length - 1 };
+}
+
+/** Уточнить место: тот же шаг истории. */
+export function settle(trail: Trail, place: Place): Trail {
+  const step = trail.steps[trail.pos];
+  return step ? { ...trail, steps: trail.steps.with(trail.pos, { ...step, place }) } : trail;
 }
 
 /** Дописать шаг: прокрутку или имя. */

@@ -1,0 +1,8 @@
+/* Кнопок срезов нет: отделять «Папки» не от чего */
+.ph-slices:empty + .ph-tail > .ph-fold:first-child {
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+}
+.ph-slices:empty + .ph-tail > .ph-fold:first-child::before {
+  display: none;
+}

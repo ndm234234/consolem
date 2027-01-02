@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useStore } from "zustand";
 import { useRoom } from "../assistant/useRoom";
 import { useDomainChoice, useDomains } from "../core/domain/domain";
@@ -10,6 +10,7 @@ import { useAccepted } from "../core/draft/useAccepted";
 import { useKept } from "../core/ops/useKept";
 import { learning } from "../core/learn/mode";
 import { useSystem } from "../core/kinds/SystemProvider";
+import { appPlace, treeAt } from "../core/kinds/system";
 import { nav, useNav } from "../core/nav/nav";
 import { groupPlace } from "../core/units/group";
 import { SectionPage } from "../subsystem/SectionPage";
@@ -17,6 +18,7 @@ import { SessionClosed } from "../tree/servers/SessionClosed";
 import { useDetectorScope } from "../tree/detectors/useDetectorScope";
 import { useSelectionShown } from "../tree/selection";
 import { Tree } from "../tree/Tree";
+import { treeState } from "../tree/treeState";
 import { UnitDialogs } from "../tree/UnitDialogs";
 import { LongSelects } from "../ui/LongSelect";
 import { Splitter } from "../ui/Splitter";
@@ -51,7 +53,8 @@ import { UserMenu } from "./UserMenu";
 import { UnitPage } from "./UnitPage";
 
 export function Console() {
-  const { apps, allows } = useSystem();
+  const system = useSystem();
+  const { apps, trees, allows } = system;
   const place = useNav((s) => s.place);
   const go = useNav((s) => s.go);
   const t = useT();
@@ -75,10 +78,13 @@ export function Console() {
     toast([n && t("draft.back", { n }), lost && t("draft.lost", { n: lost })].filter(Boolean).join(". "));
   });
   // Необъявленный раздел не открывается ни одним путём
-  const current = apps.some((a) => a.id === place.app) ? place.app : (apps[0]?.id ?? "");
-  const hardware = current === "hw";
+  const asked = place.app === "hw" ? treeAt(system, place)?.id : place.app;
+  const current = apps.find((a) => a.id === asked)?.id ?? apps[0]?.id ?? "";
+  const hardware = trees.some((tree) => tree.id === current);
+  const seekingFrom = useStore(treeState, (s) => s.seekingFrom);
+  useSectionOfPlace();
   const section = SECTIONS[current];
-  const pageApp = current.startsWith("sec:") ? apps.find((a) => a.id === current) : undefined;
+  const pageApp = current.startsWith("sec:") && !hardware ? apps.find((a) => a.id === current) : undefined;
   const hasAside = hardware || !!section?.Aside;
   if (!allows("WEB_UI_LOGIN")) return <NoAccess />;
   return (
@@ -103,11 +109,15 @@ export function Console() {
       >
         <Rail
           apps={apps}
-          current={current}
+          current={seekingFrom ?? current}
           domain={<DomainSwitch />}
           user={<UserMenu />}
           onOpen={(app) => {
-            if (app !== current) go(SECTIONS[app]?.home?.() ?? nav.getState().last[app] ?? { app });
+            if (app === current) return;
+            const { last } = nav.getState();
+            // Раздел с деревом один — его место навигация не называет
+            const only = trees.length === 1 && app === trees[0]?.id ? last["hw"] : undefined;
+            go(SECTIONS[app]?.home?.() ?? last[app] ?? only ?? appPlace(system, app));
           }}
         />
         {hardware ? <Tree note={<Unavailable />} /> : section?.Aside && <section.Aside />}
@@ -153,6 +163,14 @@ export function Console() {
       </Toasts>
     </div>
   );
+}
+
+/** Разделов с деревом несколько: навигация пишет в место, в каком оно разделе. */
+function useSectionOfPlace() {
+  const system = useSystem();
+  useLayoutEffect(() => {
+    nav.getState().setTreeOf(system.trees.length > 1 ? (place) => treeAt(system, place)?.id : null);
+  }, [system]);
 }
 
 /** Без открытого объекта открыт первый домен, как в дереве. */

@@ -11,6 +11,7 @@ import { useMovedFolders, withParents } from "../core/units/folderParents";
 import { findUnits, unitsByIds, unitsQuery } from "../core/units/lists";
 import { unitNode } from "../core/units/queries";
 import { searchKinds, setPicked, setStatus, statusKinds, useTreeFilter } from "../tree/filter";
+import { laidIn } from "../tree/laid";
 import { hasStatus } from "../tree/nodeStatus";
 import { useFoundPlaces } from "../tree/useFound";
 import { useTreeView } from "../tree/useTree";
@@ -64,7 +65,7 @@ export function useObjectTargets(q: string, open: boolean): ObjectTargets {
 
   const hardware = useNav((s) => s.place.app === "hw");
   // По папкам серверов и хранилищ в дереве нет
-  const inTree = (hardware ? searchKinds(kinds, slice) : []).filter(
+  const inTree = (hardware ? searchKinds(kinds, slice).filter(laidIn(system, slice)) : []).filter(
     (k) => group !== "folder" || !NOT_IN_FOLDERS.some((p) => isOf(system, k, p)),
   );
   // Отбор по состоянию прячет строки дерева: их найдёт только этот список

@@ -7,13 +7,14 @@ import { useDrafts } from "../core/draft/drafts";
 import { useT } from "../core/i18n/I18n";
 import { isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
-import type { System } from "../core/kinds/system";
+import { layoutOf, type System } from "../core/kinds/system";
 import { gpuId } from "../core/units/group";
 import { unitQuery } from "../core/units/queries";
 import { isStored } from "../core/units/stored";
 import { useFolderPlan } from "../tree/folderMoves";
 import { SERVICES } from "../tree/handKinds";
 import { treeState } from "../tree/treeState";
+import { useTreeView } from "../tree/useTree";
 
 /** Шаг пути: node и tab — что откроет щелчок. */
 export interface Crumb {
@@ -86,7 +87,12 @@ export function useCrumbs(unit: Unit): Crumb[] {
   const archiveId = camera ? uidOf(unit.properties["archiveId"]) : "";
   const draft = useDrafts((s) => s.drafts[unit.uid]);
   const inside = draft ? (shown(unit, draft, ["folders"]) as string[] | undefined) : undefined;
-  const folders = useChain(unit.uid, system.layouts[0]?.id ?? "", true, inside);
+  const { section, slice, group } = useTreeView();
+  const first = system.layouts[0]?.id ?? "";
+  // В разделе нет общей раскладки — путь как в его дереве
+  const byFirst = system.trees.length < 2 || section?.layouts.some((l) => l.id === first) === true;
+  const layout = byFirst ? first : layoutOf(slice, group);
+  const folders = useChain(unit.uid, layout, true, byFirst ? inside : undefined);
   const servers = useChain(unit.uid, "servers", camera || detector || service);
   const archive = useQuery({ ...unitQuery(archiveId), enabled: archiveId !== "" }).data;
   const server = servers.find((s) => isOf(system, s.kind, "vms.server/1"));
@@ -97,7 +103,7 @@ export function useCrumbs(unit: Unit): Crumb[] {
   const norec = { id: domain.id, name: t("tree.group.norec"), tab: "cams" };
   if ((detector || service) && server)
     return [domain, server, ...(gpu ? [gpu] : []), ...(detector ? servers.slice(-2, -1).map(toDetectors) : [])];
-  const inner = [...noFolder(system, folders, t("tree.group.nofolder")), ...folders.slice(1, -1)];
+  const inner = [...(byFirst ? noFolder(system, folders, t("tree.group.nofolder")) : []), ...folders.slice(1, -1)];
   if (!camera) return [domain, ...inner];
   const home = [...(server ? [server] : []), ...(archive ? [{ id: archive.uid, name: archive.name }] : [])];
   const record = isStored(unit) ? home : [norec];

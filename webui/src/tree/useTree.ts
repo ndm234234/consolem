@@ -4,7 +4,7 @@ import { useStore } from "zustand";
 import { useDomainChoice, useDomains } from "../core/domain/domain";
 import { useT } from "../core/i18n/I18n";
 import { useSystem } from "../core/kinds/SystemProvider";
-import { groupsOf, type Grouping, type SliceId } from "../core/kinds/system";
+import { groupsOf, treeAt, type Grouping, type SliceId } from "../core/kinds/system";
 import { useNav } from "../core/nav/nav";
 import { gpuId } from "../core/units/group";
 import { createBranchReader } from "./branchReader";
@@ -24,10 +24,15 @@ import { sliceUnits } from "./sliceUnits";
 import { useAllFolders } from "./useAllFolders";
 import { useSliceFill, useSliceFilling } from "./useSliceFill";
 
-/** Срез и группировка: из места, затем прежний выбор, затем первая из возможных. */
+const NO_TREE = { slices: [], layouts: [] };
+
+/** Раздел с деревом, срез и группировка: из места, затем прежний выбор, затем первая из возможных. */
 export function useTreeView() {
-  const { slices, layouts, kinds } = useSystem();
+  const system = useSystem();
+  const { kinds } = system;
   const place = useNav((s) => s.place);
+  const section = treeAt(system, place);
+  const { slices, layouts } = section ?? NO_TREE;
   const groupOf = useStore(treeState, (s) => s.groupOf);
   const slice: SliceId = slices.find((s) => s === place.slice) ?? slices[0] ?? "all";
   const groups = useMemo(() => groupsOf(slice, layouts, kinds), [slice, layouts, kinds]);
@@ -38,7 +43,7 @@ export function useTreeView() {
     groups.find((g) => (g === "folder") === folders) ??
     groups[0] ??
     "layout";
-  return { slice, group, groups, folders, view: `${slice}|${group}` };
+  return { section, slices, slice, group, groups, folders, view: `${slice}|${group}` };
 }
 
 /** Строки дерева среза. */

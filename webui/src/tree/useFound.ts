@@ -14,6 +14,7 @@ import { useSystem } from "../core/kinds/SystemProvider";
 import { layoutOf } from "../core/kinds/system";
 import { unitNode } from "../core/units/queries";
 import { searchKinds, statusKinds, useTreeFilter, type Picked } from "./filter";
+import { laidIn } from "./laid";
 import { hasStatus } from "./nodeStatus";
 import { useFolderPlan } from "./folderMoves";
 import { flatRows, foundRows } from "./found";
@@ -83,7 +84,7 @@ export function useFound({ slice, group }: ReturnType<typeof useTreeView>) {
     // Пока ищется новый текст, на месте прежнее найденное
     placeholderData: (before) => before,
     queryFn: async ({ pageParam, signal }): Promise<Page> => {
-      const own = status ? statusKinds(kinds, slice) : searchKinds(kinds, slice);
+      const own = (status ? statusKinds(kinds, slice) : searchKinds(kinds, slice)).filter(laidIn(system, slice));
       const kind = [...new Set(status && slice === "cam" ? [...own, ...detectorKinds] : own)].join(",");
       if (!kind && !picked) return { nodes: [], chains: [], next: null };
       const asNode = (u: Unit): TreeNode => {

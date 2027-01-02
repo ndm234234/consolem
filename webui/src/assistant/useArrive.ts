@@ -38,7 +38,9 @@ export function useArrive() {
   const t = useT();
   const client = useQueryClient();
   const problemText = useProblemText();
-  const { limits } = useSystem();
+  const { limits, slices } = useSystem();
+  // «Оборудования» по папкам и серверам в системе может не быть: тогда — первый срез раздела
+  const wide = slices.includes("all") ? { slice: "all" } : {};
 
   const uncover = (text: string) => {
     if (dockPlace(assist.getState()) === "side" || !assist.getState().open) return;
@@ -57,8 +59,8 @@ export function useArrive() {
       ...(filter && { filter: unitsQuery(filter) }),
     });
     const { place, go } = nav.getState();
-    if (place.app !== "hw" || !WIDE.has(place.slice))
-      go({ app: "hw", slice: "all", ...(place.node && { node: place.node }) }, { link: true });
+    if (place.app !== "hw" || (slices.includes("all") && !WIDE.has(place.slice)))
+      go({ app: "hw", ...wide, ...(place.node && { node: place.node }) }, { link: true });
   };
 
   /** Всё отобранное — в отметки дерева. */
@@ -100,7 +102,7 @@ export function useArrive() {
     }
     const ids = items.map((i) => i.uid);
     setPicked({ id, ids, total: ids.length, conditions: [] });
-    nav.getState().go({ app: "hw", slice: "all", ...(ids[0] !== undefined && { node: ids[0] }) }, { link: true });
+    nav.getState().go({ app: "hw", ...wide, ...(ids[0] !== undefined && { node: ids[0] }) }, { link: true });
     if (shared) planToSelection(items, shared);
     uncover(t(shared ? "asst.plan.inGroup" : "asst.plan.inCards"));
   };

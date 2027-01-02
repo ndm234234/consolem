@@ -3,7 +3,6 @@ import { toggleFavoritesOpen, useFavorites, useFavoritesOpen } from "../core/fav
 import { useT } from "../core/i18n/I18n";
 import { archiveIcon } from "../core/kinds/archiveIcon";
 import { useSystem } from "../core/kinds/SystemProvider";
-import { useIntl } from "react-intl";
 import { useNav } from "../core/nav/nav";
 import { unitsByIds } from "../core/units/lists";
 import { Chevron } from "../ui/Chevron";
@@ -12,6 +11,7 @@ import { Icon } from "../ui/Icon";
 import { kindIcon } from "../ui/kindIcon";
 import { toast } from "../ui/toasts";
 import { menuItem } from "./menuItems";
+import { useSliceName } from "./useSliceName";
 import { useStar } from "./useStar";
 
 /** Избранное под деревом. Закрыто, пока в него не добавят или его не откроют. */
@@ -23,11 +23,7 @@ export function Favorites() {
   const go = useNav((s) => s.go);
   const node = useNav((s) => s.place.node);
   const star = useStar();
-  const { messages } = useIntl();
-  const sliceName = (id: string) => {
-    const name = messages[`tree.slice.${id}`];
-    return typeof name === "string" ? name : "";
-  };
+  const sliceName = useSliceName();
   const ids = list.map((f) => f.id);
   const { data: units } = useQuery({
     queryKey: ["units", "favorites", ids.join(",")],

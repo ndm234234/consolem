@@ -6,9 +6,11 @@ import { useFavorites } from "../core/favorites";
 import { useT } from "../core/i18n/I18n";
 import { useText } from "../core/i18n/useText";
 import { useSystem } from "../core/kinds/SystemProvider";
+import { appPlace } from "../core/kinds/system";
 import { useNav } from "../core/nav/nav";
 import { setQuery, useTreeFilter } from "../tree/filter";
 import { useFoundBusy, useFoundCount, useShownHere } from "../tree/foundCount";
+import { useSliceName } from "../tree/useSliceName";
 import type { IconName } from "../ui/Icon";
 import { kindIcon } from "../ui/kindIcon";
 import { matches } from "../ui/pages";
@@ -49,7 +51,7 @@ export function useSearchTargets(
 ): { groups: TargetGroup[]; ask?: Target; busy?: boolean } {
   const t = useT();
   const text = useText();
-  const { messages, formatNumber } = useIntl();
+  const { formatNumber } = useIntl();
   const system = useSystem();
   const client = useQueryClient();
   const send = useTurn();
@@ -62,6 +64,7 @@ export function useSearchTargets(
   const favorites = useFavorites();
   const opened = useOpenTabs();
   const objects = useObjectTargets(q, open);
+  const sliceName = useSliceName();
 
   const sections = system.apps.map((a): Target => ({
     id: `app:${a.id}`,
@@ -70,13 +73,9 @@ export function useSearchTargets(
     sub: t("search.appSub"),
     icon: SECTION_ICON,
     go: () => {
-      go({ app: a.id });
+      go(appPlace(system, a.id));
     },
   }));
-  const sliceName = (id: string) => {
-    const name = messages[`tree.slice.${id}`];
-    return typeof name === "string" ? name : "";
-  };
   const stars = favorites.map((f): Target => ({
     id: `fav:${f.id}`,
     mark: t("search.mark.favorite"),

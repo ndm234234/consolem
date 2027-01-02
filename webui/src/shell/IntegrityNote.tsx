@@ -55,8 +55,8 @@ export function IntegrityNote({ broken, hide }: NonNullable<ReturnType<typeof us
   const go = useNav((s) => s.go);
   // До трёх серверов — все по именам, больше — первые два и число остальных
   const named = broken.slice(0, broken.length > NAMED ? NAMED - 1 : NAMED);
-  // Раздела «Оборудование» нет у вошедшего — карточку не открыть: имя без ссылки
-  const opens = useSystem().apps.some((a) => a.id === "hw");
+  // Раздела с деревом нет у вошедшего — карточку не открыть: имя без ссылки
+  const opens = useSystem().trees.length > 0;
   const link = (u: Unit) =>
     !opens ? (
       <b key={u.uid}>{u.name}</b>

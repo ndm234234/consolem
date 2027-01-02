@@ -5,6 +5,7 @@ import { useDomainChoice } from "../core/domain/domain";
 import { isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
 import { unitNode } from "../core/units/queries";
+import { laidIn } from "./laid";
 import { hasStatus } from "./nodeStatus";
 import { searchKinds, statusKinds, useTreeFilter } from "./filter";
 
@@ -53,7 +54,8 @@ export function useFoundCounts() {
   return (slice: string) => {
     // Состояние хранилищ и детекторов их числа не меняет
     if (q === "" && (slice === "arch" || slice === "det")) return null;
-    const own = new Set(status ? statusKinds(system.kinds, slice) : searchKinds(system.kinds, slice));
+    const asked = status ? statusKinds(system.kinds, slice) : searchKinds(system.kinds, slice);
+    const own = new Set(asked.filter(laidIn(system, slice)));
     const n = data.kinds.filter(
       (k) =>
         own.has(k) &&

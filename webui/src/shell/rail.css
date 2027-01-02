@@ -1,0 +1,21 @@
+/* Полосы прокрутки у рельса нет: край списка тает, если за ним есть ещё разделы */
+.rail-tabs {
+  --rail-above: 0px;
+  --rail-below: 0px;
+}
+.rail-tabs.more-above {
+  --rail-above: 36px;
+}
+.rail-tabs.more-below {
+  --rail-below: 36px;
+}
+.rail-tabs.more-above,
+.rail-tabs.more-below {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--rail-above),
+    #000 calc(100% - var(--rail-below)),
+    transparent
+  );
+}

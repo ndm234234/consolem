@@ -16,7 +16,7 @@ import type {
 
 /** Разделы, экран которых есть в консоли. */
 export type KnownApp = "hw" | "rules" | "acc" | "sys" | "exp" | "log" | "learn";
-/** Раздел рельса: свой или страница подсистемы «sec:<код>». */
+/** Раздел рельса: свой, а «sec:<код>» — страница подсистемы или дерево по раскладкам системы. */
 export type AppId = KnownApp | `sec:${string}`;
 export interface App {
   id: AppId;
@@ -29,6 +29,14 @@ export interface App {
 export type KnownSlice = "all" | "cam" | "acfa" | "srv" | "arch" | "det";
 export type SliceId = KnownSlice | `lay:${string}`;
 export type Grouping = "folder" | "server" | "kind" | "layout";
+
+/** Раздел с деревом: «Оборудование» или раздел, который система объявила с раскладками (AppSection.layouts). */
+export interface TreeSection {
+  id: AppId;
+  /** Раскладки этого раздела: одна раскладка — один раздел */
+  layouts: TreeLayout[];
+  slices: SliceId[];
+}
 
 export type RuleField = "logOnly" | "mute" | "operatorMenu" | "validForSec" | "runAsRoleId" | "labels";
 
@@ -48,6 +56,9 @@ export interface System {
   kinds: ReadonlyMap<string, UnitKind>;
   layouts: TreeLayout[];
   apps: App[];
+  /** Разделы с деревом в порядке рельса */
+  trees: TreeSection[];
+  /** Срезы всех разделов с деревом */
   slices: SliceId[];
 }
 
@@ -59,6 +70,7 @@ const SECTIONS = new Map<string, { app: KnownApp; needs: string[] }>([
   ["settings", { app: "sys", needs: [] }],
   ["vms.export", { app: "exp", needs: ["createExport", "listExports"] }],
   ["journal", { app: "log", needs: ["listJournal", "listOperations"] }],
+  ["vms.learn", { app: "learn", needs: [] }],
 ]);
 
 export function buildSystem(
@@ -75,6 +87,8 @@ export function buildSystem(
   const kinds = new Map(list.items.map((k) => [k.kind, declaredKind(kindFor(rights, k), features)]));
   const closed = closedOperations(rights);
   const can = (operation: string) => operations.has(operation) && !closed.has(operation);
+  const trees = treesOf(capabilities.sections, list.layouts, kinds, can, rights);
+  const apps = appsOf(capabilities, can, trees).filter((a) => a.id !== "acc" || !accessDenied);
   return {
     can,
     allows: (code) => allowed(rights, code),
@@ -86,29 +100,99 @@ export function buildSystem(
     ruleField: (name) => reference.ruleFields?.includes(name) ?? true,
     kinds,
     layouts: list.layouts,
-    apps: [...appsOf(capabilities, can).filter((a) => a.id !== "acc" || !accessDenied), ...learnApp(kinds)].filter(
-      (a) => showsApp(rights, a.id),
-    ),
-    slices: slicesOf(list.layouts, kinds).filter((s) => showsSlice(rights, s)),
+    apps: [...apps, ...learnApp(apps, kinds)].filter((a) => showsApp(rights, a.id)),
+    trees,
+    slices: [...new Set(trees.flatMap((tree) => tree.slices))],
   };
 }
 
-function appsOf({ sections }: Capabilities, can: System["can"]): App[] {
+function appsOf({ sections }: Capabilities, can: System["can"], trees: readonly TreeSection[]): App[] {
   const apps = new Map<AppId, App>();
   for (const { id: code, label, icon, setupUi } of sections) {
     const known = SECTIONS.get(code);
-    const shown = known ? !known.needs.length || known.needs.some(can) : hasPage(setupUi) && can("openSectionSetupUi");
-    const id: AppId = known?.app ?? `sec:${code}`;
+    const id = appIdOf(code);
+    const isTree = trees.some((tree) => tree.id === id);
+    const shown =
+      id === "hw"
+        ? isTree
+        : id === "learn"
+          ? learnCatalog.available
+          : known
+            ? !known.needs.length || known.needs.some(can)
+            : isTree || (hasPage(setupUi) && can("openSectionSetupUi"));
     if (shown && !apps.has(id)) apps.set(id, { id, label, icon, origin: setupUi?.origin });
   }
   return [...apps.values()];
 }
 
-// Обучение — о системе видеонаблюдения; раздел есть не в каждой сборке
-const learnApp = (kinds: Kinds): App[] =>
-  learnCatalog.available && hasProfile(kinds, "vms.camera/1") ? [{ id: "learn" }] : [];
+const appIdOf = (code: string): AppId => SECTIONS.get(code)?.app ?? `sec:${code}`;
 
-// Незнакомый раздел виден, только если у него своя страница по знакомому протоколу
+// Раздел объявляет система (vms.learn). Пока не все бэкенды его объявили, у системы видеонаблюдения он есть и так
+const learnApp = (apps: readonly App[], kinds: Kinds): App[] =>
+  learnCatalog.available && !apps.some((a) => a.id === "learn") && hasProfile(kinds, "vms.camera/1")
+    ? [{ id: "learn" }]
+    : [];
+
+// ── Разделы с деревом ──
+// Своя страница важнее раскладок, у остальных известных разделов — свой экран
+const hasTree = ({ id, layouts, setupUi }: AppSection) =>
+  id === "objects" || (!SECTIONS.has(id) && setupUi === undefined && layouts !== undefined);
+
+/** Раскладку называет один раздел — первый по порядку; «Оборудование» без своего списка показывает остальные. */
+function treesOf(
+  sections: readonly AppSection[],
+  layouts: readonly TreeLayout[],
+  kinds: Kinds,
+  can: System["can"],
+  rights: MyRights | undefined,
+): TreeSection[] {
+  const own = sections.filter((s, i) => hasTree(s) && sections.findIndex(({ id }) => id === s.id) === i);
+  const ownerOf = new Map<string, string>();
+  for (const { id, layouts: named } of own)
+    for (const code of named ?? []) if (!ownerOf.has(code)) ownerOf.set(code, id);
+  return own.flatMap(({ id: code, layouts: named }): TreeSection[] => {
+    const id = appIdOf(code);
+    const shown = named
+      ? [...new Set(named)].flatMap((x) => layouts.find((l) => l.id === x && ownerOf.get(x) === code) ?? [])
+      : layouts.filter((l) => !ownerOf.has(l.id));
+    const slices = slicesOf(shown, kinds).filter((s) => showsSlice(rights, s));
+    // Раскладок не назвал никто — «Оборудование» есть всегда, как до AppSection.layouts
+    const isWhole = id === "hw" && ownerOf.size === 0;
+    if (!isWhole && (!slices.length || !can("getTreeChildren"))) return [];
+    return [{ id, layouts: shown, slices: named ? inOrder(slices, shown, kinds) : slices }];
+  });
+}
+
+/** Срезы в том порядке, в каком раздел назвал их раскладки. */
+function inOrder(slices: SliceId[], layouts: TreeLayout[], kinds: Kinds): SliceId[] {
+  const at = (slice: SliceId) =>
+    layouts.findIndex((l) => groupsOf(slice, layouts, kinds).some((group) => layoutOf(slice, group) === l.id));
+  return slices.toSorted((a, b) => at(a) - at(b));
+}
+
+/**
+ * Раздел, в котором открыто это место дерева: его называет раскладка среза, а не сам срез — «Оборудование» строится и по
+ * папкам, и по серверам. Среза нет или он есть в нескольких разделах — открытый раздел, затем первый на рельсе.
+ */
+export function treeAt(
+  { trees, kinds }: Pick<System, "trees" | "kinds">,
+  { slice, group, tree = "" }: { slice?: string; group?: string; tree?: string },
+): TreeSection | undefined {
+  const bySlice = trees.filter((t) => t.slices.some((s) => s === slice));
+  const byGroup = bySlice.filter((t) => groupsOf(slice as SliceId, t.layouts, kinds).some((g) => g === group));
+  const fits = byGroup.length ? byGroup : bySlice.length ? bySlice : trees;
+  return fits.find((t) => t.id === tree) ?? fits[0];
+}
+
+/** Место, которое открывает раздел рельса. */
+export function appPlace({ trees }: Pick<System, "trees">, id: AppId): { app: string; tree?: string; slice?: string } {
+  const tree = trees.find((t) => t.id === id);
+  if (!tree) return { app: id };
+  const [slice] = tree.slices;
+  return trees.length > 1 && slice ? { app: "hw", tree: id, slice } : { app: "hw" };
+}
+
+// Незнакомый раздел без дерева виден, только если у него своя страница по знакомому протоколу
 function hasPage(page: AppSection["setupUi"] | UnitKind["setupUi"]): boolean {
   return page?.mode === "iframe" && (page.protocol ?? PAGE_PROTOCOL) === PAGE_PROTOCOL;
 }

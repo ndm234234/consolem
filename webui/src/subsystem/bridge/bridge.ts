@@ -91,7 +91,7 @@ async function target(
   if (!isId(uid) || !isPathValue(uid) || uid.includes(":")) throw invalid("/uid");
   if (tab !== undefined && typeof tab !== "string") throw invalid("/tab");
   if (ctx.hidden()) throw new Refusal("BUSY", { text: "page.no.hidden" });
-  if (!ctx.system().apps.some((a) => a.id === "hw")) throw new Refusal("NOT_SUPPORTED");
+  if (!ctx.system().trees.length) throw new Refusal("NOT_SUPPORTED");
   try {
     await getUnit(uid);
   } catch (e) {

@@ -5,6 +5,7 @@ import { useT } from "../core/i18n/I18n";
 import type { MessageKey } from "../core/i18n/languages";
 import { useText } from "../core/i18n/useText";
 import { useSystem } from "../core/kinds/SystemProvider";
+import { treeAt } from "../core/kinds/system";
 import type { Place } from "../core/nav/link";
 import { nav, useNav } from "../core/nav/nav";
 import { parsePage } from "../core/nav/rulesPage";
@@ -47,7 +48,9 @@ export function usePlaceTitle() {
   const place = useNav((s) => s.place);
   const pos = useNav((s) => s.pos);
   const was = useNav((s) => s.steps[s.pos]?.title);
-  const app = useSystem().apps.find((a) => a.id === place.app);
+  const system = useSystem();
+  const id = place.app === "hw" ? treeAt(system, place)?.id : place.app;
+  const app = system.apps.find((a) => a.id === id);
   const unit = useUnitTitle(place);
   const page = useSectionTitle(place);
   const name = place.app === "hw" ? unit : page;

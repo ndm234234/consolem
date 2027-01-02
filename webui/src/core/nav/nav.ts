@@ -1,6 +1,6 @@
 import { useStore } from "zustand";
 import { createStore, type StoreApi } from "zustand/vanilla";
-import { amend, forget, jump, visit, type Step, type Trail } from "./history";
+import { amend, forget, jump, settle, visit, type Step, type Trail } from "./history";
 import { parseLink, type Place } from "./link";
 
 interface NavState extends Trail {
@@ -21,6 +21,11 @@ interface NavState extends Trail {
   draftGuard: ((to: Place) => boolean) | null;
   /** Переход, который ждёт ответа о черновике */
   heldDraft: (() => void) | null;
+  /** Разделов с деревом несколько: в каком из них это место. null — раздел один, место его не называет */
+  treeOf: ((place: Place) => string | undefined) | null;
+  setTreeOf: (treeOf: NavState["treeOf"]) => void;
+  /** Уточнить открытое место: шага истории нет, вопросов человеку — тоже */
+  settle: (place: Place) => void;
   /** domain — заодно сменить выбор домена: тем же шагом истории */
   go: (place: Place, how?: { link?: boolean; domain?: string | null | undefined }) => void;
   chooseDomain: (id: string | null) => void;
@@ -55,8 +60,23 @@ function createNav(
     held: null,
     draftGuard: null,
     heldDraft: null,
-    go(place, how) {
+    treeOf: null,
+    setTreeOf(treeOf) {
+      set({ treeOf });
+      const { place } = get();
+      const now = named(place);
+      if (now.tree !== place.tree) get().settle(now);
+    },
+    settle(place) {
+      const now = named(place);
+      const { last } = get();
+      set({ ...settle(get(), now), place: now });
+      // Человек никуда не уходил: рельсу запоминать нечего
+      set({ last });
+    },
+    go(to, how) {
       const before = get();
+      const place = named(to);
       if (hold(place, () => get().go(place, how))) return;
       const domain = how?.domain === undefined ? before.domain : how.domain;
       const trail = visit(before, place, how?.link, domain);
@@ -81,6 +101,13 @@ function createNav(
       if (by && get().steps[to]) win.history.go(by);
     },
   }));
+  /** Место в дереве вместе с разделом: не назван — открытый, а из раздела без дерева — первый на рельсе. */
+  const named = (place: Place): Place => {
+    const { treeOf, place: open } = store.getState();
+    if (!treeOf || place.app !== "hw") return place;
+    const tree = treeOf({ ...(open.app === "hw" && open.tree !== undefined && { tree: open.tree }), ...place });
+    return tree === undefined || tree === place.tree ? place : { ...place, tree };
+  };
   store.subscribe(({ place }, before) => {
     if (place === before.place) return;
     // То же место, а не копия: карточка выборки открыта поверх него
@@ -90,7 +117,7 @@ function createNav(
       left = { ...left };
       delete left.event;
     }
-    store.setState({ last: { ...before.last, [left.app]: left } });
+    store.setState({ last: { ...before.last, [left.tree ?? left.app]: left } });
   });
   // Уйти нельзя без ответа: переход ждёт его
   const hold = (to: Place, run: () => void): boolean => {

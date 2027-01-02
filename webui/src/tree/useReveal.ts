@@ -5,21 +5,22 @@ import { getTreePaths } from "../core/api/gen/contract";
 import type { TreeNode, TreePathStep } from "../core/api/gen/contract.schemas";
 import { isOf } from "../core/kinds/abilities";
 import { useSystem } from "../core/kinds/SystemProvider";
-import { groupsOf, layoutOf, type Grouping, type SliceId, type System } from "../core/kinds/system";
+import { groupsOf, layoutOf, type SliceId, type System } from "../core/kinds/system";
 import { nav, useNav } from "../core/nav/nav";
 import { groupPlace } from "../core/units/group";
 import { unitQuery } from "../core/units/queries";
 import { isStored } from "../core/units/stored";
 import { refKey } from "./branchReader";
 import { readFolderPlan } from "./folderMoves";
+import { standsIn } from "./laid";
 import { groupId, treeShape } from "./shape";
 import { setOpen, treeState } from "./treeState";
 import { useTreeView } from "./useTree";
 
 const NO_NAMES = { nofolder: "", unalloc: "", svcs: "", norec: "", asnet: "", asbare: "", unlinked: "" };
 
-/** «Показать в дереве»: раскрыть путь к объекту. Нет его в этом срезе — открыть срез, где он есть: по ссылке (stay) к хранилищу среза не меняют, а сразу после выбора среза («slice») не меняют ни среза, ни папок. Ответ show — false, если строки объекта дерево не покажет; true — покажет или человек уже ушёл с объекта. */
-export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
+/** «Показать в дереве»: раскрыть путь к объекту. Нет его в этом разделе — открыть первый на рельсе, где он есть. Нет в этом срезе — открыть срез, где он есть: по ссылке (stay) к хранилищу среза не меняют, а сразу после выбора среза («slice») не меняют ни среза, ни папок. Ответ show — false, если строки объекта дерево не покажет; true — покажет или человек уже ушёл с объекта. */
+export function useReveal({ section, slice, group }: ReturnType<typeof useTreeView>) {
   const client = useQueryClient();
   const system = useSystem();
   const go = useNav((s) => s.go);
@@ -27,7 +28,7 @@ export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
   const pinned = useStore(treeState, (s) => s.pinned);
   const wish = useStore(treeState, (s) => s.wish);
 
-  const show = useCallback(
+  const find = useCallback(
     async (node: string, stay: boolean | "slice" = false): Promise<boolean> => {
       // Пока сервер отвечал, человек ушёл с этого объекта или выбрал другой срез: его переход не отменять
       const left = () => {
@@ -50,10 +51,26 @@ export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
         return true;
       }
       // «Детекторы»: открытая папка отбирает список, строки у неё там нет. Среза человека не меняем
-      if (stay && slice === "det" && (own || (await isOne(client, system, id, "core.folder/1")))) return false;
+      const many = system.trees.length > 1;
+      if (
+        stay &&
+        slice === "det" &&
+        (!many || place.slice === slice) &&
+        (own || (await isOne(client, system, id, "core.folder/1")))
+      )
+        return false;
       // Строка тома — только в раскладках системы
       const volume = await isOne(client, system, id, "vms.volume/1");
-      for (const at of viewsFrom(system, slice, group)) {
+      const reads = new Map<string, ReturnType<typeof readPath>>();
+      const pathIn = (layout: string) => {
+        const read = reads.get(layout) ?? readPath(client, layout, id);
+        reads.set(layout, read);
+        return read;
+      };
+      const views = viewsFrom(system, { section, slice, group });
+      // Разделов много: пути спрашиваем сразу все, а не по одному
+      if (many && stay !== "slice") for (const at of views) void pathIn(layoutOf(at.slice, at.group));
+      for (const at of views) {
         if (server !== null && at.group !== "server") continue;
         if (volume && !at.slice.startsWith("lay:")) continue;
         if (stay === "slice" && (at.slice !== slice || at.group !== group)) return false;
@@ -61,18 +78,16 @@ export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
         if (
           stay &&
           at.slice !== slice &&
+          at.section === section &&
           STORAGE_SLICES.has(slice) &&
           (await isOne(client, system, id, "vms.archive/1"))
-        )
+        ) {
+          // Хранилищ в этом разделе нет вовсе — искать в следующих
+          if (many && !section?.layouts.some((l) => l.id === "servers" || l.id === "archives")) continue;
           return false;
+        }
         const layout = layoutOf(at.slice, at.group);
-        const path = await client
-          .query({
-            queryKey: ["path", layout, id],
-            queryFn: () => getTreePaths({ layout, ids: id }),
-            staleTime: 0,
-          })
-          .catch(() => null);
+        const path = await pathIn(layout);
         const shape = treeShape(system, at.slice, at.group, NO_NAMES);
         const plan = await readFolderPlan(client).catch(() => null);
         // Объект лежит в нескольких папках: раскрыты все
@@ -82,6 +97,7 @@ export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
           .filter(
             (chain) =>
               chain.length > 0 &&
+              (!many || standsIn(system, layout, chain.at(-1)?.kind ?? "")) &&
               isLaidOut(system, chain, layout) &&
               chain.every((step, i) => {
                 const parent = chain[i - 1];
@@ -96,17 +112,40 @@ export function useReveal({ slice, group }: ReturnType<typeof useTreeView>) {
         const stored = system.feature("unitsNoArchive") && unit !== null && isStored(unit) ? id : null;
         const { open, pins } = waysTo(system, chains, layout, stored);
         setOpen(`${at.slice}|${at.group}`, [...open, ...(server !== null ? [server] : [])], true);
-        if (at.slice !== slice || at.group !== group) go({ ...nav.getState().place, slice: at.slice, group: at.group });
+        const to = { ...nav.getState().place, slice: at.slice, group: at.group };
+        // Место не назвало среза: назвать его тем же шагом, иначе «Назад» вернёт в раздел, где объекта нет
+        if (many && (place.slice === undefined || (stay && at.section !== section))) nav.getState().settle(to);
+        else if (at.slice !== slice || at.group !== group) go(to);
         treeState.setState((s) => ({ pinned: pins, wish: s.wish + 1 }));
         return true;
       }
       return false;
     },
-    [client, system, slice, group, go, place],
+    [client, system, section, slice, group, go, place],
+  );
+  const show = useCallback(
+    async (node: string, stay: boolean | "slice" = false) => {
+      if (system.trees.length < 2 || place.slice !== undefined) return find(node, stay);
+      const { steps, pos } = nav.getState();
+      const from = steps[pos - 1]?.place;
+      const seekingFrom = from?.tree ?? from?.app ?? "";
+      treeState.setState({ seekingFrom });
+      try {
+        return await find(node, stay);
+      } finally {
+        treeState.setState({ seekingFrom: null });
+      }
+    },
+    [system, place, find],
   );
 
   return { pinned, wish, show };
 }
+
+const readPath = (client: QueryClient, layout: string, id: string) =>
+  client
+    .query({ queryKey: ["path", layout, id], queryFn: () => getTreePaths({ layout, ids: id }), staleTime: 0 })
+    .catch(() => null);
 
 // Срезы, где к хранилищу приходят без смены среза
 const STORAGE_SLICES = new Set<SliceId>(["all", "cam", "srv", "arch"]);
@@ -136,13 +175,17 @@ export function useShowAll() {
   };
 }
 
-function viewsFrom({ slices, layouts, kinds }: System, slice: SliceId, group: Grouping) {
-  const all = slices.flatMap((s) => groupsOf(s, layouts, kinds).map((g) => ({ slice: s, group: g })));
+type View = Pick<ReturnType<typeof useTreeView>, "section" | "slice" | "group">;
+/** Где искать строку объекта: открытое место, затем его раздел, затем остальные разделы по порядку рельса. */
+function viewsFrom({ trees, kinds }: System, { section, slice, group }: View): View[] {
+  const viewsOf = (tree: System["trees"][number]) =>
+    tree.slices.flatMap((s) => groupsOf(s, tree.layouts, kinds).map((g) => ({ section: tree, slice: s, group: g })));
+  const all = section ? viewsOf(section) : [];
   const rest = all.filter((v) => v.slice !== slice || v.group !== group);
   // Из «Хранилищ» — к серверам: там объект на том же месте. Иначе сначала другие группировки этого среза
   const isFar = (v: (typeof all)[number]) => (slice === "arch" ? v.group === "folder" : v.slice !== slice);
   const near = rest.toSorted((a, b) => Number(isFar(a)) - Number(isFar(b)));
-  return [{ slice, group }, ...near];
+  return [{ section, slice, group }, ...near, ...trees.filter((tree) => tree !== section).flatMap(viewsOf)];
 }
 
 /** Путь сервер даёт и там, где раскладка объект не показывает: хранилище и сервер — не в папках. */

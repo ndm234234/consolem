@@ -34,7 +34,7 @@ const system = {
   can: (op: string) => op !== "stopDiscovery",
   kinds: new Map([["k", { actions: [...ACTIONS, { ...ACTIONS[0], id: "WIPE", confirm: { typeCount: true } }] }]]),
   limits: { watchMax: 3, idsMax: 50 },
-  apps: [{ id: "hw" }],
+  trees: [{ id: "hw", layouts: [], slices: ["all"] }],
 } as unknown as System;
 
 const OWN: Owner = { uid: "own", section: null, label: "" };
